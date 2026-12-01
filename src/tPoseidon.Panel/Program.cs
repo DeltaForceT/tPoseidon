@@ -72,6 +72,10 @@ public sealed class App : Application
                 {
                     main.OpenSetup();
                 }
+                else
+                {
+                    main.ShowWhatsNewIfDue();
+                }
             }
 
             host.Reload();

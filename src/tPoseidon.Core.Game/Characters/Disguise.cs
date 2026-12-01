@@ -51,21 +51,21 @@ public sealed class DisguiseState
 public static class DisguiseRules
 {
     public const int KitSubType = 71;
-    public const int HighestShownType = 0x4671;
+    public const int HighestShownType = 18036;
     public const byte DigRefusedDisguised = 0x10;
     public const byte DigRefusedOtherForm = 0x16;
     public const byte RemovedByRequest = 0;
     public const byte RemovedByCostumeEnd = 1;
     public const int FirstDressType = 18000;
-    public const int LastDressType = 0x4670;
-    public const int DressTypesPerIndex = 8;
+    public const int LastDressType = 18036;
+    public const int DressTypesPerIndex = 9;
 
     public static bool IsDress(int type) => type >= FirstDressType && type <= LastDressType;
 
     public static bool IsFemale(int characterType) => (characterType & 1) != 0;
 
     public static int DressType(int dressIndex, int characterType) =>
-        FirstDressType + Math.Max(dressIndex, 1) * DressTypesPerIndex + characterType;
+        FirstDressType + (Math.Max(dressIndex, 1) - 1) * DressTypesPerIndex + characterType;
 
     public static bool Storable(int type) => type > 0 && type <= HighestShownType;
 

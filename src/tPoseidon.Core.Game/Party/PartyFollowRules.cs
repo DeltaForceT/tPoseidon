@@ -1,3 +1,6 @@
+using tPoseidon.Core.Game.Monsters;
+using tPoseidon.Core.LibConfig;
+
 namespace tPoseidon.Core.Game.Party;
 
 public enum PartyFollowRefusal : byte
@@ -30,4 +33,15 @@ public static class PartyFollowRules
         if (!followerAlive || !targetPresent || !sameParty || !targetInSight) return PartyFollowStep.Stop;
         return distanceSquared > (double)StopDistance * StopDistance ? PartyFollowStep.Move : PartyFollowStep.Keep;
     }
+
+    public static RouteLeg? NextLeg(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        if (WanderRoute.FindWaypoints(geometry, fromX, fromY, toX, toY) is not { } route) return null;
+        var legs = WanderRoute.Legs(geometry, fromX, fromY, route);
+        return legs.Count == 0 ? null : legs[0];
+    }
+
+    public static DateTimeOffset NextStepAt(DateTimeOffset now, DateTimeOffset walkArrivesAt) =>
+        walkArrivesAt > now && walkArrivesAt < now + Period ? walkArrivesAt : now + Period;
 }

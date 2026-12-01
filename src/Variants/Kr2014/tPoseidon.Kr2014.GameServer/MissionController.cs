@@ -81,6 +81,7 @@ internal sealed class MissionController
             {
                 await ClearAsync(run).ConfigureAwait(false);
                 st.Mission = null;
+                await SendAsync(st, Opcode.S2C_MISSION_UI_OFF, Array.Empty<byte>()).ConfigureAwait(false);
                 Log(st, $"left the mission map: mission {run.Mission.Id} ended");
             }
             return;
@@ -138,15 +139,12 @@ internal sealed class MissionController
         var spawned = new List<ushort>();
         foreach (var (monsterId, regionId) in wave.Monsters)
         {
-            var region = geometry is null ? (ZoneRegion?)null : geometry.RegionOf(regionId) ?? default(ZoneRegion);
-            if (region is not { } area)
+            if (MissionSpawnPlaces.PositionOf(geometry, regionId) is not { } place)
             {
-                Console.WriteLine($"{_logTag} [mission] map {mapId} has no region {regionId} for monster {monsterId}");
+                Console.WriteLine($"{_logTag} [mission] map {mapId} has no place {regionId} for monster {monsterId}");
                 continue;
             }
-            var x = (ushort)((area.X1 + area.X2) / 2);
-            var y = (ushort)((area.Y1 + area.Y2) / 2);
-            if (_monsters.Spawn(monsterId, mapId, x, y, null, null, regionId) is not { } monster) continue;
+            if (_monsters.Spawn(monsterId, mapId, (ushort)place.X, (ushort)place.Y, null, null, regionId) is not { } monster) continue;
             spawned.Add(monster.EntityId);
             await _sendToMap(mapId, Opcode.NPC_SPAWN, _spawnFrame(monster)).ConfigureAwait(false);
         }

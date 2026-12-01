@@ -8,6 +8,10 @@ namespace tPoseidon.Core.Net.Social;
 
 public sealed record GuildBlock(ulong CharacterId, uint GuildCode, string GuildName, string MasterName, string Greeting);
 
+public sealed record GuildManagerCandidate(ulong CharacterId, string Name);
+
+public sealed record GuildManagerEntry(ulong CharacterId, string Name, ushort Right);
+
 public sealed record GuildMemberEdit(ulong CharacterId, uint GradeIndex, string Alias, byte Flags);
 
 public sealed record GuildMemberEditResult(ulong CharacterId, uint GradeIndex, string Alias, string CharacterName, byte Flags);
@@ -64,8 +68,8 @@ public static class GuildFrames
     public const ushort IntroUpdated = 0x2BCD;
     public const ushort UrlUpdate = 0x2BCE;
     public const ushort UrlUpdated = 0x2BCF;
-    public const ushort DissolveByPassword = 0x2BD0;
-    public const ushort DissolvedByPassword = 0x2BD1;
+    public const ushort ManagerSettingsOpen = 0x2BD0;
+    public const ushort ManagerSettingsOpened = 0x2BD1;
     public const ushort MemberEdit = 0x2BB5;
     public const ushort MemberEdited = 0x2BB6;
     public const ushort GradesUpdate = 0x2BC4;
@@ -170,9 +174,9 @@ public static class GuildFrames
     public const byte IntroNotMaster = 2;
     public const byte UrlFailed = 1;
     public const byte UrlNotMaster = 2;
-    public const byte DissolveByPasswordInvalidGuild = 1;
-    public const byte DissolveByPasswordWrong = 2;
-    public const byte DissolveByPasswordNoPermission = 3;
+    public const byte ManagerSettingsInvalidGuild = 1;
+    public const byte ManagerSettingsWrongPassword = 2;
+    public const byte ManagerSettingsNoPermission = 3;
     public const byte AuthInvalidGuild = 1;
     public const byte AuthNoPermission = 3;
     public const byte AuthError = 4;
@@ -193,6 +197,8 @@ public static class GuildFrames
     public const int BlockGuildNameLength = 24;
     public const int AliasLength = 21;
     public const int CharacterNameLength = 20;
+    public const int ManagerEntryLength = 32;
+    public const int ManagerCandidateGradeLimit = 3;
     public const int IntroLength = 101;
     public const int GreetingLength = 0x3D;
     public const int DateLength = 9;
@@ -676,6 +682,31 @@ public static class GuildFrames
             names[grade] = ReadText(table, GradeTableHeadLength + grade * GradeNameLength, GradeNameLength, text);
         }
         return (names, points);
+    }
+
+    public static byte[] ManagerSettingsFor(IReadOnlyList<GuildManagerCandidate> candidates, IReadOnlyList<GuildManagerEntry> managers, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(managers);
+        ArgumentNullException.ThrowIfNull(text);
+        var w = new PacketWriter(3 + candidates.Count * (sizeof(ulong) + CharacterNameLength) + managers.Count * ManagerEntryLength);
+        w.WriteByte(Ok);
+        w.WriteByte((byte)candidates.Count);
+        foreach (var candidate in candidates)
+        {
+            w.WriteUInt64(candidate.CharacterId);
+            w.WriteBytes(text.GetBytes(candidate.Name));
+            w.WriteByte(0);
+        }
+        w.WriteByte((byte)managers.Count);
+        foreach (var manager in managers)
+        {
+            w.WriteUInt64(manager.CharacterId);
+            WriteText(w, manager.Name, CharacterNameLength, text, terminated: false);
+            w.WriteUInt16(manager.Right);
+            w.WriteUInt16(0);
+        }
+        return w.ToArray();
     }
 
     public static byte[] AuthSavedFor(ReadOnlySpan<byte> table)

@@ -14,6 +14,7 @@ public sealed class PanelTools
     public const string LauncherKey = "launcher";
     public const string LauncherChannelKey = "launcher-channel";
     public const string UpdateSettingsKey = "update-settings";
+    public const string WhatsNewKey = "whats-new";
 
     private readonly Dictionary<string, Window> _open = [];
     private readonly Window _main;
@@ -73,6 +74,23 @@ public sealed class PanelTools
     public void OpenGameMaster() => GmWindow.Open(Host.Paths);
 
     public void OpenSecurity() => SecurityWindow.Open(Host.Paths);
+
+    public WhatsNewWindow OpenWhatsNew(WhatsNewMode mode, Motion motion)
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        if (Find(WhatsNewKey) is WhatsNewWindow existing)
+        {
+            if (mode == WhatsNewMode.History)
+            {
+                existing.ShowHistory();
+            }
+
+            Raise(existing);
+            return existing;
+        }
+
+        return (WhatsNewWindow)Present(WhatsNewKey, () => new WhatsNewWindow(WhatsNewFiles.Load(Host.Paths.Root), motion, mode: mode));
+    }
 
     public Window? EditGuildCoins() =>
         Host.Settings is null ? null : Present(GuildCoinsKey, () => new GuildCoinsWindow(Host));

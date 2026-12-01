@@ -366,7 +366,7 @@ public sealed class SoulSeedGrowth
                     complete = true;
                 }
             }
-            var buffChanged = changed && buffGroup != SoulSeedRules.NoBuffGroup && ApplyBuff(buffGroup, baseStats);
+            var buffChanged = changed && !Complete && buffGroup != SoulSeedRules.NoBuffGroup && ApplyBuff(buffGroup, baseStats);
             return new SoulSeedEventOutcome(true, true, counter, changed, buffChanged, complete, backups);
         }
     }

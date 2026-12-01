@@ -95,6 +95,8 @@ public sealed class MonsterBattleCycle
     public const int MaxReapproachFailures = 3;
     public const double WeakHitShare = 0.01;
     public const int WeakHitsToLimit = 0x18;
+
+    public const int CastTimerMs = 2000;
     public const int WeakHitStep = 2;
     public const int DisabledWeakHitCounter = -1;
     public static readonly TimeSpan LimitRecordAfterLeaving = TimeSpan.FromMilliseconds(300000);
@@ -118,7 +120,7 @@ public sealed class MonsterBattleCycle
     private readonly Func<int, int, MonsterSkillTiming>? _skillTimingOf;
     private readonly Dictionary<(ushort Monster, int Skill), DateTimeOffset> _skillCooling = new();
     private readonly Func<MonsterEntity, int?>? _attackerLimitOf;
-    private readonly List<(ushort MapId, MonsterBattleEvent Event)> _queued = new();
+    private readonly List<(ushort MapId, ushort InstanceKey, MonsterBattleEvent Event)> _queued = new();
     private readonly Dictionary<(ushort MapId, ulong Character, int MonsterType), DateTimeOffset?> _limitedTargets = new();
     private readonly Func<ushort, ulong> _characterOf;
     private readonly Dictionary<ushort, int> _weakHitCounters = new();
@@ -306,8 +308,8 @@ public sealed class MonsterBattleCycle
             fight.PendingCast = new PendingCast(skillId, level, speech, timing.CoolMs);
             fight.NextSwingAt = now.AddMilliseconds(timing.CastMs);
             var haltedType = monster.MoveType == MeleeApproach.DefaultMoveType ? MeleeApproach.WalkMoveType : monster.MoveType;
-            _queued.Add((fight.MapId, new MonsterBattleHalted(monster.EntityId, x, y, haltedType)));
-            _queued.Add((fight.MapId, new MonsterBattleCastStarted(monster.EntityId, fight.TargetEntityId, skillId, level)));
+            _queued.Add((fight.MapId, fight.InstanceKey, new MonsterBattleHalted(monster.EntityId, x, y, haltedType)));
+            _queued.Add((fight.MapId, fight.InstanceKey, new MonsterBattleCastStarted(monster.EntityId, fight.TargetEntityId, skillId, level)));
             return true;
         }
     }
@@ -351,6 +353,7 @@ public sealed class MonsterBattleCycle
             _fights[monster.EntityId] = new Fight
             {
                 MapId = monster.MapId,
+                InstanceKey = monster.InstanceKey,
                 TargetEntityId = targetEntityId,
                 NextSwingAt = now,
                 LastTick = now,
@@ -420,7 +423,8 @@ public sealed class MonsterBattleCycle
         IReadOnlyCollection<MonsterEntity> monsters,
         IReadOnlyDictionary<ushort, MonsterBattleTarget> targets,
         DateTimeOffset now,
-        Func<MonsterEntity, ushort, bool>? mayHold = null)
+        Func<MonsterEntity, ushort, bool>? mayHold = null,
+        ushort instanceKey = 0)
     {
         ArgumentNullException.ThrowIfNull(monsters);
         ArgumentNullException.ThrowIfNull(targets);
@@ -428,8 +432,8 @@ public sealed class MonsterBattleCycle
         var events = new List<MonsterBattleEvent>();
         lock (_gate)
         {
-            events.AddRange(_queued.Where(queued => queued.MapId == mapId).Select(queued => queued.Event));
-            _queued.RemoveAll(queued => queued.MapId == mapId);
+            events.AddRange(_queued.Where(queued => queued.MapId == mapId && queued.InstanceKey == instanceKey).Select(queued => queued.Event));
+            _queued.RemoveAll(queued => queued.MapId == mapId && queued.InstanceKey == instanceKey);
             if (_fights.Count == 0) return events;
 
             var hpLeftByTarget = new Dictionary<ushort, long>();
@@ -438,7 +442,7 @@ public sealed class MonsterBattleCycle
 
             foreach (var (monsterId, fight) in _fights.ToArray())
             {
-                if (fight.MapId != mapId) continue;
+                if (fight.MapId != mapId || fight.InstanceKey != instanceKey) continue;
                 if (!monstersById.TryGetValue(monsterId, out var monster) || monster.IsDead)
                 {
                     _fights.Remove(monsterId);
@@ -468,7 +472,7 @@ public sealed class MonsterBattleCycle
                 var sinceLastTick = now - fight.LastTick;
                 if (sinceLastTick > LongestCountedTick) sinceLastTick = LongestCountedTick;
                 fight.LastTick = now;
-                if (fight.Tactics is { } tactics && tactics.Advance((int)Math.Max(0, sinceLastTick.TotalMilliseconds)))
+                if (fight.Tactics is { } tactics && tactics.Advance((int)Math.Max(0, sinceLastTick.TotalMilliseconds), fight.PendingCast is not null))
                 {
                     TacticTarget? tacticTarget = targets.TryGetValue(fight.TargetEntityId, out var tactical)
                         ? new TacticTarget(tactical.Level, tactical.Job, WireLimits.Int32Field(tactical.Hp), WireLimits.Int32Field(tactical.MaxHp))
@@ -617,7 +621,7 @@ public sealed class MonsterBattleCycle
         {
             var timing = _skillTimingOf?.Invoke(tactic.SkillId, tactic.SkillLevel) ?? default;
             if (skillOnly) timing = timing with { CastMs = 0 };
-            var cast = new PendingCast(tactic.SkillId, tactic.SkillLevel, tactic.Speech, timing.CoolMs);
+            var cast = new PendingCast(tactic.SkillId, tactic.SkillLevel, tactic.Speech, timing.CoolMs, now, timing.CastMs > 0);
             fight.Settled = true;
             if (timing.CastMs > 0)
             {
@@ -770,7 +774,15 @@ public sealed class MonsterBattleCycle
         List<MonsterBattleEvent> events)
     {
         if (cast.CoolMs > 0) _skillCooling[(monster.EntityId, cast.SkillId)] = now.AddMilliseconds(cast.CoolMs);
-        fight.NextSwingAt = now.AddMilliseconds(reach.MonsterSwingDelayMs(definition.DxLv + monster.StatDelta(MonsterStat.Dx)));
+        if (cast.FloorsTimer)
+        {
+            var timerEnds = cast.StartedAt.AddMilliseconds(CastTimerMs);
+            fight.NextSwingAt = timerEnds > now ? timerEnds : now;
+        }
+        else
+        {
+            fight.NextSwingAt = now.AddMilliseconds(reach.MonsterSwingDelayMs(definition.DxLv + monster.StatDelta(MonsterStat.Dx)));
+        }
         events.Add(new MonsterBattleCast(monster.EntityId, fight.TargetEntityId, cast.SkillId, cast.Level, cast.Speech));
     }
 
@@ -801,6 +813,7 @@ public sealed class MonsterBattleCycle
     private sealed class Fight
     {
         public ushort MapId;
+        public ushort InstanceKey;
         public ushort TargetEntityId;
         public bool Settled;
         public bool SettlesOnArrival;
@@ -821,7 +834,7 @@ public sealed class MonsterBattleCycle
         public int ReapproachFailures;
     }
 
-    private readonly record struct PendingCast(int SkillId, int Level, string Speech, int CoolMs);
+    private readonly record struct PendingCast(int SkillId, int Level, string Speech, int CoolMs, DateTimeOffset StartedAt = default, bool FloorsTimer = false);
 
     private readonly record struct UnreachableSpot(int X, int Y, DateTimeOffset Until);
 

@@ -19,6 +19,10 @@ public sealed record FieldItem(
 
     public bool IsHidden { get; init; }
 
+    public ushort InstanceKey { get; init; }
+
+    public bool InScene(ushort mapId, ushort instanceKey) => Scenes.SceneAudience.Shares(MapId, InstanceKey, mapId, instanceKey);
+
     public ulong ItemUid { get; init; }
 
     public bool OwnerReleased { get; init; }
@@ -42,12 +46,12 @@ public sealed class GroundItemField
 
     public bool Remove(ushort entityId) => _items.TryRemove(entityId, out _);
 
-    public IReadOnlyList<FieldItem> OnMap(ushort mapId)
+    public IReadOnlyList<FieldItem> InScene(ushort mapId, ushort instanceKey)
     {
         var onMap = new List<FieldItem>();
         foreach (var item in _items.Values)
         {
-            if (item.MapId == mapId) onMap.Add(item);
+            if (item.InScene(mapId, instanceKey)) onMap.Add(item);
         }
         return onMap;
     }

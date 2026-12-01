@@ -4,6 +4,9 @@ public sealed class GuardianActor
 {
     public required ushort EntityId { get; init; }
     public required ushort MapId { get; init; }
+    public ushort InstanceKey { get; init; }
+
+    public bool InScene(ushort mapId, ushort instanceKey) => Scenes.SceneAudience.Shares(MapId, InstanceKey, mapId, instanceKey);
     public required ulong GuardianUid { get; init; }
     public GuardianTargetMarks Marks { get; } = new();
     public GuardianCastClock Clock { get; } = new();

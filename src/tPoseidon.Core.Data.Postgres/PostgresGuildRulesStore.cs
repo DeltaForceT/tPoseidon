@@ -596,6 +596,103 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         return GuildRules.Ok;
     }
 
+    public int CheckRename(uint guildCode)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        return RenameBlock(conn, tx, guildCode);
+    }
+
+    public int Rename(uint guildCode, ulong characterId, string newName, int remainedPoint, long remainedGelder)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        var code = (long)guildCode;
+        var character = (long)characterId;
+        if (Exists(conn, tx, "SELECT 1 FROM guild WHERE lower(guild_name) = lower(@n)", ("n", newName))) return GuildRules.RenameNameTaken;
+        if (RenameBlock(conn, tx, guildCode) is var blocked and not GuildRules.Ok) return blocked;
+        var point = Scalar<int?>(conn, tx, "SELECT guild_point FROM guild WHERE guild_code = @g FOR UPDATE", ("g", code));
+        if (point is null) return 104;
+        if (point.Value - remainedPoint != Guild500) return GuildRules.RenameWrongCost;
+        var money = Scalar<long?>(conn, tx, "SELECT money FROM characters WHERE character_id = @c FOR UPDATE", ("c", character));
+        if (money is null) return 105;
+        if (money.Value - remainedGelder != GelderCost) return GuildRules.RenameWrongGelder;
+        Execute(conn, tx, "UPDATE guild SET guild_name = @n, guild_point = @p WHERE guild_code = @g", ("n", newName), ("p", remainedPoint), ("g", code));
+        Execute(conn, tx, "UPDATE characters SET money = @m WHERE character_id = @c", ("m", remainedGelder), ("c", character));
+        tx.Commit();
+        return GuildRules.Ok;
+    }
+
+    public int CheckChief(uint guildCode)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        return ChiefBlock(conn, tx, guildCode);
+    }
+
+    public int ChangeChief(uint guildCode, ulong newChiefCharacterId, int remainedPoint)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        var code = (long)guildCode;
+        var chief = (long)newChiefCharacterId;
+        if (Scalar<long?>(conn, tx, "SELECT account_id FROM characters WHERE character_id = @c", ("c", chief)) is not long account) return 101;
+        if (Exists(conn, tx, "SELECT 1 FROM guild WHERE master_account_id = @a", ("a", account))) return 103;
+        var grade = Scalar<short?>(conn, tx, "SELECT grade_code FROM guild_member WHERE guild_code = @g AND char_uid = @c", ("g", code), ("c", chief));
+        if (grade is null) return 102;
+        if (grade.Value is < 2 or > 3) return 104;
+        if (ChiefBlock(conn, tx, guildCode) is var blocked and not GuildRules.Ok) return blocked;
+        var previousChief = Scalar<long?>(conn, tx, "SELECT master_char_uid FROM guild WHERE guild_code = @g FOR UPDATE", ("g", code));
+        if (previousChief is null) return 106;
+        var used = Scalar<int>(conn, tx, "SELECT guild_point FROM guild WHERE guild_code = @g", ("g", code)) - remainedPoint;
+        Execute(conn, tx, """
+            UPDATE guild
+            SET master_account_id = @a, master_char_uid = @c, guild_point = @p, guild_point_increase = guild_point_increase - @u, guild_pw = @w
+            WHERE guild_code = @g
+            """, ("a", account), ("c", chief), ("p", remainedPoint), ("u", used), ("w", GuildRules.ChiefResetPassword), ("g", code));
+        Execute(conn, tx, "INSERT INTO guild_point_history (char_uid, add_guild_point, history_type, guild_code) VALUES (0, @u, @t, @g)",
+            ("u", used), ("t", (short)GuildRules.ChiefHistoryType), ("g", code));
+        if (Execute(conn, tx, "UPDATE guild_member SET grade_code = 1, member_right = 0 WHERE guild_code = @g AND char_uid = @c", ("g", code), ("c", chief)) != 1) return 107;
+        if (Execute(conn, tx, "UPDATE guild_member SET grade_code = 3 WHERE guild_code = @g AND char_uid = @c", ("g", code), ("c", previousChief.Value)) != 1) return 108;
+        if (Execute(conn, tx, "UPDATE guild_member SET member_right = 0 WHERE guild_code = @g", ("g", code)) == 0) return 109;
+        tx.Commit();
+        return GuildRules.Ok;
+    }
+
+    public void AppendLog(uint guildCode, byte logType, string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        Execute(conn, tx, "INSERT INTO guild_log (log_type, guild_code, log_msg) VALUES (@t, @g, @m)",
+            ("t", (short)logType), ("g", (long)guildCode), ("m", message));
+        tx.Commit();
+    }
+
+    private const int Guild500 = 500;
+    private const long GelderCost = 10_000_000;
+
+    private static int RenameBlock(NpgsqlConnection conn, NpgsqlTransaction tx, uint guildCode)
+    {
+        var code = (long)guildCode;
+        var ageDays = Scalar<int?>(conn, tx, "SELECT (CURRENT_DATE - guild_created_at::date) FROM guild WHERE guild_code = @g", ("g", code));
+        if (ageDays is null) return GuildRules.MissingGuild;
+        if (ageDays.Value <= 29) return GuildRules.RenameTooYoung;
+        var sinceRename = Scalar<int?>(conn, tx,
+            "SELECT (CURRENT_DATE - log_at::date) FROM guild_log WHERE guild_code = @g AND log_type = @t ORDER BY log_at DESC, log_seq DESC LIMIT 1",
+            ("g", code), ("t", (short)GuildRules.NameChangedLog));
+        return sinceRename is { } days && days <= 90 ? GuildRules.RenameTooRecent : GuildRules.Ok;
+    }
+
+    private static int ChiefBlock(NpgsqlConnection conn, NpgsqlTransaction tx, uint guildCode)
+    {
+        var sinceChange = Scalar<int?>(conn, tx,
+            "SELECT (CURRENT_DATE - log_at::date) FROM guild_log WHERE guild_code = @g AND log_type = @t ORDER BY log_at DESC, log_seq DESC LIMIT 1",
+            ("g", (long)guildCode), ("t", (short)GuildRules.ChiefChangedLog));
+        return sinceChange is { } days && days <= 6 ? GuildRules.ChiefTooRecent : GuildRules.Ok;
+    }
+
     public IReadOnlyList<GuildLogEntry> History(uint guildCode)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();

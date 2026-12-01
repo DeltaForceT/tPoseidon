@@ -37,6 +37,7 @@ public sealed class MainWindow : Window
     private readonly Button _client = Tokens.ToolbarButton(Glyph.Client, "Client", "Launch the game client");
     private readonly Button _playAccount = new() { Height = 26, MinHeight = 0, Padding = new Thickness(6, 0), Margin = new Thickness(-4, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center, IsVisible = false };
     private readonly MenuItem _reduce = new() { Header = "Reduce animations", ToggleType = MenuItemToggleType.CheckBox };
+    private readonly MenuItem _showWhatsNew = new() { Header = "Show What's new after updates", ToggleType = MenuItemToggleType.CheckBox };
     private const double BubbleIconSize = 12;
     private const double TitleRoom = 180;
     private readonly List<TextBlock> _toolbarLabels = [];
@@ -194,6 +195,20 @@ public sealed class MainWindow : Window
         _host.End();
     }
 
+    public WhatsNewWindow OpenWhatsNew(WhatsNewMode mode = WhatsNewMode.Latest) => Tools.OpenWhatsNew(mode, _motion);
+
+    public bool ShowWhatsNewIfDue()
+    {
+        var notes = WhatsNewFiles.Load(_host.Paths.Root);
+        if (!WhatsNewTrigger.Settle(_preferences, ServerStartup.CurrentVersion, _host.IsSetUp, notes.Count))
+        {
+            return false;
+        }
+
+        OpenWhatsNew();
+        return true;
+    }
+
     public void OpenSetup()
     {
         Reveal();
@@ -237,6 +252,13 @@ public sealed class MainWindow : Window
         var menu = Tokens.IconButton(Glyph.More, "Settings, setup and theme");
         _reduce.IsChecked = _motion.Reduced;
         _reduce.Click += (_, _) => SetReduced(_reduce.IsChecked);
+        _showWhatsNew.IsChecked = _preferences.ShowWhatsNew;
+        _showWhatsNew.Click += (_, _) => SetShowWhatsNew(_showWhatsNew.IsChecked);
+        var whatsNew = new MenuItem { Header = "What's new" };
+        whatsNew.Click += (_, _) => OpenWhatsNew();
+        var changelog = new MenuItem { Header = "Changelog history" };
+        changelog.Click += (_, _) => OpenWhatsNew(WhatsNewMode.History);
+        var helpDrawer = new MenuItem { Header = "Help", Items = { whatsNew, changelog } };
         var setup = new MenuItem { Header = "Run first-time setup..." };
         setup.Click += (_, _) => OpenSetup();
         var backup = new MenuItem { Header = "Back up the database" };
@@ -302,8 +324,10 @@ public sealed class MainWindow : Window
                 guildCoins,
                 characterSlots,
                 folder,
+                helpDrawer,
                 firstDivider,
                 _reduce,
+                _showWhatsNew,
                 splash,
                 lastDivider,
                 exit,
@@ -652,6 +676,12 @@ public sealed class MainWindow : Window
         _toast.Show(notice.Kind, notice.Title, notice.Detail);
         _toastTimer?.Dispose();
         _toastTimer = DispatcherTimer.RunOnce(_toast.Hide, ToastLength);
+    }
+
+    private void SetShowWhatsNew(bool show)
+    {
+        _preferences.ShowWhatsNew = show;
+        _preferences.TrySave();
     }
 
     private void SetReduced(bool reduced)

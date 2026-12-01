@@ -21,12 +21,6 @@ public static class GuardianRunes
         LimitColumn = MaxTargetColumn,
     };
 
-    public static readonly SkillEffectKind StormyWindObject = new(
-        StormyWind, SkillEffectKinds.NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: true)
-    {
-        FixedDurationMs = StormyWindEndMs, GrantsTm = false,
-    };
-
     public static long StormyWindPower(int masterLevel, float ratio) =>
         WireLimits.Saturate(Math.Truncate(masterLevel * (double)ratio));
 

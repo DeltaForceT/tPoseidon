@@ -478,6 +478,21 @@ public sealed class MonsterEntity
         }
     }
 
+    public void Kill()
+    {
+        lock (_lock)
+        {
+            if (DeadLocked) return;
+            if (Boss is { } boss)
+            {
+                ApplyBossDamage(boss, _hp + boss.BarsLeft * MaxHp);
+                return;
+            }
+            _hp = 0;
+            _plainBars = 0;
+        }
+    }
+
     public long ApplyDamage(long amount)
     {
         if (amount <= 0) return 0;

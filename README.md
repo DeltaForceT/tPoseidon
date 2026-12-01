@@ -39,7 +39,7 @@ tPoseidon is in beta. These are the rules that matter. The full text is in [BETA
 
 ## Where it stands
 
-**Latest release: [0.90.0-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.90.0-beta)** (2026-11-27): the panel can now update tPoseidon by itself, with signed releases, plus channel chat rooms, party boss rooms, a longer card battle, Soul Seed events and about 120 fixes from your reports: parties and party quests, guilds, card battle, My Camp and player shops, drilling and treasure maps, bosses and monster skills, PvP skills, refining and reforming, and Trick Fortune. Every change is in the [CHANGELOG](CHANGELOG.md).
+**Latest release: [0.91.0-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.91.0-beta)** (2026-12-01): the panel gets a What's new window with the full changelog history, and a round of fixes from your reports: guild windows, rename and master transfer, Manager Settings, missions and map instances, parties, monsters and guardians, buffs and the Guardian Secret Resonance egg. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 You can make a character and play through a good part of the game, but you will hit bugs and missing systems. [docs/beta/SYSTEMS.md](docs/beta/SYSTEMS.md) lists what works, what is built but needs testing, and what isn't built yet. Read it before you start. When something breaks, [How to report a bug](docs/beta/how-to-report-a-bug.md) explains what I need from you.
 

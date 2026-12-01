@@ -81,7 +81,7 @@ public static class ServerDataGenerator
         foreach (var map in maps)
         {
             if (!md3ByMap.TryGetValue(map.Id, out var md3)) continue;
-            var entrances = md3.Ranges.Where(range => range.Type == PortalEntranceRangeType && range.Destination > 0)
+            var entrances = md3.Ranges.Where(range => range.Type == PortalEntranceRangeType && (range.Destination > 0 || JsonPortalLookup.IsReturnPortal(range)))
                 .Select(range => new Md3RangeObject(range.Type, range.Id, range.Destination, range.X1, range.Y1, range.X2, range.Y2, range.Options)).ToList();
             var nextId = entrances.Count == 0 ? 1 : entrances.Max(range => range.Id) + 1;
             foreach (var portal in JsonPortalLookup.LyrPortalsOf(mapDirectory, map.Md3FileName))

@@ -7,7 +7,7 @@ public readonly record struct MakeUp(ushort Type, byte Job, byte Hair);
 public static class LookChangeRules
 {
     public const int Fee = 50000;
-    public const int MinimumJob = 9;
+    public const int MinimumJob = 10;
     public const int BagTooSmall = 2;
     public const int JobTooLow = 3;
     public const int NotEnoughMoney = 4;

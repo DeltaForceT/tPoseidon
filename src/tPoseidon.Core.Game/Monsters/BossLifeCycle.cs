@@ -62,7 +62,8 @@ public sealed class BossLifeCycle
         }
         foreach (var gone in _families.Keys.Where(id => !live.Contains(id)).ToArray())
         {
-            Despawn(gone, _families[gone]);
+            if (_monsters.Get(gone) is { IsDead: true }) KillChildren(gone, _families[gone]);
+            else Despawn(gone, _families[gone]);
             _families.Remove(gone);
             _lastTickMs.Remove(gone);
         }
@@ -161,6 +162,18 @@ public sealed class BossLifeCycle
         if (family.IdleMs < ChildIdleDespawnMs) return;
         family.IdleMs = 0;
         Despawn(boss.EntityId, family);
+    }
+
+    private void KillChildren(ushort bossEntityId, Family family)
+    {
+        foreach (var child in family.Children)
+        {
+            if (_monsters.Get(child) is not { IsDead: false } entity) continue;
+            entity.Kill();
+            _monsters.BossEvents.Enqueue(new BossEvent(
+                BossEventKind.ChildDied, child, entity.MapId, 0, false, string.Empty, bossEntityId));
+        }
+        family.Children.Clear();
     }
 
     private void Despawn(ushort bossEntityId, Family family)

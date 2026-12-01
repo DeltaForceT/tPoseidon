@@ -179,7 +179,6 @@ public sealed class SystemServerLink
             case SystemLinkFrames.OrderRecoverQuest:
             case SystemLinkFrames.OrderTypeBonus:
             case SystemLinkFrames.OrderGuildName:
-            case SystemLinkFrames.OrderGuildCreateFee:
             case PartyBoardFrames.OrderHeadNotice:
             case AngelFrames.OrderNewbiePosition:
             case AngelFrames.OrderAngelMove:
@@ -188,6 +187,8 @@ public sealed class SystemServerLink
             case GuildGameOrders.OrderResultNotice:
             case GuildGameOrders.OrderLobbyNotice:
             case GuildGameOrders.OrderStartNotice:
+            case GuildMaintainFrames.OrderAskGelder:
+            case GuildMaintainFrames.OrderSetGelder:
             case CardBattleFrames.OrderStatusUpdate:
             case WeddingHallFrames.OrderWarpMaster:
             case WeddingHallFrames.OrderJoinMember:

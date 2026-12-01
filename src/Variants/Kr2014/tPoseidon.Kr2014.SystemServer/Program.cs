@@ -91,6 +91,10 @@ var guildLevels = libConfigData is null
     ? tPoseidon.Core.LibConfig.GuildLevelTable.Empty
     : libConfigData.SocialSystems.GuildLevelTable;
 Log($"guild levels from libconfig: {guildLevels.Rows.Count} rows (GuildLevelInfo)");
+var guildHistory = libConfigData is null
+    ? tPoseidon.Core.LibConfig.GuildHistoryFormats.Empty
+    : libConfigData.SocialSystems.GuildHistoryFormats;
+Log($"guild history formats from libconfig: {guildHistory.Formats.Count} rows ({tPoseidon.Core.LibConfig.GuildHistoryFormats.TableName})");
 var guildEmblemItems = new tPoseidon.Core.Data.Postgres.PostgresItemStore(postgres.DataSource);
 var guildEmblemProperties = new tPoseidon.Core.Data.Postgres.PostgresItemPropertyStore(postgres.DataSource);
 var guildServer = new tPoseidon.Kr2014.SystemServer.GuildServer(
@@ -101,7 +105,8 @@ var guildServer = new tPoseidon.Kr2014.SystemServer.GuildServer(
         tPoseidon.Core.Common.ClientText.Encoding,
         TimeProvider.System,
         (characterId, itemUid) => tPoseidon.Core.Game.Guild.GuildEmblemIcon.Resolve(guildEmblemItems, guildEmblemProperties, characterId, itemUid),
-        guildLevels),
+        guildLevels,
+        guildHistory),
     new tPoseidon.Core.Data.Postgres.PostgresGuildMatchStore(postgres.DataSource),
     TimeProvider.System,
     socialRoom,
@@ -432,6 +437,7 @@ gameLinks.OnReport = async (report, ct) =>
     await coupleServer.ReportAsync(report, ct).ConfigureAwait(false);
     await gameMasterServer.ReportAsync(report, ct).ConfigureAwait(false);
     await chatServer.ReportAsync(report, ct).ConfigureAwait(false);
+    await guildServer.ReportAsync(report, ct).ConfigureAwait(false);
 };
 gameLinks.OnLevelChanged = async (characterId, level, ct) =>
 {

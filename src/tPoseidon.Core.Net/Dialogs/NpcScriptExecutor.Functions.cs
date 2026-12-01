@@ -24,6 +24,16 @@ public sealed partial class NpcScriptExecutor
         return NpcCheckRules.Allowed;
     }
 
+    private async Task<int> NotifyRankAsync(ushort opcode, IReadOnlyList<ushort> args, CancellationToken ct)
+    {
+        if (NpcScript.RankKind(args) is not ushort kind) return NpcScript.Refused;
+        await SendAsync(opcode, NpcFunctionFrames.RankNotice(kind), ct).ConfigureAwait(false);
+        return NpcCheckRules.Allowed;
+    }
+
+    private int SkillListCheck() =>
+        NpcScript.SkillListCheck(NpcTmQuestInfo.AsLoaded, _player.Stats()?.TmLevel ?? _player.Character()?.TmLevel ?? 0);
+
     private async Task<int> GuildSetupCheckAsync(CancellationToken ct)
     {
         if (_catalogs.GuildSetup is not { } requirement || _player.Stats() is not { } stats) return NpcScript.Refused;

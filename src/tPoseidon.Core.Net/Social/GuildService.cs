@@ -29,17 +29,19 @@ public sealed record GuildSmsPlan(GuildSmsOutcome Outcome, ulong MasterCharacter
 
 public sealed record GuildNameOrder(ulong CharacterId, string GuildName, string Alias, GuildEmblem Emblem);
 
-public sealed record GuildCreateFeeOrder(ulong CharacterId);
+public sealed record GuildGameOrder(ulong CharacterId, ushort OrderType, byte[] Data, bool Required);
 
 public sealed class GuildOutbox : IReadOnlyList<GuildMessage>
 {
     private readonly List<GuildMessage> _messages = new();
     private readonly List<GuildNameOrder> _orders = new();
-    private readonly List<GuildCreateFeeOrder> _fees = new();
+    private readonly List<GuildGameOrder> _gameOrders = new();
 
     public IReadOnlyList<GuildNameOrder> Orders => _orders;
 
-    public IReadOnlyList<GuildCreateFeeOrder> Fees => _fees;
+    public IReadOnlyList<GuildGameOrder> GameOrders => _gameOrders;
+
+    public void GameOrder(GuildGameOrder order) => _gameOrders.Add(order);
 
     public int Count => _messages.Count;
 
@@ -49,14 +51,12 @@ public sealed class GuildOutbox : IReadOnlyList<GuildMessage>
 
     public void Order(GuildNameOrder order) => _orders.Add(order);
 
-    public void Charge(GuildCreateFeeOrder fee) => _fees.Add(fee);
-
     public IEnumerator<GuildMessage> GetEnumerator() => _messages.GetEnumerator();
 
     System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
-public sealed class GuildService
+public sealed partial class GuildService
 {
     private readonly object _gate = new();
     private readonly Dictionary<ulong, Member> _online = new();
@@ -67,9 +67,11 @@ public sealed class GuildService
     private readonly TimeProvider _time;
     private readonly Func<ulong, ulong, uint?> _emblemIcon;
     private readonly GuildLevelTable _levels;
+    private readonly GuildHistoryFormats _history;
 
-    public GuildService(IGuildRulesStore rules, IGuildShopStore shop, GuildShopTables goods, Encoding text, TimeProvider time, Func<ulong, ulong, uint?> emblemIcon, GuildLevelTable? levels = null)
+    public GuildService(IGuildRulesStore rules, IGuildShopStore shop, GuildShopTables goods, Encoding text, TimeProvider time, Func<ulong, ulong, uint?> emblemIcon, GuildLevelTable? levels = null, GuildHistoryFormats? history = null)
     {
+        _history = history ?? GuildHistoryFormats.Empty;
         _levels = levels ?? GuildLevelTable.Empty;
         _emblemIcon = emblemIcon ?? throw new ArgumentNullException(nameof(emblemIcon));
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
@@ -200,7 +202,6 @@ public sealed class GuildService
             SendOwnState(outbox, member, detail);
             outbox.Order(new GuildNameOrder(characterId, member.GuildName, member.Nick, member.Emblem));
             AnnounceLogin(outbox, member);
-            outbox.Charge(new GuildCreateFeeOrder(characterId));
         }
         return outbox;
     }
@@ -290,6 +291,7 @@ public sealed class GuildService
             var left = GuildFrames.LeaveResultFor(characterId, member.Name, _text);
             foreach (var recipient in OnlineMembers(guildCode)) outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.LeaveResult, left));
             ClearMembership(outbox, member);
+            RefreshStates(outbox, OnlineMembers(guildCode));
         }
         return outbox;
     }
@@ -388,6 +390,7 @@ public sealed class GuildService
                 var notice = GuildFrames.MemberJoinedFor(applicantId, joined.CharName, (ushort)joined.Level, (byte)joined.Job, today, today, _text);
                 foreach (var recipient in existing) outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.MemberJoined, notice));
                 if (_online.TryGetValue(applicantId, out var online) && online.State == GuildRules.Joined) AnnounceLogin(outbox, online);
+                RefreshStates(outbox, existing);
             }
         }
         return outbox;
@@ -431,6 +434,7 @@ public sealed class GuildService
             {
                 if (_online.TryGetValue(target, out var victim)) ClearMembership(outbox, victim);
             }
+            RefreshStates(outbox, OnlineMembers(guildCode));
         }
         return outbox;
     }
@@ -637,10 +641,7 @@ public sealed class GuildService
             outbox.Add(new GuildMessage(characterId, GuildFrames.DissolveResult, GuildFrames.DissolveResultFor(false, 0)));
             var members = OnlineMembers(guildCode).ToArray();
             var notice = GuildFrames.MembersRemovedFor(roster);
-            foreach (var other in members.Where(m => m.CharacterId != characterId))
-            {
-                outbox.Add(new GuildMessage(other.CharacterId, GuildFrames.MembersRemoved, notice));
-            }
+            foreach (var other in members) outbox.Add(new GuildMessage(other.CharacterId, GuildFrames.MembersRemoved, notice));
             foreach (var gone in members) ClearMembership(outbox, gone);
         }
         return outbox;
@@ -867,6 +868,14 @@ public sealed class GuildService
         AddEmblem(outbox, member.CharacterId, detail.Emblem);
     }
 
+    private void RefreshStates(GuildOutbox outbox, IEnumerable<Member> recipients)
+    {
+        foreach (var recipient in recipients.ToArray())
+        {
+            if (Refresh(recipient) is { } own) AddState(outbox, recipient, own);
+        }
+    }
+
     private GuildNoticeRow NoticeRowOf(GuildNotice notice) =>
         new((uint)notice.NoticeCode, Local(notice.NoticeCreatedAt).ToString(GuildFrames.NoticeCreatedFormat, System.Globalization.CultureInfo.InvariantCulture), notice.NoticeContent);
 
@@ -997,7 +1006,7 @@ public sealed class GuildService
         return outbox;
     }
 
-    public GuildOutbox DissolveByPassword(ulong characterId, string password)
+    public GuildOutbox OpenManagerSettings(ulong characterId, string password)
     {
         ArgumentNullException.ThrowIfNull(password);
         var outbox = new GuildOutbox();
@@ -1005,24 +1014,27 @@ public sealed class GuildService
         {
             if (Session(characterId) is not { } member) return outbox;
             var detail = DetailOf(member);
-            byte code;
-            if (detail is null) code = GuildFrames.DissolveByPasswordInvalidGuild;
-            else if (detail.Guild.MasterCharacterId != characterId) code = GuildFrames.DissolveByPasswordNoPermission;
-            else if (detail.Guild.GuildPw != password) code = GuildFrames.DissolveByPasswordWrong;
-            else code = GuildFrames.Ok;
-            if (code != GuildFrames.Ok)
+            if (detail is null) return Refuse(GuildFrames.ManagerSettingsInvalidGuild);
+            if (detail.Guild.MasterCharacterId != characterId) return Refuse(GuildFrames.ManagerSettingsNoPermission);
+            if (detail.Guild.GuildPw != password) return Refuse(GuildFrames.ManagerSettingsWrongPassword);
+            var others = _rules.Members(member.GuildCode).Where(entry => entry.CharacterId != detail.Guild.MasterCharacterId).ToArray();
+            var candidates = others
+                .Where(entry => GradeIndexOf(entry.GradeCode) < GuildFrames.ManagerCandidateGradeLimit)
+                .Select(entry => new GuildManagerCandidate(entry.CharacterId, entry.CharName))
+                .ToArray();
+            var managers = others
+                .Where(entry => entry.MemberRight != 0)
+                .Select(entry => new GuildManagerEntry(entry.CharacterId, entry.CharName, (ushort)entry.MemberRight))
+                .ToArray();
+            outbox.Add(new GuildMessage(characterId, GuildFrames.ManagerSettingsOpened, GuildFrames.ManagerSettingsFor(candidates, managers, _text)));
+            return outbox;
+
+            GuildOutbox Refuse(byte code)
             {
-                outbox.Add(new GuildMessage(characterId, GuildFrames.DissolvedByPassword, GuildFrames.CodeOnly(code)));
+                outbox.Add(new GuildMessage(characterId, GuildFrames.ManagerSettingsOpened, GuildFrames.CodeOnly(code)));
                 return outbox;
             }
         }
-        var dissolved = Dissolve(characterId);
-        var result = new GuildOutbox();
-        var succeeded = dissolved.Any(m => m.To == characterId && m.Opcode == GuildFrames.DissolveResult && m.Payload.Length > 0 && m.Payload[0] == 0);
-        result.Add(new GuildMessage(characterId, GuildFrames.DissolvedByPassword, GuildFrames.CodeOnly(succeeded ? GuildFrames.Ok : GuildFrames.DissolveByPasswordInvalidGuild)));
-        foreach (var message in dissolved) result.Add(message);
-        foreach (var order in dissolved.Orders) result.Order(order);
-        return result;
     }
 
     public GuildOutbox EditMembers(ulong characterId, IReadOnlyList<GuildMemberEdit> edits)

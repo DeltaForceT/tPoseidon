@@ -9,7 +9,8 @@ public readonly record struct DropSource(
     ushort X,
     ushort Y,
     ushort OwnerEntityId,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    ushort InstanceKey = 0);
 
 public static class MonsterDropBatch
 {
@@ -72,6 +73,7 @@ public static class MonsterDropBatch
                 definition.IsMoney, source.EntityId, source.OwnerEntityId, source.At)
             {
                 IsHidden = hidden,
+                InstanceKey = source.InstanceKey,
             });
         }
         return batch;

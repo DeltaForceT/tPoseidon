@@ -11,7 +11,7 @@ public sealed class EffectHandoff
         var kind = effect.Kind;
         return effect.IsApplied
             && !kind.OnTarget
-            && kind.ChangesStat
+            && (kind.ChangesStat || kind.IsWarpSelfBuff)
             && kind.Periodic == SkillPeriodicHit.None
             && kind.Morph == MorphRule.None
             && !kind.HidesOwner
@@ -73,6 +73,7 @@ public sealed class EffectHandoff
                 TickMs = effect.TickMs,
                 DurationMs = remaining,
                 Mode = effect.Mode,
+                ResistDeltas = effect.ResistDeltas,
             });
         }
         return restored;

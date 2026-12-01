@@ -169,7 +169,7 @@ public static class IncomingHits
             if (kind.ReflectColumn is { } reflectColumn)
             {
                 if (hit.Kind is KindUntouchable or KindUntouchableOther) continue;
-                if ((hit.Flags & FlagBarrier) == 0 && hit.Type is PhysicalType or 0)
+                if ((hit.Flags & FlagBarrier) == 0 && hit.Type is PhysicalType or BasicAttackType or 0)
                 {
                     var reflected = BarrierShare(hit.Damage, owner.Ma, effect.Action?.Value(reflectColumn) ?? 0f);
                     if (!Unabsorbable(hit)) hit = hit with { Damage = hit.Damage - reflected };

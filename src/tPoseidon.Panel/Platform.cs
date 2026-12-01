@@ -20,6 +20,7 @@ internal static class NativeWindows
     public const int HitClient = 1;
     public const int HitTransparent = -1;
     private const int DwmCloakAttribute = 13;
+    private const uint ClientAreaAnimationQuery = 0x1042;
 
     public delegate IntPtr SubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
 
@@ -27,6 +28,12 @@ internal static class NativeWindows
     {
         var value = on ? 1 : 0;
         return DwmSetWindowAttribute(window, DwmCloakAttribute, ref value, sizeof(int)) >= 0;
+    }
+
+    public static bool ClientAreaAnimation()
+    {
+        var enabled = 1;
+        return !SystemParametersInfo(ClientAreaAnimationQuery, 0, ref enabled, 0) || enabled != 0;
     }
 
     public static bool Subclass(IntPtr window, SubclassProc callback) =>
@@ -39,6 +46,11 @@ internal static class NativeWindows
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, ref int value, uint flags);
+
     [DllImport("comctl32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -47,4 +59,9 @@ internal static class NativeWindows
     [DllImport("comctl32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}
+
+public static class SystemMotion
+{
+    public static bool PrefersReduced() => OperatingSystem.IsWindows() && !NativeWindows.ClientAreaAnimation();
 }

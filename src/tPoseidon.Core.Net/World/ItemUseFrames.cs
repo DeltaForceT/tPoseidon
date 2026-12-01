@@ -57,14 +57,15 @@ public static class ItemUseFrames
         return w.ToArray();
     }
 
-    public static byte[] PresentRefused()
+    public static byte[] PresentRefused(ushort code)
     {
         var w = new PacketWriter(2);
-        w.WriteUInt16(PresentRefusedCode);
+        w.WriteUInt16(code);
         return w.ToArray();
     }
 
-    public const ushort PresentRefusedCode = 1;
+    public const ushort PresentRefusedWeight = 1;
+    public const ushort PresentRefusedSlots = 2;
 
     public static byte[] Used(ulong wireItemUid, byte[] reply)
     {

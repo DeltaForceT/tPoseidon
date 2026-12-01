@@ -55,6 +55,10 @@ public sealed class PanelPreferences
 
     public bool ReduceAnimations { get; set; }
 
+    public bool ShowWhatsNew { get; set; } = true;
+
+    public string? LastSeenVersion { get; set; }
+
     public const int BubbleLayoutCurrent = 2;
 
     [JsonConverter(typeof(JsonStringEnumConverter))]

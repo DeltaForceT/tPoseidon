@@ -520,6 +520,16 @@ public sealed class FastLibConfigReader
         return new GuildRankBonusTable(ratios);
     }
 
+    public GuildHistoryFormats LoadGuildHistoryFormats()
+    {
+        var formats = new Dictionary<int, string>();
+        LoadTablesNamed(new HashSet<string>(StringComparer.Ordinal) { GuildHistoryFormats.TableName }, (_, row) =>
+        {
+            formats[ReadInt(row, "Type")] = ReadString(row, "StringParam");
+        });
+        return new GuildHistoryFormats(formats);
+    }
+
     public GuildLevelTable LoadGuildLevelTable()
     {
         var rows = new List<GuildLevelRow>();

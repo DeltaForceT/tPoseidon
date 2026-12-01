@@ -102,6 +102,14 @@ public enum NpcScriptOperation
     OpenDecompose,
     OpenEquipMerge,
     NpcSkillStart,
+    SkillListCheck,
+    NotifySkillRank,
+    NotifyStatusRank,
+}
+
+public readonly record struct NpcTmQuestInfo(int Id, short MinTmLevel, short MaxTmLevel)
+{
+    public static readonly NpcTmQuestInfo AsLoaded = new(-1, 0, 0);
 }
 
 public readonly record struct NpcScriptCall(NpcScriptOperation Operation, int Slot);
@@ -220,6 +228,9 @@ public static class NpcScript
         117 => new(NpcScriptOperation.WarpGate, 0),
         219 => new(NpcScriptOperation.MonsterSummon, 0),
         NpcSkillRules.Function => new(NpcScriptOperation.NpcSkillStart, 0),
+        23 => new(NpcScriptOperation.SkillListCheck, 0),
+        33 => new(NpcScriptOperation.NotifySkillRank, 0),
+        34 => new(NpcScriptOperation.NotifyStatusRank, 0),
         218 => new(NpcScriptOperation.CheckEnterPartyZone, 0),
         88 or 110 or 227 => new(NpcScriptOperation.LimitTeleport, LimitTeleportRules.UserLimit(functionId) ?? 0),
         257 => new(NpcScriptOperation.WarpGate, 1),
@@ -236,12 +247,30 @@ public static class NpcScript
 
     public const int RandomMessageArgs = 5;
     public const int GenderCheckArgs = 2;
-    public const int HighestGenderedCharacterType = 24;
+    public const int HighestGenderedCharacterType = 27;
 
     public static int GenderResult(int characterType, int argCount)
     {
         if (argCount != GenderCheckArgs || characterType < 1 || characterType > HighestGenderedCharacterType) return Refused;
         return characterType % 2 == 0 ? 1 : 2;
+    }
+
+    public const int SkillListAboveRange = 2;
+    public const int SkillListBelowRange = 3;
+    public const int SkillListInRange = 4;
+
+    public static int SkillListCheck(NpcTmQuestInfo info, int tmLevel)
+    {
+        if (info.Id == -1) return Refused;
+        if (tmLevel < info.MinTmLevel) return SkillListBelowRange;
+        if (info.MaxTmLevel < tmLevel) return SkillListAboveRange;
+        return SkillListInRange;
+    }
+
+    public static ushort? RankKind(IReadOnlyList<ushort> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return args.Count > 0 ? args[0] : null;
     }
 
     public static int FTypeResult(int typeIndex, int wanted) => typeIndex == wanted ? 1 : 2;

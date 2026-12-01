@@ -429,7 +429,7 @@ public sealed partial class ItemUseService
         var weight = bag.Sum(held => (_catalog.GetById(held.ItemIndex)?.Weight ?? 0) * held.WeightUnits);
         if (weight >= _player.MaxWeight())
         {
-            await RefusePresentAsync($"gift box {box.ItemIndex}: bag weight {weight} of {_player.MaxWeight()}", ct).ConfigureAwait(false);
+            await RefusePresentAsync($"gift box {box.ItemIndex}: bag weight {weight} of {_player.MaxWeight()}", ItemUseFrames.PresentRefusedWeight, ct).ConfigureAwait(false);
             return;
         }
         var grants = PresentRolls.Merge(rolled, itemId => _catalog.GetById(itemId) is { IsStackable: true });
@@ -441,7 +441,7 @@ public sealed partial class ItemUseService
         var newSlots = grants.Count(grant => !(_catalog.GetById(grant.ItemId) is { IsStackable: true } && bag.Any(held => held.ItemIndex == grant.ItemId)));
         if (PickupRules.BagCapacity - _items.BagSlotsInUse(characterId) < newSlots)
         {
-            await RefusePresentAsync($"gift box {box.ItemIndex}: {newSlots} free bag slots needed", ct).ConfigureAwait(false);
+            await RefusePresentAsync($"gift box {box.ItemIndex}: {newSlots} free bag slots needed", ItemUseFrames.PresentRefusedSlots, ct).ConfigureAwait(false);
             return;
         }
 
@@ -482,11 +482,10 @@ public sealed partial class ItemUseService
     private int CharacterTypeOf() =>
         _player.Character() is { } character ? tPoseidon.Core.Game.Characters.LookChangeRules.BodyTypeOf(character) : 0;
 
-    private async Task RefusePresentAsync(string reason, CancellationToken ct)
+    private async Task RefusePresentAsync(string reason, ushort code, CancellationToken ct)
     {
-        _refusals++;
-        Console.WriteLine($"{_logTag} {_remote()}   item use refused: {reason}");
-        await SendAsync(Opcode.S2C_PRESENT_REFUSED, ItemUseFrames.PresentRefused(), ct).ConfigureAwait(false);
+        await SendAsync(Opcode.S2C_PRESENT_REFUSED, ItemUseFrames.PresentRefused(code), ct).ConfigureAwait(false);
+        await RefuseAsync(reason, ct).ConfigureAwait(false);
     }
 
     private int Consume(Item item, ItemParamEntry definition)

@@ -70,8 +70,8 @@ public sealed class GuildServer
             GuildFrames.ReadIntroRequest(p, _text) is { } intro ? _guilds.UpdateIntro(id, intro) : null);
         On(dispatcher, ctx, GuildFrames.UrlUpdate, (id, p) =>
             GuildFrames.ReadChat(p, _text) is { } url ? _guilds.UpdateUrl(id, url) : null);
-        On(dispatcher, ctx, GuildFrames.DissolveByPassword, (id, p) =>
-            GuildFrames.ReadChat(p, _text) is { } password ? _guilds.DissolveByPassword(id, password) : null);
+        On(dispatcher, ctx, GuildFrames.ManagerSettingsOpen, (id, p) =>
+            GuildFrames.ReadChat(p, _text) is { } password ? _guilds.OpenManagerSettings(id, password) : null);
         On(dispatcher, ctx, GuildFrames.AuthSave, (id, p) =>
             GuildFrames.ReadAuthRequest(p) is { } table ? _guilds.SaveAuth(id, table) : null);
         On(dispatcher, ctx, GuildFrames.MemberEdit, (id, p) =>
@@ -80,6 +80,17 @@ public sealed class GuildServer
             GuildFrames.ReadGradesRequest(p, _text) is { } grades ? _guilds.UpdateGrades(id, grades.Names, grades.Points) : null);
         On(dispatcher, ctx, GuildFrames.PasswordChange, (id, p) =>
             GuildFrames.ReadPasswordChange(p, _text) is { } change ? _guilds.ChangePassword(id, change.Old, change.New) : null);
+        On(dispatcher, ctx, GuildMaintainFrames.RenameCheck, (id, p) =>
+            GuildFrames.ReadChat(p, _text) is { } password ? _guilds.RenameCheck(id, password) : null);
+        On(dispatcher, ctx, GuildMaintainFrames.RenameRequest, (id, p) =>
+            GuildFrames.ReadChat(p, _text) is { } newName ? _guilds.RenameRequest(id, newName) : null);
+        On(dispatcher, ctx, GuildMaintainFrames.ExecutiveListRequest, (id, p) =>
+            GuildFrames.ReadChat(p, _text) is { } password ? _guilds.ExecutiveList(id, password) : null);
+        On(dispatcher, ctx, GuildMaintainFrames.ChangeMasterRequest, (id, p) =>
+            GuildMaintainFrames.ReadTarget(p) is { } target ? _guilds.ChangeMasterRequest(id, target, _games.ZoneInfoOf) : null);
+        On(dispatcher, ctx, GuildMaintainFrames.ChangeMasterCancel, (id, _) => _guilds.ChangeMasterCancel(id));
+        On(dispatcher, ctx, GuildMaintainFrames.ChangeMasterAnswer, (id, p) =>
+            GuildMaintainFrames.ReadAnswer(p) is { } answer ? _guilds.ChangeMasterAnswer(id, answer != 0) : null);
         On(dispatcher, ctx, GuildFrames.Chat, (id, p) =>
             GuildFrames.ReadChat(p, _text) is { } message ? _guilds.Chat(id, message) : null);
         On(dispatcher, ctx, GuildShopFrames.Buy, (id, p) =>
@@ -531,6 +542,18 @@ public sealed class GuildServer
         }
     }
 
+    public Task ReportAsync(OfficerOrder report, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report.OrderType != GuildMaintainFrames.ReportGelder) return Task.CompletedTask;
+        if (GuildMaintainFrames.ReadGelder(report.Data) is not { } gelder)
+        {
+            _log($"[guild] gelder report for 0x{report.CharacterId:X} not read ({report.Data.Length} B)");
+            return Task.CompletedTask;
+        }
+        return DeliverAsync(_guilds.RenameGelderReported(report.CharacterId, gelder), ct);
+    }
+
     public async Task<int> ForceDissolveAsync(uint guildCode, ulong masterCharacterId, CancellationToken ct)
     {
         var (error, outbox) = _guilds.ForceDissolve(guildCode, masterCharacterId);
@@ -557,14 +580,16 @@ public sealed class GuildServer
                 _log($"[guild] 0x{message.Opcode:X4} to 0x{message.To:X} not delivered: {ex.Message}");
             }
         }
-        foreach (var fee in messages.Fees)
-        {
-            await _games.SendOnceAsync(fee.CharacterId, SystemLinkFrames.OrderGuildCreateFee, Array.Empty<byte>(), ct).ConfigureAwait(false);
-        }
         foreach (var order in messages.Orders)
         {
             await _games.SendOnceAsync(order.CharacterId, SystemLinkFrames.OrderGuildName, GuildFrames.NameOrderFor(order.GuildName, order.Alias, order.Emblem, _text), ct)
                 .ConfigureAwait(false);
+        }
+        foreach (var order in messages.GameOrders)
+        {
+            if (await _games.TrySendOnceAsync(order.CharacterId, order.OrderType, order.Data, ct).ConfigureAwait(false) || !order.Required) continue;
+            _log($"[guild] order 0x{order.OrderType:X2} for 0x{order.CharacterId:X} not delivered: no game link");
+            await DeliverAsync(_guilds.RenameGelderUnavailable(order.CharacterId), ct).ConfigureAwait(false);
         }
     }
 }

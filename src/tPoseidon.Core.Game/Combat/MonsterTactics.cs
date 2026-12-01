@@ -32,7 +32,7 @@ public sealed class MonsterTactics
 
     private MonsterTacticEntry? TacticOf(int id) => (_byId ??= new FirstIndex<int, MonsterTacticEntry>(_tactics, tactic => tactic.Id)).Find(id);
 
-    public bool Advance(int elapsedMs)
+    public bool Advance(int elapsedMs, bool passPaused = false)
     {
         foreach (var entry in _active.Values)
         {
@@ -44,8 +44,9 @@ public sealed class MonsterTactics
                 entry.Cooling = false;
             }
         }
-        _passMs += elapsedMs;
         _battleMs += elapsedMs;
+        if (passPaused) return false;
+        _passMs += elapsedMs;
         if (_passMs <= PassMs) return false;
         _passMs = 0;
         return true;

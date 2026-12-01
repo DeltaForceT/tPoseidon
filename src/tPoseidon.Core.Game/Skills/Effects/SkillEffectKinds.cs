@@ -331,6 +331,16 @@ public sealed record SkillEffectKind(
     public bool CarriesMode => ModeLast || Tail is SkillEffectTail.ModeThenThreshold or SkillEffectTail.ModeThenAmount or SkillEffectTail.ModeThenTarget;
 
     public bool ChangesStat => Stat != SkillEffectKinds.NoStat;
+
+    public bool IsWarpSelfBuff => !OnTarget
+        && Instant == SkillInstant.None
+        && !EndsWhenOwnerMoves
+        && PlayerCondition == 0
+        && !BlocksOwnerAttack
+        && !HeldDebuff
+        && !SpreadOnly
+        && FieldChild == 0
+        && !FollowsCaster;
 }
 
 public static class SkillEffectKinds
@@ -742,7 +752,7 @@ public static class SkillEffectKinds
         new(WhirlWind, NoStat, SkillEffectRule.NoChange, SkillEffectTail.RadiusOnly, RadiusColumn, OnTarget: false)
         {
             Periodic = SkillPeriodicHit.FieldScan, PeriodMs = WhirlWindScanMs, FieldChild = WhirlWindOnMonster,
-            FieldLimitColumn = KillNumColumn, FieldLimitCap = WhirlWindVictims, FollowsCaster = true,
+            FieldLimitColumn = KillNumColumn, FieldLimitCap = WhirlWindVictims, FollowsCaster = true, EndsWhenOwnerMoves = true,
         },
         new(WhirlWindOnMonster, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, AttackPowerColumn, OnTarget: true)
         {

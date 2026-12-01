@@ -340,6 +340,11 @@ public sealed class SkillShopService
             await RefuseForwardedAsync(ct).ConfigureAwait(false);
             return;
         }
+        if (!JobQuestRules.HoldsPact(shop.ChangeJob, _player.Skills()))
+        {
+            await RefuseForwardedAsync(ct).ConfigureAwait(false);
+            return;
+        }
         var currentJob = OccupationRules.CurrentJobOf(character);
         if (shop.LimitJobType != 0 && shop.LimitJobType != currentJob)
         {

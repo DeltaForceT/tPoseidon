@@ -41,6 +41,7 @@ public static class TableReaders
         ("GuildGameRewardInfo", "LoadGuildGameRewardTables"),
         ("GuildGameTypeInfo", "LoadGuildGameTypeTables"),
         ("JobTypeInfo", "LoadCharacterTypeNames"),
+        ("GuildHistoryItem", "LoadGuildHistoryFormats"),
         ("GuildLevelInfo", "LoadGuildLevelTable"),
         ("GuildShopGoodsTable", "LoadGuildShopTables"),
         ("HonorTitleInfo", "LoadHonorTitles"),

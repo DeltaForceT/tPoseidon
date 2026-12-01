@@ -148,7 +148,7 @@ public sealed class JsonPortalLookup : IPortalLookup
             if (entries.Length > 0) entryPoints[mapId] = entries;
         }
         var list = md3.Ranges
-            .Where(range => range.Destination is > 0 and <= ushort.MaxValue)
+            .Where(range => range.Destination is > 0 and <= ushort.MaxValue || IsReturnPortal(range))
             .Select(range => new PortalEntrance
             {
                 Id = range.Id,
@@ -182,6 +182,12 @@ public sealed class JsonPortalLookup : IPortalLookup
                 arrivals.TryAdd((mapId, (ushort)point.MapId), ((ushort)point.X, (ushort)point.Y));
             }
         }
+    }
+
+    public static bool IsReturnPortal(Md3RangeObject range)
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        return range.Type == 0 && range.Id == ZoneGeometry.RegionTypePortal && range.Destination == PortalEntrance.PreviousZone;
     }
 
     public static JsonPortalLookup LoadFromPortalsJson(string portalsJsonPath)
@@ -261,6 +267,8 @@ public sealed class JsonPortalLookup : IPortalLookup
 
 public sealed record PortalEntrance
 {
+    public const ushort PreviousZone = 0;
+
     public int Id { get; init; }
     public required int XMin { get; init; }
     public required int YMin { get; init; }

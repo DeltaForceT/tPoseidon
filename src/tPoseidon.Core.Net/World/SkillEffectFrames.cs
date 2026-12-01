@@ -96,6 +96,32 @@ public static class SkillEffectFrames
         return [.. header, .. tail.ToArray()];
     }
 
+    public static byte[] WarpStarted(SkillEffect effect, byte mode)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var tail = new PacketWriter(WarpTailSize);
+        tail.WriteByte(mode);
+        tail.WriteUInt16(effect.Point?.X ?? 0);
+        tail.WriteUInt16(effect.Point?.Y ?? 0);
+        tail.WriteUInt16Field(effect.Magnitude);
+        return [.. Started(effect, effect.OwnerEntityId), .. tail.ToArray()];
+    }
+
+    public static byte[] FieldStarted(
+        ushort casterEntityId, ushort holderEntityId, ushort actionId, sbyte effectClass, ushort skillId, ushort effectState,
+        ushort objectId, SkillEffectMode mode, ushort radius, ushort pointX, ushort pointY, int durationMs)
+    {
+        if (objectId == SkillFrames.NoEffectObject) throw new ArgumentOutOfRangeException(nameof(objectId), "A field names an effect object.");
+        return
+        [
+            .. SkillFrames.EffectHeader(casterEntityId, holderEntityId, actionId, effectClass, skillId, effectState, objectId),
+            .. SkillFrames.ModeRadiusPointDurationTail((byte)mode, radius, pointX, pointY, durationMs),
+        ];
+    }
+
+    public static bool FieldEndsAtOnce(SkillEffectMode mode) => mode != SkillEffectMode.Applied;
+
+    public const int WarpTailSize = 7;
     public const int ShieldGaugeSize = 10;
     public const int ResistRecordSize = 3;
 

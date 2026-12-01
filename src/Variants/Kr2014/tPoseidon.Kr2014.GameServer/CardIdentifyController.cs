@@ -15,7 +15,7 @@ internal sealed class CardIdentifyController
     private readonly ItemManager _itemManager;
     private readonly GroundItemField _groundItems;
     private readonly Func<ushort> _newEntityId;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<InGameSessionState, Opcode, byte[], Task> _sendToScene;
     private readonly Func<InGameSessionState, Opcode, byte[], Task> _sendToViewers;
     private readonly Func<InGameSessionState, int, int, Task> _seedEvent;
     private readonly int _bagCapacity;
@@ -30,7 +30,7 @@ internal sealed class CardIdentifyController
         ItemManager itemManager,
         GroundItemField groundItems,
         Func<ushort> newEntityId,
-        Func<ushort, Opcode, byte[], Task> sendToMap,
+        Func<InGameSessionState, Opcode, byte[], Task> sendToScene,
         Func<InGameSessionState, Opcode, byte[], Task> sendToViewers,
         Func<InGameSessionState, int, int, Task> seedEvent,
         int bagCapacity,
@@ -42,7 +42,7 @@ internal sealed class CardIdentifyController
         _itemManager = itemManager ?? throw new ArgumentNullException(nameof(itemManager));
         _groundItems = groundItems ?? throw new ArgumentNullException(nameof(groundItems));
         _newEntityId = newEntityId ?? throw new ArgumentNullException(nameof(newEntityId));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _sendToViewers = sendToViewers ?? throw new ArgumentNullException(nameof(sendToViewers));
         _seedEvent = seedEvent ?? throw new ArgumentNullException(nameof(seedEvent));
         _bagCapacity = bagCapacity;
@@ -212,7 +212,10 @@ internal sealed class CardIdentifyController
             return new CardGiveResult(false, payload, null);
         }
         var item = new FieldItem(_newEntityId(), player.MapId, player.PlayerX, player.PlayerY, itemId, 1, definition.ObjectClass, false,
-            player.PlayerEntityId, player.PlayerEntityId, DateTimeOffset.UtcNow);
+            player.PlayerEntityId, player.PlayerEntityId, DateTimeOffset.UtcNow)
+        {
+            InstanceKey = player.InstanceKey,
+        };
         _groundItems.Add(item);
         return new CardGiveResult(true, null, item);
     }
@@ -221,7 +224,7 @@ internal sealed class CardIdentifyController
     {
         if (result.GroundItem is { } item)
         {
-            await _sendToMap(player.MapId, Opcode.S2C_OP_000C_TBD, GroundItemFrames.Dropped(item)).ConfigureAwait(false);
+            await _sendToScene(player, Opcode.S2C_OP_000C_TBD, GroundItemFrames.Dropped(item)).ConfigureAwait(false);
             return;
         }
         if (result.AddPacket is { } payload)

@@ -125,6 +125,11 @@ internal sealed class PackageBuilder
                 archive.AddFile(Path.Combine(_repoRoot, document), name + "/" + document, PackageArchive.RegularMode);
             }
 
+            foreach (var (source, entry) in ReleaseNoteFiles.Collect(_repoRoot))
+            {
+                archive.AddFile(source, name + "/" + entry, PackageArchive.RegularMode);
+            }
+
             foreach (var (source, entry) in licenseFiles)
             {
                 archive.AddFile(source, name + "/" + entry, PackageArchive.RegularMode);

@@ -11,7 +11,7 @@ internal sealed class ItemThrowController
     private readonly IItemParamLookup _catalog;
     private readonly GroundItemField _groundItems;
     private readonly Func<ushort> _newEntityId;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<InGameSessionState, Opcode, byte[], Task> _sendToScene;
     private readonly Func<ushort, ZoneGeometry?> _geometry;
     private readonly string _logTag;
     private readonly Random _rng = new();
@@ -22,7 +22,7 @@ internal sealed class ItemThrowController
         IItemParamLookup catalog,
         GroundItemField groundItems,
         Func<ushort> newEntityId,
-        Func<ushort, Opcode, byte[], Task> sendToMap,
+        Func<InGameSessionState, Opcode, byte[], Task> sendToScene,
         Func<ushort, ZoneGeometry?> geometry,
         string logTag)
     {
@@ -30,7 +30,7 @@ internal sealed class ItemThrowController
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _groundItems = groundItems ?? throw new ArgumentNullException(nameof(groundItems));
         _newEntityId = newEntityId ?? throw new ArgumentNullException(nameof(newEntityId));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _geometry = geometry ?? throw new ArgumentNullException(nameof(geometry));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
@@ -92,9 +92,10 @@ internal sealed class ItemThrowController
             DateTimeOffset.UtcNow)
         {
             ItemUid = rare ? held.ItemUid : 0,
+            InstanceKey = thrower.InstanceKey,
         };
         _groundItems.Add(item);
-        await _sendToMap(thrower.MapId, Opcode.S2C_ITEM_THROWN, GroundItemFrames.Thrown(item, thrower.PlayerX, thrower.PlayerY)).ConfigureAwait(false);
+        await _sendToScene(thrower, Opcode.S2C_ITEM_THROWN, GroundItemFrames.Thrown(item, thrower.PlayerX, thrower.PlayerY)).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [items] 0x{thrower.PlayerEntityId:X4} throws item {held.ItemIndex} x{item.Count} as 0x{item.EntityId:X4} at ({x},{y})");
     }
 

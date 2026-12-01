@@ -7,6 +7,9 @@ public sealed class PetActor
     public required int CharacterType { get; init; }
     public required string Name { get; init; }
     public required ushort MapId { get; init; }
+    public ushort InstanceKey { get; init; }
+
+    public bool InScene(ushort mapId, ushort instanceKey) => Scenes.SceneAudience.Shares(MapId, InstanceKey, mapId, instanceKey);
     public PetRecovery Recovery { get; init; }
     public PetSpeechState Speech { get; } = new();
 

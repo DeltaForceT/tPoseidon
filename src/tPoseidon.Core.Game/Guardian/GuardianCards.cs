@@ -19,6 +19,7 @@ public static class GuardianCardRules
         >= 12 and <= 20 => 1,
         >= 23 and <= 30 => 2,
         >= 33 and <= 40 => 3,
+        >= 43 and <= 45 => 0,
         _ => NoGroup,
     };
 

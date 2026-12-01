@@ -2,6 +2,67 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.0-beta
+
+This release adds the What's new window to the panel, a round of guild fixes (the guild windows, renaming and handing over the guild, Manager Settings) and a long list of fixes for missions, instances, parties, monsters and guardians. Almost every report below comes from kurotabi-dev, who keeps going through the game server one system at a time. Thank you, kurotabi-dev. The Guardian Secret Resonance report comes from 하율 on Discord. This release does not change the database.
+
+### Added
+
+- What's new window in the panel. After an update, the first time the panel starts on the new version it opens a window that shows the release post of that version, written like a letter on a rolled parchment that unrolls when the window opens. Its footer has a button for the Changelog history, where every version is listed on the left and the post and the full list of changes of the one you pick are shown on the right; links in the text open in your browser. You can open it again at any time from the panel menu under Help > What's new and Help > Changelog history, and the menu entry Show What's new after updates turns the automatic opening off. The release packages now carry the release posts in a whats-new folder next to CHANGELOG.md, so the window also works offline and on servers that were updated by hand. If animations are switched off in the panel, the window opens in its final state.
+
+### Fixed
+
+#### Guilds
+
+- Guild rename and guild master transfer did nothing, so the guild history stayed empty (issue 459, kurotabi-dev): renaming the guild and handing the master role to another member are answered like the original, and both are written to the guild history when they finish.
+- Opening Manager Settings in the guild management menu dissolved the guild at once (issue 458, kurotabi-dev): the master password is checked and the window gets the officer candidates and the current managers.
+- The guild window and the guild detail window still showed the wrong member count after someone was kicked, left or joined (issue 339, reopened by kurotabi-dev): every member that stays online gets the refreshed guild state when the member list changes.
+- After the master dissolved a guild, the apply button was missing in the detail window of another guild until the next log-in (issue 340, reopened by kurotabi-dev): the master gets the members-removed notice as well, so the button returns.
+- The window that creates a guild stayed open after the guild was made (issue 337, reopened by kurotabi-dev): the creation fee is taken when the create request arrives and the answer closes the window.
+
+#### Parties
+
+- A party was not broken when its members logged out (issue 329, reopened by kurotabi-dev): an offline party member is kept for 10 minutes by default, as on the KR Server, and then removed so the party can break.
+- Party follow crawled along one cell at a time (issue 330, reopened by kurotabi-dev): the follower now walks the first straight, clear leg of the route to the followed player and takes the next step when that walk ends.
+
+#### Missions, instances and maps
+
+- Missions from Antares still did not run (issue 327, reopened by kurotabi-dev): the wave monsters now stand on the mission map's spawn points, the return portal keeps its destination, and the mission window closes when you leave the mission map.
+- Pets and guardians appeared in other players' copies of the same map (issue 443, kurotabi-dev): a pet or a guardian stays in the copy of its owner, including the monsters spawned around it and its removal.
+- Several copies of one map wiped out each other's fights, so monsters attacked many times in a row (issue 445, kurotabi-dev): the fights of the monsters and the spells waiting to land are kept per copy.
+- Dropped items could be seen and picked up from another copy of the same map (issue 446, kurotabi-dev): an item belongs to the copy it dropped in.
+- The wedding dress and the gender check left out the Polar Bear and the third job types (issue 417, kurotabi-dev): the dress types follow the nine character types, and types 1 to 27 are accepted.
+
+#### Monsters, bosses and guardians
+
+- Monsters with a skill that needs time to cast kept rearming their orders while casting and then waited a full swing before the next order, so they used skills far too often (issue 450, kurotabi-dev): the cast stands still while it runs and the next swing comes 2 seconds after the cast began, as on the KR Server.
+- The monsters a boss summoned vanished at once when the boss died (issue 448, kurotabi-dev): they die with their death animation.
+- Counters and reflections did not answer monster skills, and Dark Barrier did not reflect normal attacks (issue 454, kurotabi-dev). A monster killed by a counter or a reflection stayed as a corpse for ever (issue 453, kurotabi-dev): the strike lands after the swing of the monster, so it fades out.
+- The monster skills M Guard and M Dark Barrier were bypassed by most player skills (issue 447, kurotabi-dev): every way a player can hit a monster now goes through them.
+- Guardian rune and area attacks never hit Shadow monsters, even when the owner had Third Eye on (issue 451, kurotabi-dev): a guardian sees the Shadow world through its owner's Third Eye.
+- Whirlwind (Galvesta Typhoon) kept running and followed the player when he moved (issue 457, kurotabi-dev): it ends when the caster starts to move.
+- Electric Field of 크라베이트 that did not land kept its icon (issue 215, reopened by kurotabi-dev): a field that did not land ends with the end message of its effect object.
+- The warp circle of M Warp stayed on the screen after it fired (issue 295, reopened by kurotabi-dev): the start message now carries the same effect object as the end message, so the end removes the circle.
+- The wind blade of the guardian rune 폭풍바람의 룬 (12000) did not fly to the monster and the number showed at once (issue 259, reopened by kurotabi-dev): the blade lasts 5000 ms whether or not the target dies on the cast.
+
+#### Buffs, items and NPCs
+
+- Self-buffs that change no stat, such as the element shields, counters, reflects, guards and Third Eye, vanished when you changed map (issue 455, kurotabi-dev): they come along on the warp with their resistances.
+- After resurrecting in place in Tartaros the debuff icons were gone while the stat reduction stayed (issue 456, kurotabi-dev): the icons are sent again.
+- Opening a gift box or a card pack with too few bag slots, or too much weight, locked the controls of the client (issue 449, kurotabi-dev): the refusal now carries the slot or weight code and releases the client.
+- Swamp Boss Gate 1 trapped players who had one of its two items (issue 444, kurotabi-dev): the NPC script check for items counts both item slots, so an empty second slot no longer blocks the first.
+- The Special Points of the Guardian Secret Resonance and the egg that kept glowing (reported on Discord by 하율): the event that completes the soul seed no longer starts the glow, so the egg stops when the points are full. The Special Points going past 1,000 is how the KR Server counts them, so I left that as it is.
+
+#### Found by my own test runs
+
+I keep running the game against the server screen by screen and comparing it with the KR Server code. These were found that way:
+
+- Three NPC script functions were not served and closed the dialog: the skill list check and the two rank notices (skill rank and status rank).
+- The job check in NPC scripts counted jobs 19 and above one place off, as the KR Server does with its own patched tables.
+- The skill master asks for the Pact skills 2202 and 2204 from jobs 26 and 27 at the quest check, accept, complete and job change, as on the KR Server.
+- Guardian skill cards of the types 43 to 45 reserve into the first group.
+- Look change needs at least job 10, and a first tier Polar Bear is refused.
+
 ## 0.90.0-beta
 
 This release adds updating from the panel with signed releases, channel chat rooms, party boss rooms, a longer card battle and a large round of fixes found by reading the KR Server again. Almost every report below comes from kurotabi-dev, who went through the game server, the system server and the client one system at a time. Thank you, kurotabi-dev. This release changes the database: migration 098 runs by itself when the server starts. If two characters already share a name (compared without regard to capital letters), the one that was made later gets a number added to the end of its name and the change is written to the name history, then names are unique from there on. Back up your database before you update; the updater also backs it up before it replaces anything.

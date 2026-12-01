@@ -30,6 +30,7 @@ internal sealed class DrillController
     private readonly GroundItemField _groundItems;
     private readonly Func<ushort> _newEntityId;
     private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<InGameSessionState, Opcode, byte[], Task> _sendToScene;
     private readonly Func<InGameSessionState, Task> _disconnect;
     private readonly string _logTag;
     private readonly Random _rng = new();
@@ -52,6 +53,7 @@ internal sealed class DrillController
         GroundItemField groundItems,
         Func<ushort> newEntityId,
         Func<ushort, Opcode, byte[], Task> sendToMap,
+        Func<InGameSessionState, Opcode, byte[], Task> sendToScene,
         Func<InGameSessionState, Task> disconnect,
         Func<TreasureMapTables> treasureMaps,
         Func<FortuneTables> fortune,
@@ -76,6 +78,7 @@ internal sealed class DrillController
         _groundItems = groundItems ?? throw new ArgumentNullException(nameof(groundItems));
         _newEntityId = newEntityId ?? throw new ArgumentNullException(nameof(newEntityId));
         _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _disconnect = disconnect ?? throw new ArgumentNullException(nameof(disconnect));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
@@ -320,7 +323,7 @@ internal sealed class DrillController
         lock (_lock) eventRoll = _rng.Next(DropEventItems.RollScale);
         (rolled, count) = EventItems().DrillDrop(DateTime.Now, eventRoll, rolled, count);
         var placed = MonsterDropBatch.Items(
-            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, DateTimeOffset.UtcNow),
+            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, DateTimeOffset.UtcNow, digger.InstanceKey),
             new[] { new RolledDrop(rolled, count) },
             _catalog,
             _newEntityId,
@@ -329,7 +332,7 @@ internal sealed class DrillController
         foreach (var item in placed)
         {
             _groundItems.Add(item);
-            await _sendToMap(digger.MapId, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
+            await _sendToScene(digger, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
         }
         await FinishAsync(digger, DrillResult.Found, life, rolled).ConfigureAwait(false);
         if (digger.Stats is { } stats && stats.TmLevel < DrillRules.TmLevelCap && digger.GainSkillTmExp is { } gainTm)
@@ -482,7 +485,7 @@ internal sealed class DrillController
         }
         var count = _tables.Drills.TryGetValue(rolled, out var dugDrill) ? dugDrill.DrillLife : 1;
         var placed = MonsterDropBatch.Items(
-            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, now),
+            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, now, digger.InstanceKey),
             new[] { new RolledDrop(rolled, count) },
             _catalog,
             _newEntityId,
@@ -491,7 +494,7 @@ internal sealed class DrillController
         foreach (var item in placed)
         {
             _groundItems.Add(item);
-            await _sendToMap(digger.MapId, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
+            await _sendToScene(digger, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
         }
         await FinishAsync(digger, CrazyDrillRules.Found, life, rolled).ConfigureAwait(false);
         if (digger.Stats is { } stats && stats.TmLevel < DrillRules.TmLevelCap && digger.GainSkillTmExp is { } gainTm)
@@ -526,7 +529,7 @@ internal sealed class DrillController
         }
         if (burst is not { Count: > 0 }) return;
         var placed = MonsterDropBatch.Items(
-            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, DateTimeOffset.UtcNow),
+            new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, DateTimeOffset.UtcNow, digger.InstanceKey),
             burst.Select(hit => new RolledDrop(hit.ItemId, 1)).ToArray(),
             _catalog,
             _newEntityId,
@@ -538,7 +541,7 @@ internal sealed class DrillController
             _groundItems.Add(placed[index]);
             entries.Add((placed[index], (ushort)(burst[index].CellX * ZoneGeometry.CellSize), (ushort)(burst[index].CellY * ZoneGeometry.CellSize)));
         }
-        await _sendToMap(digger.MapId, Opcode.S2C_CRAZY_DRILL_BANG, GroundItemFrames.CrazyBang(digger.PlayerEntityId, entries, digger.Crazy.Couple)).ConfigureAwait(false);
+        await _sendToScene(digger, Opcode.S2C_CRAZY_DRILL_BANG, GroundItemFrames.CrazyBang(digger.PlayerEntityId, entries, digger.Crazy.Couple)).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [crazy] 0x{digger.PlayerEntityId:X4} bang: {entries.Count} items");
     }
 
@@ -742,11 +745,14 @@ internal sealed class DrillController
             var (x, y) = positions[index++];
             var item = new FieldItem(_newEntityId(), owner.MapId, x, y, itemId, count,
                 _catalog.GetById(itemId)?.ObjectClass ?? (byte)ItemParamEntry.StackableClass, false,
-                owner.PlayerEntityId, owner.PlayerEntityId, DateTimeOffset.UtcNow);
+                owner.PlayerEntityId, owner.PlayerEntityId, DateTimeOffset.UtcNow)
+            {
+                InstanceKey = owner.InstanceKey,
+            };
             _groundItems.Add(item);
             dropped.Add(item);
         }
-        await _sendToMap(owner.MapId, opcode, GroundItemFrames.SpotTreasure(owner.PlayerEntityId, dropped)).ConfigureAwait(false);
+        await _sendToScene(owner, opcode, GroundItemFrames.SpotTreasure(owner.PlayerEntityId, dropped)).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [spot] 0x{owner.PlayerEntityId:X4} dug treasure {row.ItemId}: {dropped.Count} items (today value {today})");
     }
 

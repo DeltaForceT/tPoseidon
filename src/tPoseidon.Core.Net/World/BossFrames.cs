@@ -31,6 +31,14 @@ public static class BossFrames
         return w.ToArray();
     }
 
+    public static byte[] Death(ushort entityId)
+    {
+        var w = new PacketWriter(MarkerSize);
+        w.WriteUInt16(entityId);
+        w.WriteByte(0);
+        return w.ToArray();
+    }
+
     public static byte[] Despawn(ushort entityId)
     {
         var w = new PacketWriter(MarkerSize);

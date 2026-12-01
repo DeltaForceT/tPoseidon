@@ -37,6 +37,17 @@ public static class GuildRules
     public const short CommissionedRight = 63;
     public const int MissingGuild = 101;
     public const int PasswordMismatch = 102;
+    public const int RenameTooYoung = 102;
+    public const int RenameTooRecent = 103;
+    public const int RenameNameTaken = 101;
+    public const int RenameWrongCost = 106;
+    public const int RenameWrongGelder = 107;
+    public const int ChiefTooRecent = 105;
+    public const byte NameChangedLog = 1;
+    public const byte ChiefChangedLog = 2;
+    public const byte ChiefHistoryType = 4;
+    public const string ChiefResetPassword = "0000";
+    public const int LogMessageBytes = 32;
     public const int GreetingBytes = 60;
     public const int IntroBytes = 100;
     public const int UrlBytes = 64;
@@ -159,4 +170,14 @@ public interface IGuildRulesStore
     IReadOnlyList<GuildLogEntry> History(uint guildCode);
 
     int UpdateGrades(uint guildCode, IReadOnlyList<string> names, IReadOnlyList<int> points);
+
+    int CheckRename(uint guildCode);
+
+    int Rename(uint guildCode, ulong characterId, string newName, int remainedPoint, long remainedGelder);
+
+    int CheckChief(uint guildCode);
+
+    int ChangeChief(uint guildCode, ulong newChiefCharacterId, int remainedPoint);
+
+    void AppendLog(uint guildCode, byte logType, string message);
 }

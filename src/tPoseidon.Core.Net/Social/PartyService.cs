@@ -33,9 +33,9 @@ public sealed record PartyRules(int LimitLevel, TimeSpan OfflineMemberKeepTime)
 {
     public const int MostMembers = 6;
     public const int DefaultLimitLevel = 1;
-    public const int DefaultDepotInterval = 6_000_000;
+    public const int DefaultDepotInterval = 600_000;
     public const int UnsetDepotInterval = -1;
-    public const int UnsetDepotIntervalFallback = 60_000;
+    public const int UnsetDepotIntervalFallback = 600_000;
 
     public static PartyRules FromIni(int limitLevel, int depotInterval) => new(
         limitLevel,

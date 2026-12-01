@@ -127,6 +127,26 @@ public static class JobQuestRules
     public const int ThirdJobLevel = 130;
     public const int ThirdJobTmLevel = 120;
     public const int ActiveSlots = 1;
+    public const int DarkLordJob = 26;
+    public const int LightLordJob = 27;
+    public const int DarkPactSkill = 2202;
+    public const int LightPactSkill = 2204;
+    public const int PactMissingOnCheck = 7;
+    public const int PactMissingOnAccept = 3;
+    public const int PactMissingOnComplete = 5;
+
+    public static int? PactSkillOf(int changeJob) => changeJob switch
+    {
+        DarkLordJob => DarkPactSkill,
+        LightLordJob => LightPactSkill,
+        _ => null,
+    };
+
+    public static bool HoldsPact(int changeJob, IReadOnlyDictionary<int, int> skills)
+    {
+        ArgumentNullException.ThrowIfNull(skills);
+        return PactSkillOf(changeJob) is not int skill || (skills.TryGetValue(skill, out var level) && level > 0);
+    }
 
     public static bool HoldsJobFor(int tier, Character character)
     {
@@ -416,7 +436,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = ItemCountResult(_talk!.CheckItemId0, _talk.CheckItemCnt0);
                 break;
             case NpcScriptOperation.SecondItemCount:
-                result = ItemCountResult(_talk!.CheckItemId1, _talk.CheckItemCnt1);
+                result = TwoItemCountResult();
                 break;
             case NpcScriptOperation.GiveItem:
                 result = await GiveNpcItemAsync(args, ct).ConfigureAwait(false);
@@ -640,6 +660,15 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                     ? dailyPhase + 1
                     : NpcScript.Refused;
                 break;
+            case NpcScriptOperation.SkillListCheck:
+                result = SkillListCheck();
+                break;
+            case NpcScriptOperation.NotifySkillRank:
+                result = await NotifyRankAsync(NpcFunctionFrames.SkillRankNotice, args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.NotifyStatusRank:
+                result = await NotifyRankAsync(NpcFunctionFrames.StatusRankNotice, args, ct).ConfigureAwait(false);
+                break;
             case NpcScriptOperation.NotifyCardBattleRank:
                 result = await NotifyCardBattleRankAsync(ct).ConfigureAwait(false);
                 break;
@@ -784,6 +813,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         if (character.ChangeJobQuestState != 0) return character.ChangeJobQuestState == shop.ChangeJob ? 4 : 6;
         if (!JobQuestRules.HoldsJobFor(tier, character)) return 6;
         if (!JobQuestRules.LevelsFit(tier, Level, _player.Stats()?.TmLevel ?? character.TmLevel)) return 5;
+        if (!JobQuestRules.HoldsPact(shop.ChangeJob, _player.Skills())) return JobQuestRules.PactMissingOnCheck;
         if (QuestOf(questId, QuestTypes.JobChange) is not { } quest) return NpcScript.Refused;
         if (!IsActive(QuestTypes.JobChange, questId)) return 1;
         return HoldsRequiredItems(character.CharacterId, quest, QuestTypes.JobChange) ? 2 : 3;
@@ -798,6 +828,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         var questId = shop.JobQuestId;
         if (IsActive(QuestTypes.JobChange, questId)) return NpcScript.Refused;
         if (_stores.Quests.CountActiveOfType(characterId, QuestTypes.JobChange) >= JobQuestRules.ActiveSlots) return 2;
+        if (!JobQuestRules.HoldsPact(shop.ChangeJob, _player.Skills())) return JobQuestRules.PactMissingOnAccept;
         if (Arg(args, 1) is not ushort acceptedMessage) return NpcScript.Refused;
         _stores.Quests.AddActive(new Quest
         {
@@ -823,7 +854,9 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         var row = QuestRules.ResultRow(_catalogs.QuestResults.RowsOf(quest.ResultTable), entry.CompletionCount);
         var required = QuestTurnIn.Required(quest, _catalogs.Items);
         var bag = _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
-        if (!QuestTurnIn.HoldsAll(bag, required) || RequiredItemEquipped(characterId, required)) return NpcScript.Refused;
+        if (!QuestTurnIn.HoldsAll(bag, required)) return NpcScript.Refused;
+        if (!JobQuestRules.HoldsPact(shop.ChangeJob, _player.Skills())) return JobQuestRules.PactMissingOnComplete;
+        if (RequiredItemEquipped(characterId, required)) return NpcScript.Refused;
         if (Rewards(row?.RowItems(), row?.Type ?? 0, row?.RandomTables().ToList()) is not { } rewards)
         {
             Console.WriteLine($"{_logTag} {_ctx.Remote}   quest {questId}: random reward table missing; refused");
@@ -1640,9 +1673,20 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         var held = _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory)
             .FirstOrDefault(item => item.ItemIndex == itemId);
         if (held is null) return 3;
-        var count = _catalogs.Items.GetById(held.ItemIndex)?.ObjectClass == ItemParamEntry.RareClass ? 1 : held.Stack;
-        return count < needed ? 2 : 1;
+        return HeldCount(held) < needed ? 2 : 1;
     }
+
+    private int TwoItemCountResult()
+    {
+        if (CharacterId is not ulong characterId || _talk is null) return NpcScript.Refused;
+        var bag = _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
+        return NpcCheckRules.BothItemCounts(
+            itemId => bag.FirstOrDefault(item => item.ItemIndex == itemId) is { } held ? HeldCount(held) : 0,
+            _talk.CheckItemId0, _talk.CheckItemCnt0, _talk.CheckItemId1, _talk.CheckItemCnt1);
+    }
+
+    private int HeldCount(Item held) =>
+        _catalogs.Items.GetById(held.ItemIndex)?.ObjectClass == ItemParamEntry.RareClass ? 1 : held.Stack;
 
     private Task ClearedAsync(QuestClear clear, CancellationToken ct) =>
         _player.QuestCleared is { } cleared ? cleared(clear, ct) : Task.CompletedTask;

@@ -5,7 +5,11 @@ namespace tPoseidon.Core.Net.Dialogs;
 public static class NpcFunctionFrames
 {
     public const ushort CardBattleRankNotice = 0x1D5A;
+    public const ushort SkillRankNotice = 0x1D5E;
+    public const ushort StatusRankNotice = 0x1D62;
     public const ushort GuildSetupWindow = 0x021F;
+    public const ushort GuildFeeRequest = 0x0243;
+    public const ushort GuildFeeCharged = 0x0244;
     public const ushort EventTalkStart = 0x0444;
     public const ushort EventTalkEnd = 0x0445;
     public const ushort EventTalkEnded = 0x0446;
@@ -60,6 +64,20 @@ public static class NpcFunctionFrames
         var w = new tPoseidon.Core.Net.PacketWriter(command.Length + 5);
         w.WriteNulTerminated(command, System.Text.Encoding.ASCII);
         w.WriteUInt32((uint)Math.Max(0, value));
+        return w.ToArray();
+    }
+
+    public static byte[] RankNotice(ushort kind)
+    {
+        var w = new PacketWriter(2);
+        w.WriteUInt16(kind);
+        return w.ToArray();
+    }
+
+    public static byte[] GuildFeeChargedFrame(int fee)
+    {
+        var w = new PacketWriter(4);
+        w.WriteUInt32((uint)fee);
         return w.ToArray();
     }
 

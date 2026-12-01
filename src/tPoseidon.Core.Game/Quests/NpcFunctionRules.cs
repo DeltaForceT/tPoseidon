@@ -39,6 +39,12 @@ public static class GuildSetupRules
         if (money < GuildSetupRequirement.FixedMinGelder) return GelderShort;
         return Ready;
     }
+
+    public static bool CanCharge(GuildSetupRequirement requirement, int level, long money)
+    {
+        ArgumentNullException.ThrowIfNull(requirement);
+        return level >= requirement.MinLevel && money >= requirement.MinGelder;
+    }
 }
 
 public static class SympathizingRules

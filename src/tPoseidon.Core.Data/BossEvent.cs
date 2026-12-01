@@ -8,6 +8,7 @@ public enum BossEventKind
     Spoke,
     ChildSpawned,
     ChildDespawned,
+    ChildDied,
     ResistGrown,
     Died,
     HealCast,
