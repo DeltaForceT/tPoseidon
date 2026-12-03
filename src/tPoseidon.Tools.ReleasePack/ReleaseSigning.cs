@@ -74,7 +74,7 @@ internal static class ReleaseSigning
         Directory.EnumerateFiles(folder)
             .Where(path => Path.GetFileName(path) is { } name
                 && name.StartsWith("tposeidon-", StringComparison.Ordinal)
-                && (name.EndsWith(".zip", StringComparison.Ordinal) || name.EndsWith(".tar.gz", StringComparison.Ordinal) || name.EndsWith("-manifest.json", StringComparison.Ordinal)))
+                && (name.EndsWith(".zip", StringComparison.Ordinal) || name.EndsWith(".tar.gz", StringComparison.Ordinal) || name.EndsWith("-manifest.json", StringComparison.Ordinal) || name.EndsWith("-files.json", StringComparison.Ordinal)))
             .Order(StringComparer.Ordinal)
             .ToList();
 

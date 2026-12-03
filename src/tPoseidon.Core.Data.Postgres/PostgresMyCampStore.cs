@@ -171,6 +171,25 @@ public sealed class PostgresMyCampStore : IMyCampStore
         return cmd.ExecuteNonQuery();
     }
 
+    internal static void InsertPurchased(NpgsqlConnection conn, NpgsqlTransaction tx, uint accountId, MyCampPurchaseRow row)
+    {
+        using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO mycamp_item (account_id, item_index, item_where, item_buy_date, item_use_time, item_flag, sell_code, sell_type)
+            VALUES (@account_id, @item_index, @item_where, NOW(), @use_time, @flag, @sell_code, @sell_type)
+            """,
+            conn,
+            tx);
+        cmd.Parameters.AddWithValue("account_id", (long)accountId);
+        cmd.Parameters.AddWithValue("item_index", row.ItemIndex);
+        cmd.Parameters.AddWithValue("item_where", (short)MyCampItemWhere.New);
+        cmd.Parameters.AddWithValue("use_time", row.UseHours);
+        cmd.Parameters.AddWithValue("flag", (short)row.Flag);
+        cmd.Parameters.AddWithValue("sell_code", (long)row.SellCode);
+        cmd.Parameters.AddWithValue("sell_type", (short)row.SellType);
+        cmd.ExecuteNonQuery();
+    }
+
     public MyCampItem? FindItem(ulong itemUid)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
@@ -218,6 +237,55 @@ public sealed class PostgresMyCampStore : IMyCampStore
         cmd.Parameters.AddWithValue("account_id", (long)accountId);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? ReadItem(reader) : null;
+    }
+
+    public MyCampMove? MoveNewToInventory(ulong itemUid)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            """
+            UPDATE mycamp_item
+               SET item_where = @inventory, item_use_date = NOW()
+             WHERE item_uid = @item_uid
+            RETURNING item_use_date, item_use_time, item_flag
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("inventory", (short)MyCampItemWhere.Inventory);
+        cmd.Parameters.AddWithValue("item_uid", unchecked((long)itemUid));
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) return null;
+        var useDate = SmallDateTime.Round(new DateTimeOffset(reader.GetDateTime(0), TimeSpan.Zero));
+        var timed = reader.GetInt16(2) == ChargedItemRules.TimedFlag;
+        return new MyCampMove(useDate, timed ? SmallDateTime.Round(useDate + TimeSpan.FromHours(reader.GetInt16(1))) : null);
+    }
+
+    public DateTimeOffset ReadClock()
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand("SELECT NOW()", conn);
+        return SmallDateTime.Round(new DateTimeOffset((DateTime)cmd.ExecuteScalar()!, TimeSpan.Zero));
+    }
+
+    public IReadOnlyList<MyCampItem> GetItemsBoughtSince(uint accountId, DateTimeOffset popupTime)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            ItemSelectColumns +
+            """
+             WHERE account_id = @account_id
+               AND item_where = @new
+               AND sell_type = 0
+               AND date_trunc('minute', item_buy_date + interval '29.999 seconds') >= @popup_time
+             ORDER BY item_uid
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("account_id", (long)accountId);
+        cmd.Parameters.AddWithValue("new", (short)MyCampItemWhere.New);
+        cmd.Parameters.AddWithValue("popup_time", popupTime.UtcDateTime);
+        using var reader = cmd.ExecuteReader();
+        var result = new List<MyCampItem>();
+        while (reader.Read()) result.Add(ReadItem(reader));
+        return result;
     }
 
     public bool MoveItemToInventory(ulong itemUid) => MoveItemTo(itemUid, MyCampItemWhere.Inventory);

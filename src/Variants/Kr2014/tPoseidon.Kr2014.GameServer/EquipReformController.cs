@@ -67,9 +67,9 @@ internal sealed class EquipReformController
     public async Task ReformAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Upgrade != UpgradeWindow.EquipReform || player.UpgradeBusy || player.Character is not { } character || player.Stats is not { } stats)
+        if (player.UpgradeBusy || player.Character is not { } character || player.Stats is not { } stats)
         {
-            await RefuseAsync(player, EquipReformRules.Failed, "window not open or busy").ConfigureAwait(false);
+            await RefuseAsync(player, EquipReformRules.Failed, "request pending or no character").ConfigureAwait(false);
             return;
         }
         if (!EquipReformFrames.TryReadRequest(payload.Span, out var request))

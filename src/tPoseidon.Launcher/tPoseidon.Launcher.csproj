@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <StampIdentity>false</StampIdentity>
     <AssemblyName>tPoseidon.Launcher</AssemblyName>
     <RootNamespace>tPoseidon.Launcher</RootNamespace>
     <ApplicationIcon>..\tPoseidon.Panel\Assets\tposeidon.ico</ApplicationIcon>

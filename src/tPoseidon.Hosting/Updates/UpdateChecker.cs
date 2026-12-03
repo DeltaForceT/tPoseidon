@@ -3,7 +3,7 @@ using tPoseidon.Core.Common.Updates;
 
 namespace tPoseidon.Hosting.Updates;
 
-public sealed record UpdateOffer(ReleaseInfo Release, ReleaseAsset Package, ReleaseAsset Checksums, ReleaseAsset Signature)
+public sealed record UpdateOffer(ReleaseInfo Release, ReleaseAsset Package, ReleaseAsset Checksums, ReleaseAsset Signature, ReleaseAsset? Files = null, IReadOnlyList<PatchStep>? Patches = null)
 {
     public ReleaseVersion Version => Release.Version;
 }
@@ -25,14 +25,17 @@ public static class ChannelPicker
     {
         ArgumentNullException.ThrowIfNull(releases);
         ArgumentNullException.ThrowIfNull(installed);
-        foreach (var release in releases.Where(each => InChannel(each, channel) && each.Version > installed).OrderByDescending(each => each.Version))
+        var all = releases.ToList();
+        foreach (var release in all.Where(each => InChannel(each, channel) && each.Version > installed).OrderByDescending(each => each.Version))
         {
             var package = release.Asset(ReleaseAssets.PackageName(release.Version.ToString(), rid));
             var sums = release.Asset(ReleaseAssets.ChecksumFile);
             var signature = release.Asset(ReleaseAssets.SignatureFile);
             if (package is not null && sums is not null && signature is not null)
             {
-                return new UpdateOffer(release, package, sums, signature);
+                var files = release.Asset(PatchNames.Files(release.Version.ToString(), rid));
+                var patches = files is null ? null : PatchPlanner.Plan(all, installed, release.Version, rid, package.Size);
+                return new UpdateOffer(release, package, sums, signature, files, patches);
             }
         }
 

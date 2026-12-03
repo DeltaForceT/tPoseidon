@@ -52,7 +52,12 @@ internal sealed class PetReinforceController
     public async Task ReinforceAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Upgrade != UpgradeWindow.PetReinforce || player.Character is not { } character) return;
+        if (player.Upgrade != UpgradeWindow.PetReinforce)
+        {
+            await RefuseAsync(player, "the reinforce window is not open").ConfigureAwait(false);
+            return;
+        }
+        if (player.Character is not { } character) return;
         if (!PetReinforceFrames.TryReadRequest(payload.Span, out var request))
         {
             await RefuseAsync(player, $"request of {payload.Length} bytes").ConfigureAwait(false);

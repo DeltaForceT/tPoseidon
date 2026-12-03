@@ -1,12 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
 using tPoseidon.Core.Common;
+using tPoseidon.Core.Common.Updates;
 
 namespace tPoseidon.Tools.ReleasePack;
 
 internal sealed record PackageEntry(string Path, long Bytes, string Sha256);
 
-internal sealed record PackageResult(string Path, long Bytes, string Sha256, IReadOnlyList<PackageEntry> Entries);
+internal sealed record PublishItem(string Project, string Output, string Rid, IReadOnlyList<string> Properties);
+
+internal sealed record PreviousRelease(ReleaseFileList List, string? Archive);
+
+internal sealed record PackageSource(string Entry, string? SourcePath, string? Text, UnixFileMode Mode);
+
+internal sealed record PackageResult(string Path, long Bytes, string Sha256, IReadOnlyList<PackageEntry> Entries, IReadOnlyList<PackageSource>? Sources = null);
 
 internal sealed class ReleaseManifest
 {

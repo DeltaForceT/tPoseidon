@@ -54,6 +54,11 @@ public sealed class GuardianRenameHandler : IInterServerHandler
             ctx.Log($"guardian rename char 0x{charUid:X16} guardian {rename.GuardianUid}: not the character's guardian");
             return (InterServerOpcode.IcmdGuardianRenameAckCancel, EquipStatusUpgradeMessages.EncodeError(EquipStatusUpgradeRules.StoreFailed));
         }
+        if (!_guardians.NameAllowed(rename.Name))
+        {
+            ctx.Log($"guardian rename char 0x{charUid:X16} guardian {rename.GuardianUid}: name refused by the name filter");
+            return (InterServerOpcode.IcmdGuardianRenameAckCancel, EquipStatusUpgradeMessages.EncodeError(EquipStatusUpgradeRules.StoreFailed));
+        }
         if (!_guardians.Rename(rename.GuardianUid, rename.Name))
         {
             ctx.Log($"guardian rename char 0x{charUid:X16} guardian {rename.GuardianUid}: name not stored");

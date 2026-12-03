@@ -8,7 +8,7 @@ public sealed record GuildGameSide(uint GuildCode, string GuildName, IReadOnlyLi
 
 public sealed record GuildGameRoom(byte GameType, uint RoomId, GuildGameSide? SideA, GuildGameSide? SideB);
 
-public sealed record GuildGameEntrant(ulong CharacterId, string Name, ushort Level, uint GuildCode, string GuildName, ushort Rights);
+public sealed record GuildGameEntrant(ulong CharacterId, string Name, ushort Level, uint GuildCode, string GuildName, ushort Rights, byte GradeIndex = 0);
 
 public sealed record GuildRoomMake(
     byte Mode, byte MaxParticipants, byte LevelLimit, byte MapChoice, byte TimeLimit, byte OutCount, byte GameType, string Title, string Password);
@@ -152,6 +152,8 @@ public sealed class GuildGameRooms
 
     public const byte NoGuild = 2;
     public const byte NoRight = 3;
+    public const byte NotOfficer = 4;
+    public const byte OfficerGradeLimit = 3;
     public const byte AlreadyInRoom = 5;
     public const byte OfficeError = 6;
     public const byte TooFewParticipants = 7;
@@ -293,7 +295,14 @@ public sealed class GuildGameRooms
     {
         ArgumentNullException.ThrowIfNull(request);
         if (requester is null || requester.GuildCode == 0) return GuildRoomResult.Refused(MakeError, NoGuild);
-        if (!HasGameRight(requester)) return GuildRoomResult.Refused(MakeError, NoRight);
+        if (request.GameType == GuildGameOrders.DeathMatchType)
+        {
+            if (requester.GradeIndex >= OfficerGradeLimit) return GuildRoomResult.Refused(MakeError, NotOfficer);
+        }
+        else if (!HasGameRight(requester))
+        {
+            return GuildRoomResult.Refused(MakeError, NoRight);
+        }
         if (!requesterInLobby) return GuildRoomResult.Refused(MakeError, OfficeError);
         lock (_gate)
         {
@@ -434,11 +443,10 @@ public sealed class GuildGameRooms
 
     private bool InvitedLocked(ulong characterId) => _rooms.Values.Any(room => room.Sides.Any(side => side.Invited.ContainsKey(characterId)));
 
-    public byte[] Refusal(byte code)
+    public static byte[] Refusal(byte code)
     {
-        var w = new PacketWriter(2);
-        w.WriteByte(code);
-        w.WriteNulTerminated(string.Empty, _text);
+        var w = new PacketWriter(sizeof(uint));
+        w.WriteUInt32(code);
         return w.ToArray();
     }
 

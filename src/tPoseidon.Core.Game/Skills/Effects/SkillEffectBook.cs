@@ -6,7 +6,7 @@ public enum SkillEffectRemoval
     Evicted,
 }
 
-public sealed record SkillEffectRegistration(IReadOnlyList<(SkillEffect Effect, SkillEffectRemoval Reason)> Removed);
+public sealed record SkillEffectRegistration(IReadOnlyList<(SkillEffect Effect, SkillEffectRemoval Reason)> Removed, bool Registered = true);
 
 public readonly record struct SkillEffectCaster(long Ap, long Hv, long Ma = 0, long Da = 0, long Ac = 0, long Lk = 0);
 
@@ -71,6 +71,10 @@ public sealed class SkillEffectBook
                 if (oldest is null) return null;
                 _effects.Remove(oldest);
                 removed.Add((oldest, SkillEffectRemoval.Evicted));
+            }
+            if (EffectEndRules.EndsRegistered(removed.Select(entry => entry.Item1), effect))
+            {
+                return new SkillEffectRegistration(removed, false);
             }
             effect.Sequence = ++_sequence;
             _effects.Add(effect);

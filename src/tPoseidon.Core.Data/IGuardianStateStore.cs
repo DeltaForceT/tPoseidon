@@ -87,5 +87,7 @@ public interface IGuardianStateStore
 
     bool SetSpecial(ulong guardianUid, int skillId, byte fType, byte slot);
 
+    bool NameAllowed(string name);
+
     bool Rename(ulong guardianUid, string name);
 }

@@ -14,43 +14,32 @@ public static class PetRetrainRules
 {
     public const ushort Ok = 0;
     public const ushort NotAPet = 1;
-    public const ushort NotALockItem = 3;
+    public const ushort NotRegistered = 2;
     public const ushort NoPet = 4;
     public const ushort NoMaterial = 5;
-    public const ushort NotEnoughMaterial = 6;
+    public const ushort StackTooSmall = 5;
     public const ushort StoreFailed = 7;
-    public const ushort StatNotLockable = 8;
     public const ushort LockItemMissing = 9;
     public const ushort LockStatMissing = 10;
 
     public static ushort Check(
         ItemParamEntry? pet,
         HeldItem? material,
-        bool lockGiven,
         HeldItem? lockItem,
         int lockStatId,
         PetRetrainTables tables)
     {
         ArgumentNullException.ThrowIfNull(tables);
         if (pet is null) return NoPet;
-        if (!PetRules.IsPet(pet)) return NotAPet;
         if (material is not { } held) return NoMaterial;
-        if (!tables.Materials.TryGetValue(held.ItemId, out var row)) return StoreFailed;
-        if (held.Stack < row.ItemCount) return NotEnoughMaterial;
-        if (lockStatId != 0 && !lockGiven) return LockItemMissing;
-        if (lockGiven && lockStatId == 0) return LockStatMissing;
-        if (!lockGiven) return Ok;
-        if (lockItem is not { } lockHeld) return LockItemMissing;
-        if (!tables.LockItems.ContainsKey(lockHeld.ItemId)) return NotALockItem;
-        if (lockHeld.Stack < row.LockItemCount) return NotEnoughMaterial;
-        return IsRolledStat(pet, lockStatId) ? Ok : StatNotLockable;
-    }
-
-    public static bool IsRolledStat(ItemParamEntry pet, int propertyId)
-    {
-        ArgumentNullException.ThrowIfNull(pet);
-        var slot = propertyId - ItemPropertyRules.FirstStatId;
-        return slot >= 0 && slot < ItemPropertyRules.BaseStatCount && slot < pet.StatBonuses.Count && pet.StatBonuses[slot] != 0;
+        if (lockItem is null && lockStatId != 0) return LockItemMissing;
+        if (!PetRules.IsPet(pet)) return NotAPet;
+        if (!tables.Materials.TryGetValue(held.ItemId, out var row)) return NotRegistered;
+        if (held.Stack < row.ItemCount) return StackTooSmall;
+        if (lockItem is not { } lockHeld) return Ok;
+        if (!tables.LockItems.ContainsKey(lockHeld.ItemId)) return NotRegistered;
+        if (lockStatId == 0) return LockStatMissing;
+        return lockHeld.Stack < row.LockItemCount ? StackTooSmall : Ok;
     }
 
     public static PetRetrainOutcome Retrain(

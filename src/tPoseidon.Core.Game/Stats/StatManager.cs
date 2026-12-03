@@ -46,7 +46,7 @@ public sealed class StatManager
 
     public ulong CharacterId { get; }
 
-    public long WalletLimit => ServerRates.CapsSection.Limit(_capsProvider().MaxGalder);
+    public long WalletLimit => ServerRates.CapsSection.WalletLimit(_capsProvider().MaxGalder);
     public long BankLimit => ServerRates.CapsSection.Limit(_capsProvider().MaxBankGalder);
 
     public long Money { get { lock (_lock) return _money; } }
@@ -71,7 +71,7 @@ public sealed class StatManager
         long newTotal;
         lock (_lock)
         {
-            newTotal = Math.Clamp(SaturatingSum(_money, delta), 0L, ServerRates.CapsSection.Limit(_capsProvider().MaxGalder));
+            newTotal = Math.Clamp(SaturatingSum(_money, delta), 0L, ServerRates.CapsSection.WalletLimit(_capsProvider().MaxGalder));
             if (newTotal == _money) return;
             _money = newTotal;
         }

@@ -32,6 +32,7 @@ public sealed class SkillEffect
     public bool HeldByAnother => HolderEntityId != 0 && HolderEntityId != OwnerEntityId;
     public required float Amount { get; init; }
     public float Flat { get; init; }
+    public long ElementAttack { get; init; }
     public required int DurationMs { get; set; }
     public required SkillEffectMode Mode { get; init; }
     public long Sequence { get; set; }
@@ -39,6 +40,7 @@ public sealed class SkillEffect
     public bool FirstStrikePending { get; set; }
     public long Charges { get; set; }
     public float Slow { get; init; }
+    public float SpeedFactor { get; init; } = 1f;
     public double Threshold { get; init; }
     public long Magnitude { get; init; }
     public bool Active { get; set; }

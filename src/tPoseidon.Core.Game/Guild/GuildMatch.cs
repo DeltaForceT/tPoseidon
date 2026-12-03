@@ -14,13 +14,14 @@ public enum GuildMatchState
 
 public sealed class GuildMatchSide
 {
-    public GuildMatchSide(uint guildCode, string guildName, ulong masterId, GuildLeagueRecord league, int ladder = 0)
+    public GuildMatchSide(uint guildCode, string guildName, ulong masterId, GuildLeagueRecord league, int ladder = 0, int orderedCount = 0)
     {
         GuildCode = guildCode;
         GuildName = guildName;
         MasterId = masterId;
         League = league;
         Ladder = ladder;
+        OrderedCount = orderedCount;
     }
 
     public uint GuildCode { get; }
@@ -28,6 +29,7 @@ public sealed class GuildMatchSide
     public ulong MasterId { get; }
     public GuildLeagueRecord League { get; }
     public int Ladder { get; }
+    public int OrderedCount { get; }
     public bool Ready { get; set; }
     public int BadQuits { get; set; }
 }
@@ -59,6 +61,7 @@ public sealed class GuildMatch
     public const int ReadyHoldMs = 500;
     public const ushort CountdownSeconds = 5;
     public const int ResultSeconds = 120;
+    public const int ForfeitWindowSeconds = 120;
     public const int SecondMs = 1000;
     public const int SecondsPerMinute = 60;
     public const byte TeamPvpModeBase = 3;
@@ -79,12 +82,14 @@ public sealed class GuildMatch
 
     public const byte EventRoomLadderFlag = 2;
 
-    public GuildMatch(uint roomKey, byte gameType, ushort mapId, int timeLimitMinutes, byte noLadderFlag, MonsterMatch? monsters = null)
+    public GuildMatch(uint roomKey, byte gameType, ushort mapId, int timeLimitMinutes, byte noLadderFlag, MonsterMatch? monsters = null, ushort killGoal = 0)
     {
         _monsters = gameType == GuildGameRules.MonsterMatchType ? monsters ?? throw new ArgumentNullException(nameof(monsters)) : null;
         RoomKey = roomKey;
         GameType = gameType;
         MapId = mapId;
+        TimeLimitMinutes = timeLimitMinutes;
+        KillGoal = killGoal;
         SecondsLeft = timeLimitMinutes * SecondsPerMinute;
         NoLadderFlag = noLadderFlag;
         GmReady = noLadderFlag != EventRoomLadderFlag;
@@ -94,6 +99,9 @@ public sealed class GuildMatch
     public byte GameType { get; }
     public ushort MapId { get; }
     public byte NoLadderFlag { get; }
+    public int TimeLimitMinutes { get; }
+    public ushort KillGoal { get; }
+    public int ScoreGoal => _monsters?.ScoreGoal ?? 0;
     public GuildMatchState State { get; private set; } = GuildMatchState.Room;
     public bool GmReady { get; private set; }
     public ushort CountdownLeft { get; private set; }
@@ -109,18 +117,18 @@ public sealed class GuildMatch
 
     public static byte PvpModeOf(int team) => (byte)(TeamPvpModeBase + (team != 0 ? 1 : 0));
 
-    public int AddSide(uint guildCode, string guildName, ulong masterId, GuildLeagueRecord league, int ladder = 0)
+    public int AddSide(uint guildCode, string guildName, ulong masterId, GuildLeagueRecord league, int ladder = 0, int orderedCount = 0)
     {
         ArgumentNullException.ThrowIfNull(guildName);
         if (_sides.FindIndex(side => side.GuildCode == guildCode) is var known and >= 0) return known;
         if (_sides.Count >= GuildGameRules.Teams || State != GuildMatchState.Room) return -1;
-        _sides.Add(new GuildMatchSide(guildCode, guildName, masterId, league, ladder));
+        _sides.Add(new GuildMatchSide(guildCode, guildName, masterId, league, ladder, orderedCount));
         return _sides.Count - 1;
     }
 
     public MatchFighter? Enter(ulong characterId, int team)
     {
-        if (team < 0 || team >= _sides.Count || State != GuildMatchState.Room) return null;
+        if (team < 0 || team >= _sides.Count || State is not (GuildMatchState.Room or GuildMatchState.Countdown)) return null;
         if (_fighters.TryGetValue(characterId, out var known)) return known;
         var fighter = _monsters is null ? new MatchFighter(characterId, team) : _monsters.Join(characterId, team);
         _fighters[characterId] = fighter;
@@ -219,13 +227,14 @@ public sealed class GuildMatch
             case GuildMatchState.Countdown:
                 foreach (var _ in Seconds(elapsedMs))
                 {
-                    events.Add(new GuildMatchCountdown(CountdownLeft));
                     if (CountdownLeft == 0)
                     {
                         State = GuildMatchState.Battle;
+                        _secondCarryMs = 0;
                         events.Add(new GuildMatchBattleBegan());
                         break;
                     }
+                    events.Add(new GuildMatchCountdown(CountdownLeft));
                     CountdownLeft--;
                 }
                 break;
@@ -244,30 +253,31 @@ public sealed class GuildMatch
                 if (_monsters?.Tick(elapsedMs) is { Count: > 0 } expired) events.Add(new GuildMatchSummonsExpired(expired));
                 foreach (var _ in Seconds(elapsedMs))
                 {
-                    SecondsLeft--;
-                    if (SecondsLeft > 0)
+                    if (SecondsLeft == 0)
                     {
-                        if (DueRespawns() is { Length: > 0 } due) events.Add(new GuildMatchRespawn(due));
-                        continue;
+                        Finish(TimeUp(), events);
+                        break;
                     }
-                    Finish(TimeUp(), events);
-                    break;
+                    SecondsLeft--;
+                    if (DueRespawns() is { Length: > 0 } due) events.Add(new GuildMatchRespawn(due));
                 }
                 break;
             case GuildMatchState.Result:
                 if (_fighters.Count == 0)
                 {
-                    State = GuildMatchState.Close;
-                    events.Add(new GuildMatchClosing());
+                    State = GuildMatchState.Invalid;
+                    events.Add(new GuildMatchInvalid());
                     break;
                 }
                 foreach (var _ in Seconds(elapsedMs))
                 {
+                    if (ResultLeft == 0)
+                    {
+                        State = GuildMatchState.Close;
+                        events.Add(new GuildMatchClosing());
+                        break;
+                    }
                     ResultLeft--;
-                    if (ResultLeft > 0) continue;
-                    State = GuildMatchState.Close;
-                    events.Add(new GuildMatchClosing());
-                    break;
                 }
                 break;
         }
@@ -302,16 +312,69 @@ public sealed class GuildMatch
 
     private int Standing(int team) => _fighters.Values.Count(fighter => fighter.Team == team && !_down.Contains(fighter.CharacterId));
 
-    public MatchEnd? InstantEnd()
+    private int Present(int team) => _fighters.Values.Count(fighter => fighter.Team == team);
+
+    private byte EmptySideResult(int emptyTeam)
     {
-        if (_monsters is not null) return _monsters.InstantEnd();
-        if (GameType != GuildGameRules.DeathMatch) return null;
+        var allQuit = emptyTeam < _sides.Count && _sides[emptyTeam].BadQuits == _sides[emptyTeam].OrderedCount;
+        var elapsed = (ushort)(TimeLimitMinutes * SecondsPerMinute) - SecondsLeft;
+        var bit = allQuit ? 1 : 0;
+        return (byte)(elapsed < ForfeitWindowSeconds ? bit : bit + 2);
+    }
+
+    private MatchEnd EmptySideEnd(int winner) =>
+        new(GuildGameRules.WinnerCode(winner), EmptySideResult(1 - winner), GuildGameRules.ReasonNoFighters);
+
+    public MatchEnd? InstantEnd() => GameType switch
+    {
+        GuildGameRules.MonsterMatchType => MonsterInstantEnd(),
+        GuildGameRules.DeathMatch => DeathInstantEnd(),
+        GuildGameRules.TeamMatch => TeamInstantEnd(),
+        _ => null,
+    };
+
+    private MatchEnd? DeathInstantEnd()
+    {
+        var alive = (Standing(0) > 0 ? 1 : 0) | (Standing(1) > 0 ? 2 : 0);
+        if (alive == 3) return null;
+        if (alive == 0) return new MatchEnd(GuildGameRules.WinnerDraw, GuildGameRules.ResultDraw, GuildGameRules.ReasonNone);
+        var winner = alive == 1 ? 0 : 1;
+        if (Present(1 - winner) == 0) return EmptySideEnd(winner);
+        return new MatchEnd(GuildGameRules.WinnerCode(winner), GuildGameRules.ResultDecided, GuildGameRules.ReasonScoreGoal);
+    }
+
+    private MatchEnd? TeamInstantEnd()
+    {
+        var flags = 0;
+        MatchEnd end = default;
         for (var team = 0; team < GuildGameRules.Teams; team++)
         {
-            if (Standing(team) == 0 && Standing(1 - team) > 0)
+            if (TeamKills[team] >= KillGoal)
             {
-                return new MatchEnd(GuildGameRules.WinnerCode(1 - team), GuildGameRules.ResultDecided, GuildGameRules.ReasonNoFighters);
+                end = new MatchEnd(GuildGameRules.WinnerCode(team), GuildGameRules.ResultDecided, GuildGameRules.ReasonScoreGoal);
+                flags |= 1 << team;
             }
+            else if (Present(1 - team) == 0)
+            {
+                end = EmptySideEnd(team);
+                flags |= 1 << team;
+                break;
+            }
+        }
+        return flags switch
+        {
+            0 => null,
+            3 => new MatchEnd(GuildGameRules.WinnerDraw, GuildGameRules.ResultDraw, GuildGameRules.ReasonScoreGoal),
+            _ => end,
+        };
+    }
+
+    private MatchEnd? MonsterInstantEnd()
+    {
+        for (var team = 0; team < GuildGameRules.Teams; team++)
+        {
+            if (_monsters!.GoalReached(team)) return new MatchEnd(GuildGameRules.WinnerCode(team), GuildGameRules.ResultDecided, GuildGameRules.ReasonScoreGoal);
+            if (Present(1 - team) == 0) return EmptySideEnd(team);
         }
         return null;
     }
@@ -326,8 +389,8 @@ public sealed class GuildMatch
         {
             return new MatchEnd(GuildGameRules.WinnerCode(values[0] > values[1] ? 0 : 1), GuildGameRules.ResultDecided, GuildGameRules.ReasonTimeUp);
         }
-        var anyDeath = TeamDeaths.Any(deaths => deaths != 0);
-        return new MatchEnd(GuildGameRules.WinnerDraw, anyDeath ? GuildGameRules.ResultDraw : GuildGameRules.ResultNoScore, GuildGameRules.ReasonTimeUp);
+        var scored = GameType == GuildGameRules.DeathMatch ? TeamDeaths.Any(deaths => deaths != 0) : TeamDeaths[0] != 0;
+        return new MatchEnd(GuildGameRules.WinnerDraw, scored ? GuildGameRules.ResultDraw : GuildGameRules.ResultNoScore, GuildGameRules.ReasonTimeUp);
     }
 
     public static int WinnerTeam(MatchEnd end) => end.Winner == GuildGameRules.WinnerTeam1 ? 1 : 0;

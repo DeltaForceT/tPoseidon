@@ -454,7 +454,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 break;
             case NpcScriptOperation.CheckGender:
                 result = _player.Character() is { } gendered
-                    ? NpcScript.GenderResult((int)gendered.Species, args.Count)
+                    ? NpcScript.GenderResult(tPoseidon.Core.Game.Characters.LookChangeRules.BodyTypeOf(gendered), args.Count)
                     : NpcScript.Refused;
                 break;
             case NpcScriptOperation.FTypeOnly:

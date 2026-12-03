@@ -16,9 +16,9 @@ public static class GuardianOrderRules
     {
         if (busy) return Busy;
         var skills = guardian?.Skills ?? Array.Empty<GuardianSkill>();
+        if (!skills.Any(skill => skill.Type == GuardianSkillType.Card && skill.SkillId == skillId)) return NotACard;
         var listed = skills.Any(skill => skill.Type == GuardianSkillType.Order && skill.SkillId == skillId);
         if (remove) return listed ? null : NotListed;
-        if (!skills.Any(skill => skill.Type == GuardianSkillType.Card && skill.SkillId == skillId)) return NotACard;
         return listed ? AlreadyListed : null;
     }
 

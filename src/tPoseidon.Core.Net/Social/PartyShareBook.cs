@@ -16,6 +16,13 @@ public sealed class PartyShareBook
         link.OrderReceived += ApplyAsync;
     }
 
+    public event Func<IReadOnlyList<ulong>, Task>? SlotsChanged;
+
+    public (float Exp, float Tm) RateSlots(ulong characterId) =>
+        _bound.TryGetValue(characterId, out var held)
+            ? ((float)(held.Entry.ExpBonus + (double)RateEpsilon), (float)(held.Entry.TmBonus + (double)RateEpsilon))
+            : (0f, 0f);
+
     public IReadOnlyList<(ulong CharacterId, int Gain)>? SplitExp(ulong earner, int amount) =>
         Split(earner, amount, e => e.ExpPercent, e => e.ExpBonus);
 
@@ -47,7 +54,7 @@ public sealed class PartyShareBook
     public bool SharesItems(ulong owner, ulong picker) =>
         AreGrouped(owner, picker) && _bound.TryGetValue(owner, out var ownerBound) && ownerBound.ItemShare != 0;
 
-    public Task ApplyAsync(OfficerOrder order, CancellationToken ct)
+    public async Task ApplyAsync(OfficerOrder order, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(order);
         switch (order.OrderType)
@@ -56,17 +63,21 @@ public sealed class PartyShareBook
                 var share = PartyBonusTables.DecodeShare(order.Data);
                 var group = share.Entries.Select(e => e.CharacterId).ToArray();
                 foreach (var entry in share.Entries) _bound[entry.CharacterId] = new Bound(order.OrderId, share.ShareFlag, share.ItemShare, entry, group);
+                await RaiseAsync(group).ConfigureAwait(false);
                 break;
             case SystemLinkFrames.OrderCancel:
                 var cancelled = SystemLinkFrames.ReadCancelledOrderId(order.Data);
+                var released = new List<ulong>();
                 foreach (var (characterId, bound) in _bound)
                 {
-                    if (bound.OrderId == cancelled) _bound.TryRemove(new KeyValuePair<ulong, Bound>(characterId, bound));
+                    if (bound.OrderId == cancelled && _bound.TryRemove(new KeyValuePair<ulong, Bound>(characterId, bound))) released.Add(characterId);
                 }
+                if (released.Count > 0) await RaiseAsync(released).ConfigureAwait(false);
                 break;
         }
-        return Task.CompletedTask;
     }
+
+    private Task RaiseAsync(IReadOnlyList<ulong> characters) => SlotsChanged is { } changed ? changed(characters) : Task.CompletedTask;
 
     private List<(ulong CharacterId, int Gain)>? Split(ulong earner, int amount, Func<PartyShareEntry, ushort> percentOf, Func<PartyShareEntry, float> bonusOf)
     {

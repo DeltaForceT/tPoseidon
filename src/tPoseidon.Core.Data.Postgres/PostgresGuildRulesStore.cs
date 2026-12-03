@@ -547,22 +547,17 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         return GuildRules.Ok;
     }
 
-    public int UpdateMember(uint guildCode, ulong characterId, byte? gradeCode, string? nick)
+    public int UpdateMemberInfo(ulong characterId, byte oldGrade, byte newGrade, string nick, int plusPoint)
     {
+        ArgumentNullException.ThrowIfNull(nick);
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
-        var changed = 0;
-        if (gradeCode is { } grade)
-        {
-            var right = grade is 2 or 3 ? GuildRules.CommissionedRight : (short)0;
-            changed = Execute(conn, tx, "UPDATE guild_member SET grade_code = @k, member_right = @r WHERE guild_code = @g AND char_uid = @c",
-                ("k", (short)grade), ("r", right), ("g", (long)guildCode), ("c", (long)characterId));
-        }
-        if (nick is not null)
-        {
-            changed = Execute(conn, tx, "UPDATE guild_member SET member_nick = @n WHERE guild_code = @g AND char_uid = @c",
-                ("n", nick), ("g", (long)guildCode), ("c", (long)characterId));
-        }
+        var clearRight = oldGrade is 2 or 3 && newGrade >= 4;
+        var changed = Execute(conn, tx,
+            clearRight
+                ? "UPDATE guild_member SET grade_code = @k, member_nick = @n, member_point = member_point + @p, member_right = 0 WHERE char_uid = @c"
+                : "UPDATE guild_member SET grade_code = @k, member_nick = @n, member_point = member_point + @p WHERE char_uid = @c",
+            ("k", (short)newGrade), ("n", nick), ("p", plusPoint), ("c", (long)characterId));
         tx.Commit();
         return changed == 1 ? GuildRules.Ok : GuildRules.MemberNotFound;
     }
@@ -726,6 +721,32 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         if (guilds.Count != 1) return GuildRules.MissingGuild;
         var changed = Execute(conn, tx, "UPDATE guild_member SET member_point = LEAST(member_point + @p, 99999) WHERE char_uid = @c", ("p", guilds[0].Point), ("c", character));
         if (changed != 1) return GuildRules.MemberNotFound;
+        Execute(conn, tx, """
+            UPDATE guild_member m SET grade_code = CASE
+                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 4) THEN 4
+                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 5) THEN 5
+                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 6) THEN 6
+                ELSE 7 END
+            WHERE m.char_uid = @c AND m.grade_code >= 4
+            """, ("c", character));
+        tx.Commit();
+        return GuildRules.Ok;
+    }
+
+    public int AddMemberLoginPoint(ulong characterId)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        var character = (long)characterId;
+        var guilds = Rows(conn, tx, """
+            SELECT g.guild_code, g.guild_join_point
+            FROM guild_member m JOIN guild g ON g.guild_code = m.guild_code
+            WHERE m.char_uid = @c
+            """, r => (Guild: r.GetInt64(0), Point: (int)r.GetInt16(1)), ("c", character));
+        if (guilds.Count != 1) return GuildRules.MissingGuild;
+        var changed = Execute(conn, tx, "UPDATE guild_member SET member_point = LEAST(member_point + @p, 99999) WHERE char_uid = @c", ("p", guilds[0].Point), ("c", character));
+        if (changed != 1) return GuildRules.MemberNotFound;
+        Execute(conn, tx, "UPDATE guild SET guild_point = LEAST(guild_point + @p, 99999) WHERE guild_code = @g", ("p", guilds[0].Point), ("g", guilds[0].Guild));
         Execute(conn, tx, """
             UPDATE guild_member m SET grade_code = CASE
                 WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 4) THEN 4

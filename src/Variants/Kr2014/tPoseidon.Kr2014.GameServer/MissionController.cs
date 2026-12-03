@@ -10,6 +10,7 @@ using tPoseidon.Core.Net.Dialogs;
 internal sealed class MissionController
 {
     private readonly Func<MissionTables> _tables;
+    private readonly Func<IQuestHistoryStore> _history;
     private readonly MonsterManager _monsters;
     private readonly IReadOnlyDictionary<ushort, ZoneGeometry> _geometry;
     private readonly Func<IReadOnlyCollection<InGameSessionState>> _sessions;
@@ -20,11 +21,12 @@ internal sealed class MissionController
     private readonly Random _rng = new();
 
     public MissionController(
-        Func<MissionTables> tables, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
+        Func<MissionTables> tables, Func<IQuestHistoryStore> history, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame,
         Func<ushort, Opcode, byte[], Task> sendToMap, string logTag)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
+        _history = history ?? throw new ArgumentNullException(nameof(history));
         _monsters = monsters ?? throw new ArgumentNullException(nameof(monsters));
         _geometry = geometry ?? throw new ArgumentNullException(nameof(geometry));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
@@ -39,6 +41,12 @@ internal sealed class MissionController
         ArgumentNullException.ThrowIfNull(st);
         ArgumentNullException.ThrowIfNull(args);
         if (args.Count < 1 || !_tables().Missions.TryGetValue(args[0], out var mission)) return NpcScript.Refused;
+        var block = MissionRules.CheckBlock(args, MissionRules.InBand(mission, LevelOf(st)), LimitReached(st, mission));
+        if (block != NpcScript.Silent)
+        {
+            Log(st, block == NpcScript.Refused ? $"mission {mission.Id} check has no block to take" : $"mission {mission.Id} check takes block {block}");
+            return block;
+        }
         st.MissionOffer = mission.Id;
         await SendAsync(st, Opcode.C2S_TRIGGER_75, Array.Empty<byte>()).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MISSION_GUIDE, new[] { (byte)mission.Id }).ConfigureAwait(false);
@@ -57,13 +65,15 @@ internal sealed class MissionController
             await RefuseAsync(st, "no mission offered").ConfigureAwait(false);
             return;
         }
-        var level = st.Stats?.Level ?? character.Level;
+        var level = LevelOf(st);
         var mapTaken = _sessions().Any(other => other.Mission is not null && other.Mission.Mission.PlayMapId == mission.PlayMapId);
-        if (!MissionRules.InBand(mission, level) || st.Mission is not null || st.IsDead || st.Trade is not null || mapTaken)
+        var limitReached = LimitReached(st, mission);
+        if (!MissionRules.InBand(mission, level) || limitReached || st.Mission is not null || st.IsDead || st.Trade is not null || mapTaken)
         {
-            await RefuseAsync(st, $"mission {mission.Id} refused (level {level}, map {mission.PlayMapId} {(mapTaken ? "in use" : "free")})").ConfigureAwait(false);
+            await RefuseAsync(st, $"mission {mission.Id} refused (level {level}, daily limit {(limitReached ? "reached" : "open")}, map {mission.PlayMapId} {(mapTaken ? "in use" : "free")})").ConfigureAwait(false);
             return;
         }
+        MissionDailyLimit.Record(_history(), character.CharacterId, mission, DateTime.UtcNow);
         st.MissionOffer = null;
         st.Mission = new MissionRun(mission, waves, st.MapId, st.PlayerX, st.PlayerY);
         await SendAsync(st, Opcode.S2C_MISSION_GUIDE_CLOSED, Array.Empty<byte>()).ConfigureAwait(false);
@@ -81,7 +91,10 @@ internal sealed class MissionController
             {
                 await ClearAsync(run).ConfigureAwait(false);
                 st.Mission = null;
-                await SendAsync(st, Opcode.S2C_MISSION_UI_OFF, Array.Empty<byte>()).ConfigureAwait(false);
+                foreach (var frame in MissionRules.EarlyLeaveFrames(run))
+                {
+                    await SendAsync(st, frame.Opcode, frame.Payload).ConfigureAwait(false);
+                }
                 Log(st, $"left the mission map: mission {run.Mission.Id} ended");
             }
             return;
@@ -131,6 +144,11 @@ internal sealed class MissionController
         st.Mission = null;
         return ClearAsync(run);
     }
+
+    private static int LevelOf(InGameSessionState st) => st.Stats?.Level ?? st.Character?.Level ?? 0;
+
+    private bool LimitReached(InGameSessionState st, MissionInfoEntry mission) =>
+        st.Character is { } character && MissionDailyLimit.Reached(_history(), character.CharacterId, mission, DateTime.UtcNow);
 
     private async Task SpawnAsync(MissionRun run, MissionWave wave)
     {

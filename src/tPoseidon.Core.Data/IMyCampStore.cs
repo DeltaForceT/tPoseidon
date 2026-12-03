@@ -28,6 +28,12 @@ public interface IMyCampStore
 
     bool MoveItemToInventory(ulong itemUid);
 
+    MyCampMove? MoveNewToInventory(ulong itemUid);
+
+    DateTimeOffset ReadClock();
+
+    IReadOnlyList<MyCampItem> GetItemsBoughtSince(uint accountId, DateTimeOffset popupTime);
+
     bool MoveItemTo(ulong itemUid, byte itemWhere);
 
     bool DeleteItem(ulong itemUid);

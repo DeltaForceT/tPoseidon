@@ -24,23 +24,30 @@ public static class ShadowSanctuaryClientData
 
     public static ClientDataCheck Check(byte[] xml)
     {
+        var unlinked = ShadowSanctuaryRows.EclipseRows.Where(patch => LibConfigXmlRowEditor.FieldsDiffer(xml, patch)).ToList();
+        var freed = ShadowSanctuaryRows.FreeEclipse(xml);
         var missing = ShadowSanctuaryRows.Patches
-            .Select(patch => (patch.Table, Keys: LibConfigXmlRowEditor.MissingKeys(xml, patch)))
+            .Select(patch => (patch.Table, Keys: LibConfigXmlRowEditor.MissingKeys(freed, patch)))
             .Where(entry => entry.Keys.Count > 0)
             .ToList();
-        var unlinked = ShadowSanctuaryRows.TimerNpcs.Where(patch => LibConfigXmlRowEditor.FieldsPending(xml, patch)).ToList();
         if (missing.Count == 0 && unlinked.Count == 0)
         {
             return new ClientDataCheck(false, "The Shadow Sanctuary and Harcon Sanctuary rows are already in the client data.");
         }
 
-        var parts = missing.Select(entry => $"{entry.Table} rows for {(entry.Table is "MapInfoEx" or "MonsterScenario" ? "maps" : "ids")} {string.Join(", ", entry.Keys)}").ToList();
-        if (unlinked.Count > 0)
+        var reason = new List<string>();
+        if (missing.Count > 0)
         {
-            parts.Add($"timer links on the Shadow Sanctuary teleport NPC in {unlinked.Count} town tables");
+            var parts = missing.Select(entry => $"{entry.Table} rows for {(entry.Table is "MapInfoEx" or "MonsterScenario" ? "maps" : "ids")} {string.Join(", ", entry.Keys)}");
+            reason.Add("The client data has no " + string.Join(" and no ", parts) + ", so the client cannot enter those maps or see the timed teleport.");
         }
 
-        return new ClientDataCheck(true, "The client data has no " + string.Join(" and no ", parts) + ", so the client cannot enter those maps or see the timed teleport.");
+        if (unlinked.Count > 0)
+        {
+            reason.Add($"Eclipse still carries a Shadow Sanctuary timer in {unlinked.Count} town tables, so she is only there during the timer window.");
+        }
+
+        return new ClientDataCheck(true, string.Join(" ", reason));
     }
 
     public static ClientDataOutcome Apply(string libconfigPath, string? executablePath = null)
@@ -53,8 +60,9 @@ public static class ShadowSanctuaryClientData
         }
 
         RequireClientClosed(executablePath);
+        xml = ShadowSanctuaryRows.FreeEclipse(xml);
         var added = ShadowSanctuaryRows.Patches.Sum(patch => LibConfigXmlRowEditor.MissingKeys(xml, patch).Count);
-        xml = ShadowSanctuaryRows.Merge(xml);
+        xml = ShadowSanctuaryRows.AddRows(xml);
         var encoded = LibConfigDatEncryptor.Encode(xml);
         var idxPath = IndexPath(libconfigPath);
         try
@@ -73,7 +81,7 @@ public static class ShadowSanctuaryClientData
             throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {libconfigPath}: {ex.Message}", "Close the game client, then try again.", ex);
         }
 
-        return new ClientDataOutcome(true, $"Added {added} rows and linked the timer NPCs in {Path.GetFileName(libconfigPath)}; the original is kept as {Path.GetFileName(libconfigPath)}{ClientAddressPatch.BackupSuffix}.");
+        return new ClientDataOutcome(true, $"Added {added} rows in {Path.GetFileName(libconfigPath)}; the original is kept as {Path.GetFileName(libconfigPath)}{ClientAddressPatch.BackupSuffix}.");
     }
 
     public static bool CanRestore(string libconfigPath)

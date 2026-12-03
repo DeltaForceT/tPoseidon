@@ -74,6 +74,7 @@ public static class UpdateApplier
         UpdateWork.DeleteFolder(work.Previous);
         UpdateWork.DeleteFolder(work.Staging);
         UpdateWork.DeleteFolder(work.Download);
+        DeleteSnapshot(work);
         return Finish(work, new UpdateResult(UpdateOutcome.Updated, pending.FromVersion, pending.ToVersion, $"Updated from {pending.FromVersion} to {pending.ToVersion}.", now()), pending, host);
     }
 
@@ -115,6 +116,17 @@ public static class UpdateApplier
             await Attempt(() => host.RestoreBackupAsync(paths, backup, ct), "restore the database backup", problems).ConfigureAwait(false);
             ResetLastStartedVersion(paths, pending.FromVersion);
         }
+        else if (swapped && pending.SettingsSnapshot is { } snapshot && File.Exists(snapshot))
+        {
+            try
+            {
+                File.Copy(snapshot, paths.SettingsFile, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                problems.Add($"restore the saved settings ({ex.Message})");
+            }
+        }
 
         if (pending.ServersWereRunning && problems.Count == 0)
         {
@@ -131,9 +143,18 @@ public static class UpdateApplier
             UpdateWork.DeleteFolder(work.Staging);
             UpdateWork.DeleteFolder(work.Previous);
             UpdateWork.DeleteFolder(work.Download);
+            DeleteSnapshot(work);
         }
 
         return Finish(work, new UpdateResult(outcome, pending.FromVersion, pending.ToVersion, message, now()), pending, host);
+    }
+
+    private static void DeleteSnapshot(UpdateWork work)
+    {
+        if (File.Exists(work.SettingsSnapshotFile))
+        {
+            File.Delete(work.SettingsSnapshotFile);
+        }
     }
 
     private static async Task Attempt(Func<Task> step, string what, List<string> problems)

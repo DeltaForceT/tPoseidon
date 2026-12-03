@@ -280,6 +280,17 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore
         return cmd.ExecuteNonQuery() == 1;
     }
 
+    public bool NameAllowed(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var forbidden = new List<string>();
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand("SELECT word FROM forbidden_name", conn);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read()) forbidden.Add(reader.GetString(0));
+        return CharacterNameValidity.IsValidChecked(name, forbidden);
+    }
+
     public bool Rename(ulong guardianUid, string name)
     {
         ArgumentNullException.ThrowIfNull(name);

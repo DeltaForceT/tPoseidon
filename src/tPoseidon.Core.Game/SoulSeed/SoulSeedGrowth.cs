@@ -27,6 +27,7 @@ public static class SoulSeedRules
     public const int HighestNormalLevel = 5;
     public const int HighestSpecialLevel = 1;
     public const int HighestSpecialLevelSum = 4;
+    public const int SpecialPointCap = HighestSpecialLevel * PointsPerLevel;
     public const int CompleteLevel = 6;
     public const int CompleteLevelSum = 14;
     public const int EventTypeCount = 55;
@@ -354,6 +355,7 @@ public sealed class SoulSeedGrowth
                 if (row.Points[t] < 1 || !CanAdd(type, row.Special, row.MaximumLevel)) continue;
                 for (var point = 0; point < row.Points[t]; point++)
                 {
+                    if (row.Special && TotalOf(type) >= SoulSeedRules.SpecialPointCap) break;
                     _session[type]++;
                     var total = TotalOf(type);
                     if (total % SoulSeedRules.BuffPointStep == 0) buffGroup = type % SoulSeedRules.NormalTypes;
@@ -382,7 +384,7 @@ public sealed class SoulSeedGrowth
         }
         var specialSum = 0;
         for (var i = SoulSeedRules.NormalTypes; i < SoulSeedRules.TypeCount; i++) specialSum += TotalOf(i) / SoulSeedRules.PointsPerLevel;
-        return level <= SoulSeedRules.HighestSpecialLevel && specialSum <= SoulSeedRules.HighestSpecialLevelSum;
+        return TotalOf(type) < SoulSeedRules.SpecialPointCap && specialSum <= SoulSeedRules.HighestSpecialLevelSum;
     }
 
     private bool CompleteNow()

@@ -36,8 +36,10 @@ public sealed record ItemUsePlayer
     public Func<int, KeyboxEntry?>? Keybox { get; init; }
     public Func<int, int?>? KeyRate { get; init; }
     public Func<int>? ZoneType { get; init; }
-    public Func<int, int, bool>? ExpPotion { get; init; }
+    public Func<bool>? StateWordSet { get; init; }
     public Func<int, ActiveImprint?>? Imprint { get; init; }
+    public Func<int, RuneSkillInfoEntry?>? RuneInfo { get; init; }
+    public Func<RuneEquipRequest, CancellationToken, Task<RuneEquipOutcome>>? EquipRune { get; init; }
 }
 
 public sealed partial class ItemUseService
@@ -203,13 +205,19 @@ public sealed partial class ItemUseService
                 await UseMoneyAsync(item, definition, stats, wireUid, ct).ConfigureAwait(false);
                 break;
             case ItemUseHelper.Potion:
-                await DrinkAsync(item, definition, stats, wireUid, ct).ConfigureAwait(false);
+                await DrinkAsync(item, definition, stats, wireUid, true, ct).ConfigureAwait(false);
+                break;
+            case ItemUseHelper.Bullet:
+                await DrinkAsync(item, definition, stats, wireUid, false, ct).ConfigureAwait(false);
                 break;
             case ItemUseHelper.Use when definition.SubType == tPoseidon.Core.Game.SoulSeed.SoulSeedRules.SeedSubType:
                 if (_player.PlantSeed is not { } plant || !await plant(item, wireUid, ct).ConfigureAwait(false))
                 {
                     await RefuseAsync($"seed {item.ItemIndex} refused", ct).ConfigureAwait(false);
                 }
+                break;
+            case ItemUseHelper.Use when definition.SubType == tPoseidon.Core.Game.Guardian.GuardianRuneRules.RuneItemSubType:
+                await UseRuneAsync(item, definition, wireUid, data, ct).ConfigureAwait(false);
                 break;
             case ItemUseHelper.Use when definition.SubType == tPoseidon.Core.Game.Characters.DisguiseRules.KitSubType:
                 if (_player.Disguise is not { } disguise || !await disguise(item.ItemIndex, ct).ConfigureAwait(false))
@@ -255,12 +263,7 @@ public sealed partial class ItemUseService
             case ItemUseHelper.Use when PresentRolls.IsGiftBox(definition.Effect):
                 await OpenPresentAsync(item, definition, item.CharacterId, wireUid, ct).ConfigureAwait(false);
                 break;
-            case ItemUseHelper.Use when definition.Effect == ExpPotion.Effect:
-                if (_player.ExpPotion is not { } drinkPotion || !drinkPotion(item.ItemIndex, definition.Life))
-                {
-                    await RefuseAsync($"exp potion {item.ItemIndex}: no {ExpBoostEntry.TableName} row", ct).ConfigureAwait(false);
-                    break;
-                }
+            case ItemUseHelper.Use when definition.Effect == ExpPotion.DrinkEffect:
                 await UsePlainAsync(item, definition, wireUid, ct).ConfigureAwait(false);
                 break;
             case ItemUseHelper.Use when definition.Effect == ImprintBook.Effect:
@@ -318,7 +321,6 @@ public sealed partial class ItemUseService
     {
         if (!PickupRules.MoneyFits(stats.Money, definition.Money, stats.WalletLimit))
         {
-            await SendAsync(Opcode.S2C_ITEM_USE_REFUSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
             await RefuseAsync($"item {item.ItemIndex}: {definition.Money} galder on top of {stats.Money} passes the carried limit {stats.WalletLimit}", ct).ConfigureAwait(false);
             return;
         }
@@ -336,7 +338,7 @@ public sealed partial class ItemUseService
         Console.WriteLine($"{_logTag} {_remote()}   galder coupon {item.ItemIndex}: +{definition.Money}, now {stats.Money}, {left} left");
     }
 
-    private async Task DrinkAsync(Item item, ItemParamEntry definition, StatManager stats, ulong wireUid, CancellationToken ct)
+    private async Task DrinkAsync(Item item, ItemParamEntry definition, StatManager stats, ulong wireUid, bool raisesSeedEvents, CancellationToken ct)
     {
         var maxHp = _player.MaxHp();
         var maxMp = _player.MaxMp();
@@ -363,8 +365,8 @@ public sealed partial class ItemUseService
         await _player.SendToMap(Opcode.S2C_COMMAND_BLOCK_END, Array.Empty<byte>(), block).ConfigureAwait(false);
 
         var left = item.Stack > 1 ? _items.AdjustStack(item.ItemUid, -1) : Consume(item, definition);
-        Console.WriteLine($"{_logTag} {_remote()}   potion {item.ItemIndex}: HP {hp}/{maxHp}, MP {mp}/{maxMp}, {left} left");
-        if (_player.SeedEvent is { } seedEvent)
+        Console.WriteLine($"{_logTag} {_remote()}   {(raisesSeedEvents ? "potion" : "bullet")} {item.ItemIndex}: HP {hp}/{maxHp}, MP {mp}/{maxMp}, {left} left");
+        if (raisesSeedEvents && _player.SeedEvent is { } seedEvent)
         {
             if (definition.Hp > 0) await seedEvent(tPoseidon.Core.Game.SoulSeed.SoulSeedRules.HpPotionEvent).ConfigureAwait(false);
             if (definition.Mp > 0) await seedEvent(tPoseidon.Core.Game.SoulSeed.SoulSeedRules.MpPotionEvent).ConfigureAwait(false);

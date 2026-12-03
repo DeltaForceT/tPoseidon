@@ -12,8 +12,10 @@ public enum ChainTail
 
 public sealed record ChainShape(ChainTail Tail, bool TargetInHeader, bool ScaledTm, bool Restarts);
 
-public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits)
+public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null)
 {
+    public IReadOnlyList<SkillHit> SentHits => Sent ?? Hits;
+
     public long Sum => Hits.Where(Counts).Sum(hit => hit.Damage);
 
     public int Landed => Hits.Count(Counts);

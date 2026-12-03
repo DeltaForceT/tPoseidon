@@ -13,6 +13,8 @@ public sealed record GuardianCardSave(ulong GuardianUid, int SkillPoint, int Upd
 
 public sealed record GuardianRename(ulong GuardianUid, string Name, EquipStatusUpgrade Item);
 
+public sealed record GuardianRuneEquip(ulong GuardianUid, GuardianSkill Rune, EquipStatusUpgrade Item);
+
 public static class GuardianMessages
 {
     public static byte[] EncodeLogin(GuardianLogin login)
@@ -78,6 +80,30 @@ public static class GuardianMessages
         var guardianUid = r.ReadUInt64();
         var name = r.ReadString();
         return new GuardianRename(guardianUid, name, EquipStatusUpgradeMessages.DecodeRequest(body[r.Position..]));
+    }
+
+    public static byte[] EncodeRuneEquip(GuardianRuneEquip equip)
+    {
+        ArgumentNullException.ThrowIfNull(equip);
+        var w = new PacketWriter(64);
+        w.WriteUInt64(equip.GuardianUid);
+        w.WriteInt32(equip.Rune.SkillId);
+        w.WriteByte(equip.Rune.FType);
+        w.WriteInt16(equip.Rune.Level);
+        w.WriteByte(equip.Rune.Slot);
+        w.WriteBytes(EquipStatusUpgradeMessages.EncodeRequest(equip.Item));
+        return w.ToArray();
+    }
+
+    public static GuardianRuneEquip DecodeRuneEquip(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        var guardianUid = r.ReadUInt64();
+        var skillId = r.ReadInt32();
+        var fType = r.ReadByte();
+        var level = r.ReadInt16();
+        var slot = r.ReadByte();
+        return new GuardianRuneEquip(guardianUid, new GuardianSkill(skillId, GuardianSkillType.Special, fType, level, slot), EquipStatusUpgradeMessages.DecodeRequest(body[r.Position..]));
     }
 
     public static byte[] EncodeCardSave(GuardianCardSave save)

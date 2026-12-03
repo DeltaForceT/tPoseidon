@@ -17,6 +17,13 @@ public sealed class EnterZoneDoneAckHandler : IInterServerHandler
             return;
         }
 
+        if (!ZoneTransferRules.EnterAllowed(done))
+        {
+            await session.SendAsync(ZoneTransferRules.Cancel(InterServerOpcode.McmdEnterZoneAckCancel, frame, done.CharUid), ct).ConfigureAwait(false);
+            ctx.Log($"EnterZoneDone char 0x{done.CharUid:X16} zone {done.ZoneId} refused; sent McmdEnterZoneAckCancel");
+            return;
+        }
+
         var ackOk = new InterServerFrame
         {
             Opcode = InterServerOpcode.McmdEnterZoneAckOk,

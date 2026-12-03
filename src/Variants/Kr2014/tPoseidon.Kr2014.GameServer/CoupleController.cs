@@ -189,7 +189,7 @@ internal sealed class CoupleController
             await EndMakingAsync(st, CoupleRules.EndProposerMissing).ConfigureAwait(false);
             return;
         }
-        var fits = new[] { st, proposer }.All(side =>
+        var fits = CoupleRules.CanBeCouple(st.PlayerLookType, proposer.PlayerLookType) && new[] { st, proposer }.All(side =>
             side.Character is { } sideCharacter
             && CoupleRules.CanMakeCouple(CoupleRules.StateOf(_store.LoadForCharacter(sideCharacter.CharacterId)), LevelOf(side)));
         if (!fits)
@@ -246,7 +246,7 @@ internal sealed class CoupleController
         var message = WeddingMessageRules.Read(payload.Span, _text);
         if (st.Character is not { } character || !_tables().HallZones.Contains(st.MapId)) return Task.CompletedTask;
         if (_halls.Find(st.MapId) is not { } hall || !hall.IsInvited(character.CharacterId)) return Task.CompletedTask;
-        var bride = CoupleRules.IsFemale(character.Species);
+        var bride = CoupleRules.WeddingMessageIsBride(st.PlayerLookType);
         hall.SetMessage(bride, message);
         Log(st, $"{(bride ? "bride" : "groom")} message of wedding hall {hall.CoupleCode} set");
         return Task.CompletedTask;

@@ -29,6 +29,8 @@ public sealed record GuildSmsPlan(GuildSmsOutcome Outcome, ulong MasterCharacter
 
 public sealed record GuildNameOrder(ulong CharacterId, string GuildName, string Alias, GuildEmblem Emblem);
 
+public sealed record GuildOfflineNotice(ulong OwnerCharacterId, ulong SenderCharacterId, byte Kind, string Content);
+
 public sealed record GuildGameOrder(ulong CharacterId, ushort OrderType, byte[] Data, bool Required);
 
 public sealed class GuildOutbox : IReadOnlyList<GuildMessage>
@@ -36,8 +38,13 @@ public sealed class GuildOutbox : IReadOnlyList<GuildMessage>
     private readonly List<GuildMessage> _messages = new();
     private readonly List<GuildNameOrder> _orders = new();
     private readonly List<GuildGameOrder> _gameOrders = new();
+    private readonly List<GuildOfflineNotice> _notices = new();
 
     public IReadOnlyList<GuildNameOrder> Orders => _orders;
+
+    public IReadOnlyList<GuildOfflineNotice> Notices => _notices;
+
+    public void Notice(GuildOfflineNotice notice) => _notices.Add(notice);
 
     public IReadOnlyList<GuildGameOrder> GameOrders => _gameOrders;
 
@@ -147,7 +154,7 @@ public sealed partial class GuildService
         lock (_gate)
         {
             return _online.TryGetValue(characterId, out var member) && member.State == GuildRules.Joined
-                ? new GuildGameEntrant(member.CharacterId, member.Name, level, member.GuildCode, member.GuildName, member.Rights)
+                ? new GuildGameEntrant(member.CharacterId, member.Name, level, member.GuildCode, member.GuildName, member.Rights, GradeIndexOf(member.GradeCode))
                 : null;
         }
     }
@@ -163,6 +170,7 @@ public sealed partial class GuildService
                 outbox.Add(new GuildMessage(characterId, GuildFrames.OwnInfoResult, GuildFrames.OwnInfoFailed(GuildFrames.OwnInfoNotMyCharacter)));
                 return outbox;
             }
+            if (member.State == GuildRules.Joined) _rules.AddMemberLoginPoint(characterId);
             SendOwnState(outbox, member, Refresh(member));
         }
         return outbox;
@@ -222,11 +230,12 @@ public sealed partial class GuildService
             }
             member.State = GuildRules.Applying;
             var answerers = OnlineMembers(guildCode).Where(m => (m.Rights & GuildFrames.RightVolunteers) != 0).ToArray();
+            var masterOnline = _rules.Detail(guildCode) is { } target && _online.ContainsKey(target.Guild.MasterCharacterId);
             outbox.Add(new GuildMessage(characterId, GuildFrames.ApplyResult,
-                GuildFrames.ApplyResultFor(GuildFrames.Ok, answerers.Length > 0, 0, string.Empty, _text)));
+                GuildFrames.ApplyResultFor(GuildFrames.Ok, masterOnline, 0, string.Empty, _text)));
             foreach (var answerer in answerers)
             {
-                outbox.Add(new GuildMessage(answerer.CharacterId, GuildFrames.NewVolunteer, GuildFrames.NewVolunteerNotice()));
+                outbox.Add(new GuildMessage(answerer.CharacterId, GuildFrames.NewVolunteer, GuildFrames.NewVolunteerNotice(characterId)));
             }
         }
         return outbox;
@@ -270,7 +279,7 @@ public sealed partial class GuildService
         lock (_gate)
         {
             if (Session(characterId) is not { } member) return outbox;
-            if (member.State != GuildRules.Joined || _rules.Detail(member.GuildCode) is null)
+            if (member.State != GuildRules.Joined || _rules.Detail(member.GuildCode) is not { } detail)
             {
                 outbox.Add(new GuildMessage(characterId, GuildFrames.LeaveResult, GuildFrames.LeaveRefused(GuildFrames.LeaveInvalidGuild)));
                 return outbox;
@@ -291,7 +300,11 @@ public sealed partial class GuildService
             var left = GuildFrames.LeaveResultFor(characterId, member.Name, _text);
             foreach (var recipient in OnlineMembers(guildCode)) outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.LeaveResult, left));
             ClearMembership(outbox, member);
-            RefreshStates(outbox, OnlineMembers(guildCode));
+            if (!_online.ContainsKey(detail.Guild.MasterCharacterId))
+            {
+                outbox.Notice(new GuildOfflineNotice(detail.Guild.MasterCharacterId, characterId, FriendRules.GuildNoticeKind,
+                    string.Concat(GuildRules.LeaveNoticePrefix, member.Name)));
+            }
         }
         return outbox;
     }
@@ -416,7 +429,7 @@ public sealed partial class GuildService
                 return outbox;
             }
             var guildCode = member.GuildCode;
-            var recipients = OnlineMembers(guildCode).Where(m => m.CharacterId != characterId).ToArray();
+            var recipients = OnlineMembers(guildCode).ToArray();
             var results = new List<(byte[] Entry, uint Status)>(entries.Count);
             var removed = new List<ulong>();
             foreach (var entry in entries)
@@ -426,15 +439,13 @@ public sealed partial class GuildService
                 results.Add((entry, kicked ? GuildFrames.ForceOutRemoved : GuildFrames.ForceOutSkipped));
                 if (kicked) removed.Add(target);
             }
-            outbox.Add(new GuildMessage(characterId, GuildFrames.ForceOutResult, GuildFrames.ForceOutResultFor(GuildFrames.Ok, results)));
             if (removed.Count == 0) return outbox;
-            var notice = GuildFrames.MembersRemovedFor(removed);
-            foreach (var recipient in recipients) outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.MembersRemoved, notice));
+            var answer = GuildFrames.ForceOutResultFor(GuildFrames.Ok, results);
+            foreach (var recipient in recipients) outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.ForceOutResult, answer));
             foreach (var target in removed)
             {
                 if (_online.TryGetValue(target, out var victim)) ClearMembership(outbox, victim);
             }
-            RefreshStates(outbox, OnlineMembers(guildCode));
         }
         return outbox;
     }
@@ -639,10 +650,7 @@ public sealed partial class GuildService
                 return outbox;
             }
             outbox.Add(new GuildMessage(characterId, GuildFrames.DissolveResult, GuildFrames.DissolveResultFor(false, 0)));
-            var members = OnlineMembers(guildCode).ToArray();
-            var notice = GuildFrames.MembersRemovedFor(roster);
-            foreach (var other in members) outbox.Add(new GuildMessage(other.CharacterId, GuildFrames.MembersRemoved, notice));
-            foreach (var gone in members) ClearMembership(outbox, gone);
+            Dissolved(outbox, detail, roster);
         }
         return outbox;
     }
@@ -652,15 +660,33 @@ public sealed partial class GuildService
         var outbox = new GuildOutbox();
         lock (_gate)
         {
+            var detail = _rules.Detail(guildCode);
             var roster = _rules.Members(guildCode).Select(m => m.CharacterId).ToArray();
             var error = _rules.Dissolve(masterCharacterId, guildCode);
             if (error != GuildRules.Ok) return (error, outbox);
-            var members = OnlineMembers(guildCode).ToArray();
-            var notice = GuildFrames.MembersRemovedFor(roster);
-            foreach (var member in members) outbox.Add(new GuildMessage(member.CharacterId, GuildFrames.MembersRemoved, notice));
-            foreach (var gone in members) ClearMembership(outbox, gone);
+            if (detail is not null) Dissolved(outbox, detail, roster);
         }
         return (GuildRules.Ok, outbox);
+    }
+
+    private void Dissolved(GuildOutbox outbox, GuildDetail detail, IReadOnlyList<ulong> roster)
+    {
+        var guild = detail.Guild;
+        var info = GuildFrames.DissolvedInfoFor(new GuildInfoRecord(
+            guild.GuildPoint, guild.GuildName, GuildFrames.LocalDate(guild.GuildCreatedAt, _time.LocalTimeZone), guild.MasterCharacterId, detail.MasterName,
+            (uint)guild.GuildMembers, guild.GuildNotice, (uint)guild.GuildCode), _text);
+        foreach (var characterId in roster)
+        {
+            if (Session(characterId) is { } online)
+            {
+                outbox.Add(new GuildMessage(characterId, GuildFrames.DissolvedInfo, info));
+                ClearMembership(outbox, online);
+            }
+            else
+            {
+                outbox.Notice(new GuildOfflineNotice(characterId, guild.MasterCharacterId, FriendRules.GuildNoticeKind, GuildRules.DissolveNoticeContent));
+            }
+        }
     }
 
     public GuildMemoPlan GuildMemo(ulong characterId)
@@ -997,8 +1023,9 @@ public sealed partial class GuildService
             var detail = DetailOf(member);
             byte code;
             if (detail is null) code = GuildFrames.PasswordInvalidGuild;
-            else if (detail.Guild.MasterCharacterId != characterId) code = GuildFrames.PasswordNoPermission;
             else if (detail.Guild.GuildPw != oldPassword) code = GuildFrames.PasswordOldMismatch;
+            else if (newPassword == oldPassword) code = GuildFrames.Ok;
+            else if (detail.Guild.MasterCharacterId != characterId) code = GuildFrames.PasswordNoPermission;
             else if (newPassword.Length > GuildRules.PasswordBytes || newPassword.Any(c => c < 21 || c > 126)) code = GuildFrames.PasswordWrongType;
             else code = _rules.ChangePassword(member.GuildCode, oldPassword, newPassword) == GuildRules.Ok ? GuildFrames.Ok : GuildFrames.PasswordError;
             outbox.Add(new GuildMessage(characterId, GuildFrames.PasswordChanged, GuildFrames.CodeOnly(code)));
@@ -1015,7 +1042,7 @@ public sealed partial class GuildService
             if (Session(characterId) is not { } member) return outbox;
             var detail = DetailOf(member);
             if (detail is null) return Refuse(GuildFrames.ManagerSettingsInvalidGuild);
-            if (detail.Guild.MasterCharacterId != characterId) return Refuse(GuildFrames.ManagerSettingsNoPermission);
+            if (member.Rights != GuildFrames.MasterRights) return Refuse(GuildFrames.ManagerSettingsNoPermission);
             if (detail.Guild.GuildPw != password) return Refuse(GuildFrames.ManagerSettingsWrongPassword);
             var others = _rules.Members(member.GuildCode).Where(entry => entry.CharacterId != detail.Guild.MasterCharacterId).ToArray();
             var candidates = others
@@ -1057,19 +1084,23 @@ public sealed partial class GuildService
             }
             var roster = _rules.Members(member.GuildCode).ToDictionary(r => r.CharacterId);
             var results = new List<GuildMemberEditResult>(edits.Count);
+            var seen = new HashSet<ulong>();
             foreach (var edit in edits)
             {
-                if (!roster.TryGetValue(edit.CharacterId, out var target)) continue;
-                var isMaster = edit.CharacterId == detail.Guild.MasterCharacterId;
-                var gradeCode = (edit.Flags & GuildFrames.MemberEditGradeChanged) != 0 && !isMaster && edit.GradeIndex is >= 1 and < GuildFrames.GradeCount
-                    ? (byte?)(edit.GradeIndex + GuildRules.MasterGrade) : null;
-                var alias = (edit.Flags & GuildFrames.MemberEditAliasChanged) != 0 ? Fit(edit.Alias, GuildFrames.CharacterNameLength) : null;
-                if (gradeCode is null && alias is null) continue;
-                if (_rules.UpdateMember(member.GuildCode, edit.CharacterId, gradeCode, alias) != GuildRules.Ok) continue;
-                var flags = (byte)((gradeCode is null ? 0 : GuildFrames.MemberEditGradeChanged) | (alias is null ? 0 : GuildFrames.MemberEditAliasChanged));
-                results.Add(new GuildMemberEditResult(edit.CharacterId, gradeCode is { } code ? (uint)(code - GuildRules.MasterGrade) : GradeIndexOf(target.GradeCode), alias ?? target.MemberNick, target.CharName, flags));
+                if (!seen.Add(edit.CharacterId)) continue;
+                if (MemberEditRejected(edit, detail.Guild.MasterCharacterId, characterId))
+                {
+                    results.Add(MemberEditEcho(edit, edit.Status));
+                    continue;
+                }
+                if (!roster.TryGetValue(edit.CharacterId, out var target))
+                {
+                    results.Add(MemberEditEcho(edit, GuildRules.MemberNotFound));
+                    continue;
+                }
+                results.Add(ApplyMemberEdit(detail, target, edit));
             }
-            var saved = GuildFrames.MemberEditedFor(results, _text);
+            var saved = GuildFrames.MemberEditedFor(characterId, member.GuildCode, results, _text);
             foreach (var recipient in OnlineMembers(member.GuildCode).ToArray())
             {
                 if (Refresh(recipient) is not { } own) continue;
@@ -1079,6 +1110,46 @@ public sealed partial class GuildService
         }
         return outbox;
     }
+
+    private static bool MemberEditRejected(GuildMemberEdit edit, ulong masterCharacterId, ulong requesterCharacterId)
+    {
+        var isMaster = edit.CharacterId == masterCharacterId;
+        if (isMaster) return edit.GradeIndex != 0;
+        if (edit.GradeIndex == 0) return true;
+        return edit.CharacterId == requesterCharacterId && edit.GradeIndex > GuildFrames.MemberEditRankLimit;
+    }
+
+    private static GuildMemberEditResult MemberEditEcho(GuildMemberEdit edit, int status) =>
+        new((ushort)status, edit.CharacterId, edit.GradeIndex, edit.Alias, edit.CharacterName, edit.Flags, edit.Contribution, true);
+
+    private GuildMemberEditResult ApplyMemberEdit(GuildDetail detail, GuildRosterEntry target, GuildMemberEdit edit)
+    {
+        var flags = (byte)0;
+        var contribution = Math.Clamp(edit.Contribution, -GuildFrames.MemberEditContributionLimit, GuildFrames.MemberEditContributionLimit);
+        if (target.MemberPoint + contribution < 0) contribution = -target.MemberPoint;
+        if (target.MemberPoint + contribution > GuildFrames.MemberEditPointLimit) contribution = GuildFrames.MemberEditPointLimit - target.MemberPoint;
+        if (contribution != 0) flags |= GuildFrames.MemberEditContributionChanged;
+        var oldRank = (uint)GradeIndexOf(target.GradeCode);
+        var newRank = edit.GradeIndex;
+        if (newRank > GuildFrames.MemberEditRankLimit)
+        {
+            var points = Math.Max(target.MemberPoint + contribution, 0);
+            newRank = GuildFrames.MemberEditRankLimit + 1;
+            while (newRank < GuildFrames.GradeCount && points < GradePointOf(detail, newRank)) newRank++;
+        }
+        if (newRank != oldRank) flags |= GuildFrames.MemberEditGradeChanged;
+        var alias = string.Empty;
+        if (newRank <= GuildFrames.MemberEditRankLimit)
+        {
+            alias = Fit(edit.Alias, GuildFrames.CharacterNameLength);
+            if (!string.Equals(target.MemberNick, edit.Alias, StringComparison.Ordinal)) flags |= GuildFrames.MemberEditAliasChanged;
+        }
+        var status = _rules.UpdateMemberInfo(target.CharacterId, (byte)(oldRank + GuildRules.MasterGrade), (byte)(newRank + GuildRules.MasterGrade), alias, contribution);
+        return new GuildMemberEditResult((ushort)status, target.CharacterId, newRank, alias, target.CharName, flags, contribution, status != GuildRules.Ok);
+    }
+
+    private static int GradePointOf(GuildDetail detail, uint rank) =>
+        detail.Grades.FirstOrDefault(g => g.GradeCode == rank + GuildRules.MasterGrade)?.GradePoint ?? 0;
 
     public GuildOutbox UpdateGrades(ulong characterId, IReadOnlyList<string> names, IReadOnlyList<int> points)
     {

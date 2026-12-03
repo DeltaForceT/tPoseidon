@@ -15,11 +15,14 @@ public sealed record EquipmentPlayer
     public required Func<ushort, Opcode, byte[], Task> SendToMap { get; init; }
     public required Func<Task> EquipmentChanged { get; init; }
     public required Func<int, bool> HoldsAbility { get; init; }
+    public Func<int, CancellationToken, Task>? ExpBoostWorn { get; init; }
+    public Func<int, CancellationToken, Task>? ExpBoostReleased { get; init; }
 }
 
 public sealed class EquipmentService
 {
-    private readonly TridentSessionContext _ctx;
+    private readonly Func<string> _remote;
+    private readonly Func<Opcode, byte[], byte, CancellationToken, Task> _send;
     private readonly IItemStore _items;
     private readonly IItemParamLookup _catalog;
     private readonly EquipmentPlayer _player;
@@ -33,8 +36,21 @@ public sealed class EquipmentService
         EquipmentPlayer player,
         Random rng,
         string logTag)
+        : this(RemoteOf(ctx), SenderOf(ctx), items, catalog, player, rng, logTag)
     {
-        _ctx = ctx ?? throw new ArgumentNullException(nameof(ctx));
+    }
+
+    public EquipmentService(
+        Func<string> remote,
+        Func<Opcode, byte[], byte, CancellationToken, Task> send,
+        IItemStore items,
+        IItemParamLookup catalog,
+        EquipmentPlayer player,
+        Random rng,
+        string logTag)
+    {
+        _remote = remote ?? throw new ArgumentNullException(nameof(remote));
+        _send = send ?? throw new ArgumentNullException(nameof(send));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _player = player ?? throw new ArgumentNullException(nameof(player));
@@ -42,11 +58,23 @@ public sealed class EquipmentService
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
+    private static Func<string> RemoteOf(TridentSessionContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        return () => ctx.Remote?.ToString() ?? string.Empty;
+    }
+
+    private static Func<Opcode, byte[], byte, CancellationToken, Task> SenderOf(TridentSessionContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        return (opcode, payload, randKey, ct) => ctx.SendFrameAsync(opcode, payload, randKey, ct);
+    }
+
     public async Task EquipAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!EquipmentFrames.TryReadRequest(payload.Span, out var wireUid, out var slot))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote} C2S 0x0051 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
+            Console.Error.WriteLine($"{_logTag} {_remote()} C2S 0x0051 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
             return;
         }
         if (_player.Character() is not { } character) return;
@@ -99,11 +127,12 @@ public sealed class EquipmentService
         }
 
         foreach (var release in moved) await SendReleasedAsync(release, ct).ConfigureAwait(false);
+        await BoostWornAsync(definition, ct).ConfigureAwait(false);
         await SendAsync(Opcode.S2C_EQUIP_ITEM_ACK, EquipmentFrames.ItemInSlot(BagItemIds.OnWire(uid), slot), ct).ConfigureAwait(false);
         await _player.SendToMap(_player.MapId(), Opcode.S2C_LOOK_ITEM_ADDED,
             EquipmentFrames.LookAdded(_player.EntityId(), (uint)item.ItemIndex, (uint)item.ItemIndex)).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   equipped item {item.ItemIndex} (0x{uid:X}) in slot {slot}" +
+        Console.WriteLine($"{_logTag} {_remote()}   equipped item {item.ItemIndex} (0x{uid:X}) in slot {slot}" +
             (moved.Count == 0 ? string.Empty : $", released {string.Join(", ", moved.Select(release => $"{release.Item.ItemIndex} from slot {release.Slot}"))}"));
     }
 
@@ -111,7 +140,7 @@ public sealed class EquipmentService
     {
         if (!EquipmentFrames.TryReadRequest(payload.Span, out var wireUid, out var slot))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote} C2S 0x0054 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
+            Console.Error.WriteLine($"{_logTag} {_remote()} C2S 0x0054 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
             return;
         }
         if (_player.Character() is not { } character) return;
@@ -136,14 +165,14 @@ public sealed class EquipmentService
 
         await SendReleasedAsync(target, ct).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   released item {target.Item.ItemIndex} (0x{uid:X}) from slot {target.Slot}");
+        Console.WriteLine($"{_logTag} {_remote()}   released item {target.Item.ItemIndex} (0x{uid:X}) from slot {target.Slot}");
     }
 
     public async Task ReleaseListAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!EquipmentFrames.TryReadReleaseList(payload.Span, out var entries))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote} C2S 0x02D1 is malformed ({payload.Length} bytes); refused");
+            Console.Error.WriteLine($"{_logTag} {_remote()} C2S 0x02D1 is malformed ({payload.Length} bytes); refused");
             await RefuseReleaseAsync(0, "malformed release list", ct).ConfigureAwait(false);
             return;
         }
@@ -170,14 +199,14 @@ public sealed class EquipmentService
         }
         foreach (var target in moved) await SendReleasedAsync(target, ct).ConfigureAwait(false);
         if (moved.Count > 0) await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   released {moved.Count} worn items at once");
+        Console.WriteLine($"{_logTag} {_remote()}   released {moved.Count} worn items at once");
     }
 
     public async Task EquipCommonAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!EquipmentFrames.TryReadRequest(payload.Span, out var wireUid, out var slot))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote} C2S 0x0205 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
+            Console.Error.WriteLine($"{_logTag} {_remote()} C2S 0x0205 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
             return;
         }
         if (_player.Character() is not { } character) return;
@@ -236,7 +265,7 @@ public sealed class EquipmentService
         foreach (var release in moved) await SendReleasedAsync(release, ct).ConfigureAwait(false);
         await SendAsync(Opcode.S2C_COMMON_ITEM_EQUIPPED, EquipmentFrames.ItemInSlot(BagItemIds.OnWire(uid), slot), ct).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   loaded item {item.ItemIndex} (0x{uid:X}) in the common slot" +
+        Console.WriteLine($"{_logTag} {_remote()}   loaded item {item.ItemIndex} (0x{uid:X}) in the common slot" +
             (moved.Count == 0 ? string.Empty : $", released {string.Join(", ", moved.Select(release => $"{release.Item.ItemIndex} from slot {release.Slot}"))}"));
     }
 
@@ -244,7 +273,7 @@ public sealed class EquipmentService
     {
         if (!EquipmentFrames.TryReadRequest(payload.Span, out var wireUid, out var slot))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote} C2S 0x0208 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
+            Console.Error.WriteLine($"{_logTag} {_remote()} C2S 0x0208 is {payload.Length} bytes, {EquipmentFrames.RequestSize} expected; drop");
             return;
         }
         if (_player.Character() is not { } character) return;
@@ -274,7 +303,7 @@ public sealed class EquipmentService
 
         await SendCommonReleasedAsync(uid, ct).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   unloaded item {item.ItemIndex} (0x{uid:X}) from the common slot");
+        Console.WriteLine($"{_logTag} {_remote()}   unloaded item {item.ItemIndex} (0x{uid:X}) from the common slot");
     }
 
     public async Task ReleaseExpiredAsync(ulong itemUid, CancellationToken ct)
@@ -284,12 +313,12 @@ public sealed class EquipmentService
         if (worn.FirstOrDefault(held => held.Item.ItemUid == itemUid) is not { } target) return;
         if (!MoveToBag(character.CharacterId, itemUid))
         {
-            Console.Error.WriteLine($"{_logTag} {_ctx.Remote}   expired item 0x{itemUid:X} could not move to the bag; it stays equipped");
+            Console.Error.WriteLine($"{_logTag} {_remote()}   expired item 0x{itemUid:X} could not move to the bag; it stays equipped");
             return;
         }
         await SendReleasedAsync(target, ct).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   expired item {target.Item.ItemIndex} (0x{itemUid:X}) released from slot {target.Slot}");
+        Console.WriteLine($"{_logTag} {_remote()}   expired item {target.Item.ItemIndex} (0x{itemUid:X}) released from slot {target.Slot}");
     }
 
     public async Task<int> ReleaseAllAsync(CancellationToken ct)
@@ -300,7 +329,7 @@ public sealed class EquipmentService
         {
             if (!MoveToBag(character.CharacterId, worn.Item.ItemUid))
             {
-                Console.Error.WriteLine($"{_logTag} {_ctx.Remote}   could not move item 0x{worn.Item.ItemUid:X} from slot {worn.Slot} to the bag");
+                Console.Error.WriteLine($"{_logTag} {_remote()}   could not move item 0x{worn.Item.ItemUid:X} from slot {worn.Slot} to the bag");
                 continue;
             }
             await SendReleasedAsync(worn, ct).ConfigureAwait(false);
@@ -322,13 +351,23 @@ public sealed class EquipmentService
         {
             if (!_items.MoveToSlot(release.Item.ItemUid, SlotKind.Equipment, release.Slot))
             {
-                Console.Error.WriteLine($"{_logTag} {_ctx.Remote}   could not put item 0x{release.Item.ItemUid:X} back in slot {release.Slot}");
+                Console.Error.WriteLine($"{_logTag} {_remote()}   could not put item 0x{release.Item.ItemUid:X} back in slot {release.Slot}");
             }
         }
     }
 
+    private async Task BoostWornAsync(ItemParamEntry definition, CancellationToken ct)
+    {
+        if (definition.SubType != tPoseidon.Core.Game.Items.ExpPotion.WornSubType || _player.ExpBoostWorn is not { } worn) return;
+        await worn(definition.Id, ct).ConfigureAwait(false);
+    }
+
     private async Task SendReleasedAsync(WornItem release, CancellationToken ct)
     {
+        if (release.Definition.SubType == tPoseidon.Core.Game.Items.ExpPotion.WornSubType && _player.ExpBoostReleased is { } boostReleased)
+        {
+            await boostReleased(release.Definition.Id, ct).ConfigureAwait(false);
+        }
         if (release.Slot == EquipmentSlot.Common)
         {
             await SendCommonReleasedAsync(release.Item.ItemUid, ct).ConfigureAwait(false);
@@ -344,25 +383,25 @@ public sealed class EquipmentService
 
     private async Task RefuseCommonEquipAsync(ulong wireUid, string reason, CancellationToken ct)
     {
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   common equip of 0x{wireUid:X} refused: {reason}");
+        Console.WriteLine($"{_logTag} {_remote()}   common equip of 0x{wireUid:X} refused: {reason}");
         await SendAsync(Opcode.S2C_COMMON_EQUIP_REFUSED, EquipmentFrames.Refused(wireUid), ct).ConfigureAwait(false);
     }
 
     private async Task RefuseCommonAsync(ulong wireUid, string reason, CancellationToken ct)
     {
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   common item 0x{wireUid:X} refused: {reason}");
+        Console.WriteLine($"{_logTag} {_remote()}   common item 0x{wireUid:X} refused: {reason}");
         await SendAsync(Opcode.S2C_COMMON_ITEM_REFUSED, EquipmentFrames.Refused(wireUid), ct).ConfigureAwait(false);
     }
 
     private async Task RefuseEquipAsync(ulong wireUid, byte slot, string reason, CancellationToken ct)
     {
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   equip of 0x{wireUid:X} in slot {slot} refused: {reason}");
+        Console.WriteLine($"{_logTag} {_remote()}   equip of 0x{wireUid:X} in slot {slot} refused: {reason}");
         await SendAsync(Opcode.S2C_EQUIP_REFUSED, EquipmentFrames.Refused(wireUid), ct).ConfigureAwait(false);
     }
 
     private async Task RefuseReleaseAsync(ulong wireUid, string reason, CancellationToken ct)
     {
-        Console.WriteLine($"{_logTag} {_ctx.Remote}   release of 0x{wireUid:X} refused: {reason}");
+        Console.WriteLine($"{_logTag} {_remote()}   release of 0x{wireUid:X} refused: {reason}");
         await SendAsync(Opcode.S2C_RELEASE_REFUSED, EquipmentFrames.Refused(wireUid), ct).ConfigureAwait(false);
     }
 
@@ -372,5 +411,5 @@ public sealed class EquipmentService
     }
 
     private Task SendAsync(Opcode opcode, byte[] payload, CancellationToken ct) =>
-        _ctx.SendFrameAsync(opcode, payload, randKey: NextRandKey(), ct);
+        _send(opcode, payload, NextRandKey(), ct);
 }

@@ -46,6 +46,11 @@
       "sha256": "aca3b49277abcc7886ccb2f115603a9f5b15fc3f96019a10c00f2974098b210c"
     },
     {
+      "path": "zstdsharp/LICENSE",
+      "url": "https://raw.githubusercontent.com/oleg-st/ZstdSharp/0.8.5/LICENSE",
+      "sha256": "9a6a7216e532c4ee4f78881d31fb641c27148eb01b2d0e8e3235ffe9a70a662c"
+    },
+    {
       "path": "inter-font/LICENSE.txt",
       "url": "https://raw.githubusercontent.com/rsms/inter/v4.0/LICENSE.txt",
       "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"

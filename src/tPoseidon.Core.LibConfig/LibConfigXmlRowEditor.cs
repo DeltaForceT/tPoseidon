@@ -78,10 +78,16 @@ public static class LibConfigXmlRowEditor
     public static bool FieldsPending(ReadOnlySpan<byte> xml, LibConfigFieldPatch patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
+        return FindTable(xml, patch.Table) is null || FieldsDiffer(xml, patch);
+    }
+
+    public static bool FieldsDiffer(ReadOnlySpan<byte> xml, LibConfigFieldPatch patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
         var table = FindTable(xml, patch.Table);
         if (table is not { } span)
         {
-            return true;
+            return false;
         }
 
         var body = xml[span.Start..span.End];

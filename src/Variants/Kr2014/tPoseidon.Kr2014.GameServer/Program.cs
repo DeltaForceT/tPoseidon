@@ -192,7 +192,7 @@ catch (Exception ex)
     Console.Error.WriteLine($"{LogTag} guardian tables load FAILED: {ex.GetType().Name}: {ex.Message}");
     guardianTables = new tPoseidon.Core.LibConfig.GuardianTables(
         new Dictionary<int, int>(), new Dictionary<int, tPoseidon.Core.LibConfig.GuardianParamEntry>(), new Dictionary<int, tPoseidon.Core.LibConfig.GuardianGrowthEntry>(),
-        new Dictionary<int, tPoseidon.Core.LibConfig.GuardianBasicStatEntry>(), new Dictionary<int, float>());
+        new Dictionary<int, tPoseidon.Core.LibConfig.GuardianBasicStatEntry>(), new Dictionary<int, float>(), new Dictionary<int, tPoseidon.Core.LibConfig.RuneSkillInfoEntry>());
 }
 
 IQuestStore questStore = new PostgresQuestStore(pg.DataSource);
@@ -479,6 +479,7 @@ IReadOnlyDictionary<int, int> disguiseKits = new Dictionary<int, int>();
 var soulSeedTables = SoulSeedTables.Empty;
 var fortuneTables = FortuneTables.Empty;
 var guildRankBonusTable = GuildRankBonusTable.Empty;
+var mapEventRates = MapEventRates.Empty;
 IReadOnlyDictionary<int, RecycleChangeEntry> recycleChanges = new Dictionary<int, RecycleChangeEntry>();
 IReadOnlyDictionary<int, RecycleShopEntry> recycleShop = new Dictionary<int, RecycleShopEntry>();
 IReadOnlySet<int> recycleExcluded = new HashSet<int>();
@@ -672,6 +673,8 @@ try
     Console.WriteLine($"{LogTag} fortune house from libconfig: {fortuneTables.Cards.Count} cards (FortuneCardParam), {fortuneTables.FeeByUse.Count} fees (FortuneGalder), {fortuneTables.Titles.Count} title rules (FortuneRuleTitle)");
     guildRankBonusTable = krData.SocialSystems.GuildRankBonusTable;
     Console.WriteLine($"{LogTag} guild rank bonus from libconfig: {guildRankBonusTable.RankCount} ranks ({GuildRankBonusTable.TableName})");
+    mapEventRates = new MapEventRates(krData.WorldSystems.ExpMapHelper);
+    Console.WriteLine($"{LogTag} per-map exp and TM events from libconfig: {krData.WorldSystems.ExpMapHelper.Count} maps ({ExpMapEventEntry.TableName})");
     soulSeedTables = krData.GuardianSoul.SoulSeedTables;
     Console.WriteLine($"{LogTag} soul seeds from libconfig: {soulSeedTables.GuardianTypesBySeed.Count} seeds (SoulSeedParam), {soulSeedTables.EventsByType.Count} events (SoulSeedEventInfo)");
     Console.WriteLine($"{LogTag} honor titles from libconfig: {honorTitleBook.Count} rows (HonorTitleInfo)");
@@ -1163,6 +1166,9 @@ monsterVampiricHeal.HasVampiricState = monsterId =>
 var liveSessions = new System.Collections.Concurrent.ConcurrentDictionary<
     tPoseidon.Core.Net.Trident.TridentSessionContext,
     InGameSessionState>();
+var zoneAck = new ZoneAckController(
+    charUid => liveSessions.Values.FirstOrDefault(session => session.Character?.CharacterId == charUid),
+    line => Console.WriteLine($"{LogTag} [zone-ack] {line}"));
 bossLifeCycle.PlayerNear = boss => NearestPlayerOf(boss, liveSessions.Values.ToArray()) is not null;
 var scriptVariables = new tPoseidon.Core.Game.Scripting.Vars.ScriptVariables(new PostgresScriptVariableStore(pg.DataSource));
 var scriptEngine = new ScriptEngine(
@@ -1396,6 +1402,7 @@ var windObjects = new tPoseidon.Core.Game.Skills.Effects.EffectObjectSchedule();
 var monsterFieldOnPlayer = new System.Collections.Concurrent.ConcurrentDictionary<ushort, List<(ushort Object, ushort X, ushort Y)>>();
 var supersededFields = new System.Collections.Concurrent.ConcurrentDictionary<ushort, byte>();
 var galeSchedule = new System.Collections.Concurrent.ConcurrentQueue<GaleStep>();
+var buffCancelSchedule = new System.Collections.Concurrent.ConcurrentQueue<BuffCancelRun>();
 var shadowTargeting = new tPoseidon.Core.Game.Monsters.ShadowTargeting(monsterId => shadowAi.Find(monsterId));
 var monsterReflections = new System.Collections.Concurrent.ConcurrentQueue<(ushort AttackerEntityId, ushort OwnerEntityId, tPoseidon.Core.Game.Skills.Effects.HitReflection Reflection)>();
 var monsterReturns = new System.Collections.Concurrent.ConcurrentQueue<(ushort SenderEntityId, ushort GuardedEntityId, tPoseidon.Core.Game.Skills.Effects.HitReflection? Reflection, tPoseidon.Core.Game.Skills.Effects.CounterStrike? Counter)>();
@@ -1551,6 +1558,7 @@ var myCamps = new MyCampController(
 
 var missions = new MissionController(
     () => missionTables,
+    () => questHistoryStore,
     monsterManager,
     zoneGeometryByMap,
     () => liveSessions.Values.ToArray(),
@@ -1669,8 +1677,27 @@ using var gameMasters = new GameMasterController(
     Players = () => liveSessions.Values.ToArray(),
     WordStrings = wordStrings,
     GeometryOf = oxMap => zoneGeometryByMap.TryGetValue(oxMap, out var oxGeometry) ? oxGeometry : null,
-    FixedBonusRates = member => EnterWorldBatchSynthesizer.FixedBonusRates(serverRatesProvider.Current, member),
+    FixedRates = () => new tPoseidon.Core.Net.World.FixedRateRows(
+        (float)serverRatesProvider.Current.ExpHelper.ExpEvent,
+        (float)serverRatesProvider.Current.ExpHelper.TmEvent,
+        (float)serverRatesProvider.Current.ExpHelper.ExpPcRoom,
+        (float)serverRatesProvider.Current.ExpHelper.TmPcRoom),
+    MapEventSlots = rateMapId => (mapEventRates.ExpSlot(rateMapId), mapEventRates.TmSlot(rateMapId)),
+    PartySlots = partyRateCharacter => partyShares.RateSlots(partyRateCharacter),
+    WornExpBoosts = wornSession => wornSession.Character is { } wornCharacter
+        ? tPoseidon.Core.Game.Items.EquipmentRules.WornBy(itemStore, itemCatalog, wornCharacter.CharacterId)
+            .Where(worn => worn.Definition.SubType == tPoseidon.Core.Game.Items.ExpPotion.WornSubType)
+            .OrderBy(worn => worn.Slot)
+            .Select(worn => ExpBoostFactorsOf(worn.Definition.Id))
+            .ToArray()
+        : Array.Empty<tPoseidon.Core.Game.Items.ExpBoostFactors?>(),
 };
+partyShares.SlotsChanged += gameMasters.SendPartySlotsAsync;
+
+tPoseidon.Core.Game.Items.ExpBoostFactors? ExpBoostFactorsOf(int boostItemId) =>
+    expBoosts.TryGetValue(boostItemId, out var boostRow)
+        ? new tPoseidon.Core.Game.Items.ExpBoostFactors(boostRow.ExpAdvantage, boostRow.ExpPenalty, boostRow.TmAdvantage, boostRow.TmPenalty)
+        : null;
 
 var guildBonus = new GuildBonusController(guildStore, new tPoseidon.Core.Game.Guild.GuildRankBonus(guildRankBonusTable), gameMasters, Console.WriteLine);
 
@@ -2298,6 +2325,12 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 SendToMap = SendToMapAsync,
                 EquipmentChanged = ApplyEquipmentChangeAsync,
                 HoldsAbility = ability => liveSessions.TryGetValue(ctx, out var equipSt) && skillBook.GrantsAbility(equipSt.Skills, ability),
+                ExpBoostWorn = (boostItemId, boostCt) => liveSessions.TryGetValue(ctx, out var wornSt)
+                    ? gameMasters.ApplyExpBoostAsync(wornSt, ExpBoostFactorsOf(boostItemId), boostCt)
+                    : Task.CompletedTask,
+                ExpBoostReleased = (boostItemId, boostCt) => liveSessions.TryGetValue(ctx, out var releasedSt)
+                    ? gameMasters.ReleaseExpBoostAsync(releasedSt, expBoosts.ContainsKey(boostItemId), boostCt)
+                    : Task.CompletedTask,
             },
             moveRng,
             LogTag);
@@ -2334,6 +2367,8 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                     ? fiesta.TicketAsync(ticketSt, ticketDefinition)
                     : Task.FromResult<WarpTicketUse?>(null),
                 Disguise = (kitId, _) => liveSessions.TryGetValue(ctx, out var kitSt) ? disguises.UseKitAsync(kitSt, kitId) : Task.FromResult(false),
+                RuneInfo = runeItemId => guardianTables.RuneSkills.TryGetValue(runeItemId, out var runeRow) ? runeRow : null,
+                EquipRune = (runeRequest, runeCt) => EquipGuardianRuneAsync(runeRequest, runeCt),
                 PlantSeed = (seedItem, seedUid, seedCt) => liveSessions.TryGetValue(ctx, out var seedSt) ? soulSeeds.PlantAsync(seedSt, seedItem, seedUid, seedCt) : Task.FromResult(false),
                 SeedEvent = seedEventType => liveSessions.TryGetValue(ctx, out var potionSt) ? soulSeeds.EventAsync(potionSt, seedEventType, 1) : Task.CompletedTask,
                 SoulPotion = (soulPotionItem, soulPotionDefinition, _) => liveSessions.TryGetValue(ctx, out var soulPotionSt)
@@ -2342,13 +2377,8 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 BonusPresent = boxId => boxTables.Bonuses.TryGetValue(boxId, out var bonusRow) ? bonusRow : null,
                 Keybox = boxId => boxTables.Keyboxes.TryGetValue(boxId, out var keyRow) ? keyRow : null,
                 KeyRate = keyId => boxTables.KeyRates.TryGetValue(keyId, out var rateRow) ? rateRow.RaiseDroprate : null,
+                StateWordSet = () => liveSessions.TryGetValue(ctx, out var keyStateSt) && keyStateSt.PlayerStateWordSet,
                 ZoneType = () => liveSessions.TryGetValue(ctx, out var keyZoneSt) && mapKindById.TryGetValue(keyZoneSt.MapId, out var keyZone) ? keyZone.Type : 0,
-                ExpPotion = (potionId, life) =>
-                {
-                    if (!expBoosts.TryGetValue(potionId, out var boost) || !liveSessions.TryGetValue(ctx, out var potionSt)) return false;
-                    potionSt.ExpPotion = new tPoseidon.Core.Game.Items.ExpPotion(boost.ExpAdvantage, boost.TmAdvantage, DateTimeOffset.UtcNow.AddMinutes(life));
-                    return true;
-                },
                 Imprint = imprintItemId =>
                 {
                     if (!imprintRows.TryGetValue(imprintItemId, out var imprintRow) || currentChar is null || !liveSessions.TryGetValue(ctx, out var imprintSt)) return null;
@@ -2401,6 +2431,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             moveRng,
             LogTag);
 
+        Task RefuseLoginAsync(CancellationToken refusalCt) =>
+            ZoneRefusals.SendAsync((op, payload, key, sendCt) => ctx.SendFrameAsync(op, payload, key, sendCt), tPoseidon.Core.Net.World.ZoneRefusalFrames.LoginRefused, refusalCt);
+
         ctx.Dispatcher.Register(Opcode.GAME_INIT, async (_, payload, innerCt) =>
         {
             var peerIp = ctx.Remote?.Address ?? System.Net.IPAddress.None;
@@ -2408,6 +2441,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (pending is null)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} GAME_INIT no pending state=3 row for IP {peerIp} (lobby/channel handshake missing or expired); dropping");
+                await RefuseLoginAsync(innerCt).ConfigureAwait(false);
                 return;
             }
             sessionAccountId = pending.AccountId;
@@ -2416,6 +2450,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (accountCharacters.Count == 0)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} GAME_INIT account {pending.AccountId} has no characters; dropping");
+                await RefuseLoginAsync(innerCt).ConfigureAwait(false);
                 return;
             }
 
@@ -2426,12 +2461,14 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 if (character is null || character.OwnerAccountId != pending.AccountId)
                 {
                     Console.Error.WriteLine($"{LogTag} {ctx.Remote} GAME_INIT selected char_uid=0x{pending.SelectedCharacterId:X16} not owned by account {pending.AccountId}; dropping");
+                    await RefuseLoginAsync(innerCt).ConfigureAwait(false);
                     return;
                 }
             }
             else
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} GAME_INIT account {pending.AccountId} has no selected_char_uid (state=3 row missing CharSelect upstream); dropping");
+                await RefuseLoginAsync(innerCt).ConfigureAwait(false);
                 return;
             }
 
@@ -2469,6 +2506,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} GAME_INIT state=3->4 failed: {ex.Message}");
                 idAllocator.Release(moveEntityId);
+                await RefuseLoginAsync(innerCt).ConfigureAwait(false);
                 return;
             }
 
@@ -3656,9 +3694,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             }
             var expBase = gain;
             if (gmRate) gain = gameMasters.Rates.ScaleExp(gain);
-            gain = progressSt.ExpPotion?.ScaleExp(gain, DateTimeOffset.UtcNow) ?? gain;
             gain = tPoseidon.Core.Game.Items.ImprintBook.Scale(gain, progressSt.Imprints.ExpPercent(DateTimeOffset.UtcNow));
             gain += tPoseidon.Core.Game.Guild.GuildRankBonus.Extra(expBase, progressSt.GuildBonusRatio);
+            if (gmRate) gain += progressSt.ExpPotion.ExpExtra(expBase) + mapEventRates.ExpExtra(expBase, progressSt.MapId);
             gain += tPoseidon.Core.Game.Fortune.FortuneRules.ExpExtra(expBase, progressSt.Fortune?.ActiveExp ?? 0);
 
             var outcome = statManager.AddExp(gain, levelExpChart);
@@ -3803,9 +3841,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (gmRate) gain = gameMasters.Rates.ScaleTm(gain);
             if (liveSessions.TryGetValue(ctx, out var tmPotionSt))
             {
-                gain = tmPotionSt.ExpPotion?.ScaleTm(gain, DateTimeOffset.UtcNow) ?? gain;
                 gain = tPoseidon.Core.Game.Items.ImprintBook.Scale(gain, tmPotionSt.Imprints.TmPercent(DateTimeOffset.UtcNow));
                 gain += tPoseidon.Core.Game.Guild.GuildRankBonus.Extra(tmBase, tmPotionSt.GuildBonusRatio);
+                if (gmRate) gain += tmPotionSt.ExpPotion.TmExtra(tmBase) + mapEventRates.TmExtra(tmBase, tmPotionSt.MapId);
             }
 
             var outcome = statManager.AddTmExp(gain, tmLevelChart);
@@ -3872,6 +3910,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
         tPoseidon.Core.Net.World.MyShopHandlers.Register(
             ctx.Dispatcher,
             SendShopFrameAsync,
+            () => liveSessions.TryGetValue(ctx, out var enterer) && !enterer.InMyShop,
             () => liveSessions.TryGetValue(ctx, out var shopper)
                 ? new tPoseidon.Core.Net.World.MyShopReturn(shopper.MapId, shopper.PlayerX, shopper.PlayerY)
                 : null,
@@ -4495,6 +4534,35 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             await ctx.SendFrameAsync(opcode, payload, randKey: guardianKey, guardianCt).ConfigureAwait(false);
         }
 
+        async Task<tPoseidon.Core.Net.World.RuneEquipOutcome> EquipGuardianRuneAsync(tPoseidon.Core.Net.World.RuneEquipRequest runeRequest, CancellationToken runeCt)
+        {
+            if (currentChar is null || !liveSessions.TryGetValue(ctx, out var runeSt) || runeSt.GuardianBusy
+                || runeSt.Guardians is not { Awakened: true, Equipped: { } runeGuardian } runeOwned)
+            {
+                return tPoseidon.Core.Net.World.RuneEquipOutcome.Refused;
+            }
+            runeSt.GuardianBusy = true;
+            try
+            {
+                var runeSkill = tPoseidon.Core.Game.Guardian.GuardianRuneRules.Equipped(runeRequest.Rune, runeRequest.Slot);
+                var runeRow = tPoseidon.Core.Net.World.EquipUpgradeOperations.Take(runeRequest.Item, 1);
+                var runeSaved = await masterGuardian.EquipRuneAsync(currentChar.CharacterId, new tPoseidon.Core.InterServer.GuardianRuneEquip(
+                    runeGuardian.GuardianUid, runeSkill,
+                    new EquipStatusUpgrade(currentChar.CharacterId, 0, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, [runeRow])), runeCt).ConfigureAwait(false);
+                if (!runeSaved.Succeeded)
+                {
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [guardian] rune {runeRequest.Item.ItemIndex} for {runeGuardian.GuardianUid} refused by the Master (code {runeSaved.Error})");
+                    return tPoseidon.Core.Net.World.RuneEquipOutcome.Cancelled;
+                }
+                runeSt.Guardians = runeOwned with { Equipped = tPoseidon.Core.Game.Guardian.GuardianRuneRules.Replace(runeGuardian, runeSkill) };
+                return new tPoseidon.Core.Net.World.RuneEquipOutcome(tPoseidon.Core.Net.World.RuneEquipStatus.Equipped, runeGuardian.GuardianUid, runeSkill);
+            }
+            finally
+            {
+                runeSt.GuardianBusy = false;
+            }
+        }
+
         async Task SendGuardianViewAsync(GuardianLogin guardians, CancellationToken guardianCt)
         {
             await SendGuardianFrameAsync(Opcode.S2C_GUARDIAN_LIST,
@@ -4625,12 +4693,19 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             return zone is int found ? (ushort)found : null;
         }
 
+        async Task<bool> RefuseZoneChangeAsync(byte refusedType)
+        {
+            await ZoneRefusals.SendAsync((op, payload, key, sendCt) => ctx.SendFrameAsync(op, payload, key, sendCt),
+                tPoseidon.Core.Net.World.ZoneRefusalFrames.ZoneChangeRefusal(refusedType), default).ConfigureAwait(false);
+            return false;
+        }
+
         async Task<bool> SendZoneChangeAsync(PortalDestination dest, byte changeType, bool portalPreamble, string label)
         {
-            if (currentChar is null) return false;
+            if (currentChar is null) return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
             if (dest.DestMapId == PortalEntrance.PreviousZone)
             {
-                if (portalLookup is null) return false;
+                if (portalLookup is null) return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
                 if (liveSessions.TryGetValue(ctx, out var returningSt) && returningSt.Mission is { } returningRun)
                 {
                     dest = new PortalDestination
@@ -4679,7 +4754,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (warpGuard is not null && !warpGuard.TryClaim(DateTime.UtcNow))
             {
                 Console.WriteLine($"{LogTag} {ctx.Remote} {label} refused for char 0x{currentChar.CharacterId:X16}: this connection already handed the character off");
-                return false;
+                return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
             }
             var pending = new tPoseidon.Core.Game.Warp.PendingWarp
             {
@@ -4694,7 +4769,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             {
                 Console.WriteLine($"{LogTag} {ctx.Remote} {label} duplicate request for char 0x{currentChar.CharacterId:X16}: warp 0x{token:X8} already in flight");
                 warpGuard?.Release();
-                return false;
+                return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
             }
 
             if (liveSessions.TryGetValue(ctx, out var warpingSt))
@@ -4714,7 +4789,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} {label} no masterClient: handoff aborted");
                 warpManager.ConsumeByCharId(currentChar.CharacterId);
                 warpGuard?.Release();
-                return false;
+                return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
             }
             var leave = new tPoseidon.Core.InterServer.LeaveZoneRequest
             {
@@ -4747,10 +4822,27 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                         new HashSet<tPoseidon.Core.InterServer.InterServerOpcode>
                         {
                             tPoseidon.Core.InterServer.InterServerOpcode.McmdLeaveZoneAckOk,
+                            tPoseidon.Core.InterServer.InterServerOpcode.McmdLeaveZoneAckCancel,
                         },
                         TimeSpan.FromSeconds(2),
                         default)
                     .ConfigureAwait(false);
+                if (reply.Opcode == tPoseidon.Core.InterServer.InterServerOpcode.McmdLeaveZoneAckCancel)
+                {
+                    Console.Error.WriteLine($"{LogTag} {ctx.Remote} {label} LeaveZone refused by MasterServer for char 0x{currentChar.CharacterId:X16}: handoff aborted");
+                    warpManager.ConsumeByCharId(currentChar.CharacterId);
+                    if (liveSessions.TryGetValue(ctx, out var cancelledSt))
+                    {
+                        await zoneAck.RefuseLeaveAsync(cancelledSt).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        warpGuard?.Release();
+                        await ZoneRefusals.SendAsync((op, payload, key, sendCt) => ctx.SendFrameAsync(op, payload, key, sendCt),
+                            tPoseidon.Core.Net.World.ZoneRefusalFrames.LeaveZoneCancelled, default).ConfigureAwait(false);
+                    }
+                    return false;
+                }
                 var ackBody = tPoseidon.Core.InterServer.LeaveZoneAck.DecodeBody(reply.Body);
                 altPort = ackBody.DestServerPort;
                 Console.WriteLine($"{LogTag} {ctx.Remote} {label} LeaveZone ack: char 0x{currentChar.CharacterId:X16} -> zone {dest.DestMapId} dest_port={altPort} (via MasterServer)");
@@ -4760,7 +4852,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} {label} LeaveZone Master ack failed: {ex.Message}: handoff aborted");
                 warpManager.ConsumeByCharId(currentChar.CharacterId);
                 warpGuard?.Release();
-                return false;
+                return await RefuseZoneChangeAsync(changeType).ConfigureAwait(false);
             }
 
             warpManager.ConsumeByCharId(currentChar.CharacterId);
@@ -4995,6 +5087,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
 
         ctx.Dispatcher.Register(Opcode.C2S_ENTER_MAP, async (_, payload, _) =>
         {
+            Task RefuseEnterMapAsync() =>
+                ZoneRefusals.SendAsync((op, payload, key, sendCt) => ctx.SendFrameAsync(op, payload, key, sendCt), tPoseidon.Core.Net.World.ZoneRefusalFrames.EnterZoneRefused, default);
+
             tPoseidon.Core.Net.Packets.EnterMapPacket req;
             try
             {
@@ -5003,6 +5098,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             catch (tPoseidon.Core.Common.InvalidPacketException ex)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} 0x009C bad payload: {ex.Message}");
+                await RefuseEnterMapAsync().ConfigureAwait(false);
                 return;
             }
             Console.WriteLine($"{LogTag} {ctx.Remote} 0x009C CMD_ENTER_MAP char_uid=0x{req.CharId:X16} aux=0x{req.AuxToken:X4} (server-port={ctx.LocalPort})");
@@ -5064,6 +5160,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 if (pending is null)
                 {
                     Console.Error.WriteLine($"{LogTag} {ctx.Remote} 0x009C no pending warp for char_uid=0x{req.CharId:X16} (neither brokered join nor local warp); drop");
+                    await RefuseEnterMapAsync().ConfigureAwait(false);
                     return;
                 }
                 destMapId = pending.DestMapId;
@@ -5075,6 +5172,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (!warpManager.TryClaimLanding(req.CharId))
             {
                 Console.WriteLine($"{LogTag} {ctx.Remote} 0x009C landing for char_uid=0x{req.CharId:X16} already sent; suppressing duplicate landing batch");
+                await RefuseEnterMapAsync().ConfigureAwait(false);
                 return;
             }
 
@@ -5082,6 +5180,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (currentChar is null)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} 0x009C char_uid 0x{req.CharId:X16} not found in DB — drop");
+                await RefuseEnterMapAsync().ConfigureAwait(false);
                 return;
             }
             sessionAccountId = currentChar.OwnerAccountId;
@@ -5524,6 +5623,12 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             liveSessions.TryGetValue(ctx, out var campSt4) ? myCamps.GuestLoadedAsync(campSt4) : Task.CompletedTask);
         ctx.Dispatcher.Register(Opcode.C2S_MYCAMP_NEW_ITEM, (_, payload, _) =>
             liveSessions.TryGetValue(ctx, out var campSt5) ? myCamps.MoveNewItemAsync(campSt5, payload) : Task.CompletedTask);
+        ctx.Dispatcher.Register((Opcode)tPoseidon.Core.Net.World.CampPurchaseFrames.PrepareRequest, (_, payload, _) =>
+            liveSessions.TryGetValue(ctx, out var campPrepareSt) ? myCamps.PreparePurchaseAsync(campPrepareSt, payload) : Task.CompletedTask);
+        ctx.Dispatcher.Register((Opcode)tPoseidon.Core.Net.World.CampPurchaseFrames.LatestBoughtRequest, (_, payload, _) =>
+            liveSessions.TryGetValue(ctx, out var campBoughtSt) ? myCamps.LatestBoughtAsync(campBoughtSt, payload) : Task.CompletedTask);
+        ctx.Dispatcher.Register((Opcode)tPoseidon.Core.Net.World.CampCatalogFrames.SmallListRequest, (_, payload, _) =>
+            liveSessions.TryGetValue(ctx, out var campCatalogSt) ? myCamps.SmallCatalogAsync(campCatalogSt, payload) : Task.CompletedTask);
         ctx.Dispatcher.Register(Opcode.C2S_MYCAMP_OWNER_READY, (_, payload, _) =>
             liveSessions.TryGetValue(ctx, out var campSt6) ? myCamps.OwnerReadyAsync(campSt6, payload) : Task.CompletedTask);
         ctx.Dispatcher.Register(Opcode.C2S_MYCAMP_WAREHOUSE, async (_, payload, campWarehouseCt) =>
@@ -5744,7 +5849,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 return;
             }
             var orderGuardian = orderSt.Guardians is { Awakened: true } orderOwned ? orderOwned.Equipped : null;
-            if (tPoseidon.Core.Game.Guardian.GuardianOrderRules.Refusal(orderGuardian, orderRequest.SkillId, orderRequest.Remove, orderSt.GuardianBusy) is { } orderRefusal)
+            if (tPoseidon.Core.Game.Guardian.GuardianOrderRules.Refusal(orderGuardian, orderRequest.SkillId, orderRequest.Remove, orderSt.GuardianBusy || orderSt.PlayerStateWordSet) is { } orderRefusal)
             {
                 await SendGuardianFrameAsync(Opcode.S2C_GUARDIAN_ORDER_REFUSED, tPoseidon.Core.Net.World.GuardianFrames.OrderRefused(orderRefusal), orderCt).ConfigureAwait(false);
                 Console.WriteLine($"{LogTag} {ctx.Remote} [guardian] order of skill {orderRequest.SkillId} refused with {orderRefusal}");
@@ -5778,20 +5883,29 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             if (!liveSessions.TryGetValue(ctx, out var lockSt) || lockSt.Guardian is not { } lockGuardian
                 || !tPoseidon.Core.Net.World.GuardianFrames.TryReadLockOn(payload.Span, out var lockTarget)
                 || monsterManager.Get(lockTarget) is not { IsDead: false } lockMonster
-                || lockMonster.MapId != lockGuardian.MapId
-                || !lockGuardian.Marks.Mark(lockTarget))
+                || lockMonster.MapId != lockGuardian.MapId)
             {
                 return;
             }
+            if (tPoseidon.Core.Game.Guardian.GuardianLockOn.Declines(lockMonster.PrimaryAttackerEntityId, lockGuardian.EntityId, lockSt.PlayerEntityId))
+            {
+                await SendToMapAsync(lockGuardian.MapId, Opcode.S2C_GUARDIAN_SPEECH,
+                    tPoseidon.Core.Net.World.GuardianFrames.Speech(lockGuardian.EntityId, tPoseidon.Core.Game.Guardian.GuardianLockOn.DeclinedSpeech, clientTextEncoding)).ConfigureAwait(false);
+                return;
+            }
+            var lockMulti = tPoseidon.Core.Game.Guardian.GuardianRuneRules.AllowsMultiMark(lockSt.Guardians?.Equipped, guardianTables.RuneSkills);
+            if (!lockGuardian.Marks.Mark(lockTarget, lockMulti)) return;
             await SendGuardianFrameAsync(Opcode.S2C_GUARDIAN_MARKS, tPoseidon.Core.Net.World.GuardianFrames.Marks(lockGuardian.Marks.Targets), lockCt).ConfigureAwait(false);
+            await SendToMapAsync(lockGuardian.MapId, Opcode.S2C_GUARDIAN_SPEECH,
+                tPoseidon.Core.Net.World.GuardianFrames.Speech(lockGuardian.EntityId, tPoseidon.Core.Game.Guardian.GuardianLockOn.AcceptedSpeech, clientTextEncoding)).ConfigureAwait(false);
             Console.WriteLine($"{LogTag} {ctx.Remote} [guardian] locks on monster 0x{lockTarget:X4}");
         });
 
         ctx.Dispatcher.Register(Opcode.C2S_GUARDIAN_EQUIP, async (_, payload, equipCt) =>
         {
             if (currentChar is null || !liveSessions.TryGetValue(ctx, out var equipSt)) return;
+            if (equipSt.GuardianBusy || equipSt.PlayerStateWordSet) return;
             if (!tPoseidon.Core.Net.World.GuardianFrames.TryReadEquip(payload.Span, out var guardianUid)
-                || equipSt.GuardianBusy
                 || equipSt.Guardians is not { Awakened: true } owned
                 || owned.Guardians.All(guardian => guardian.GuardianUid != guardianUid))
             {
@@ -6909,6 +7023,26 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 online ? tPoseidon.Core.Net.Social.ChatFrames.PlayerFound : tPoseidon.Core.Net.Social.ChatFrames.PlayerNotFound,
                 tPoseidon.Core.Net.Social.ChatFrames.Name(name, clientTextEncoding), findRk, findCt).ConfigureAwait(false);
         });
+        ctx.Dispatcher.Register((Opcode)tPoseidon.Core.Net.Social.PlayerLocateFrames.Request, async (_, payload, locateCt) =>
+        {
+            if (!tPoseidon.Core.Net.Social.PlayerLocateFrames.TryReadRequest(payload.Span, clientTextEncoding, out var locateName)) return;
+            var located = liveSessions.Values.FirstOrDefault(s => !s.HandedOff && s.Character is { } other && string.Equals(other.Name, locateName, StringComparison.Ordinal));
+            byte locateRk;
+            lock (moveRng) locateRk = (byte)moveRng.Next(1, 256);
+            if (located is null)
+            {
+                await ctx.SendFrameAsync((Opcode)tPoseidon.Core.Net.Social.PlayerLocateFrames.NotConnected,
+                    tPoseidon.Core.Net.Social.PlayerLocateFrames.Absent(locateName, clientTextEncoding), locateRk, locateCt).ConfigureAwait(false);
+                return;
+            }
+            var locatedLevel = (int)(located.Stats?.Level ?? located.Character!.Level);
+            var locatedMoney = located.Stats?.Money ?? located.Character!.Money;
+            await ctx.SendFrameAsync((Opcode)tPoseidon.Core.Net.Social.PlayerLocateFrames.Located,
+                tPoseidon.Core.Net.Social.PlayerLocateFrames.InZone(
+                    located.Character!.Name, located.MapId, located.PlayerX, located.PlayerY,
+                    (ushort)Math.Clamp(locatedLevel, 0, ushort.MaxValue), (uint)Math.Clamp(locatedMoney, 0L, uint.MaxValue), clientTextEncoding),
+                locateRk, locateCt).ConfigureAwait(false);
+        });
         ctx.Dispatcher.Register(tPoseidon.Core.Net.Social.ChatFrames.CountPlayers, async (_, _, countCt) =>
         {
             var total = (ushort)Math.Min(ushort.MaxValue, liveSessions.Values.Count(s => s.Character is not null));
@@ -7214,15 +7348,24 @@ async Task HandleBrokeredFrameAsync(
         return;
     }
 
+    if (frame.Opcode == tPoseidon.Core.InterServer.InterServerOpcode.McmdLeaveZoneAckCancel)
+    {
+        Console.Error.WriteLine($"{LogTag} {meshTag} LeaveZone CANCELLED by MasterServer for char 0x{frame.Header.CharUid:X16}");
+        await zoneAck.LeaveZoneCancelledAsync(frame.Header.CharUid).ConfigureAwait(false);
+        return;
+    }
+
     if (frame.Opcode == tPoseidon.Core.InterServer.InterServerOpcode.McmdEnterZoneAckOk)
     {
         Console.WriteLine($"{LogTag} {meshTag} EnterZone acknowledged by MasterServer for char 0x{frame.Header.CharUid:X16}");
+        await zoneAck.EnterZoneAcceptedAsync(frame.Header.CharUid).ConfigureAwait(false);
         return;
     }
 
     if (frame.Opcode == tPoseidon.Core.InterServer.InterServerOpcode.McmdEnterZoneAckCancel)
     {
         Console.Error.WriteLine($"{LogTag} {meshTag} EnterZone CANCELLED by MasterServer for char 0x{frame.Header.CharUid:X16}");
+        await zoneAck.EnterZoneCancelledAsync(frame.Header.CharUid).ConfigureAwait(false);
         return;
     }
 
@@ -7798,8 +7941,7 @@ tPoseidon.Core.Game.Skills.Effects.IncomingHit InterceptMonsterHit(
         var reflected = tPoseidon.Core.Game.Skills.Effects.MonsterLifeBarrier.Reflection(interception.Hit.Damage, victim.MaxHp * Math.Max(1, victim.Boss?.Profile.LifeCount ?? 1), attackerStats.CurrentHp, barrier.Amount);
         if (reflected > 0)
         {
-            monsterReflections.Enqueue((attackerId, victim.EntityId, new tPoseidon.Core.Game.Skills.Effects.HitReflection(
-                reflected, tPoseidon.Core.Game.Skills.Effects.IncomingHits.PhysicalType, SkillDamage.KindHit, SkillActions.NoElement, interception.Hit.Flags)));
+            monsterReflections.Enqueue((attackerId, victim.EntityId, tPoseidon.Core.Game.Skills.Effects.MonsterLifeBarrier.Returned(reflected, interception.Hit.Flags)));
         }
     }
     return interception.Hit;
@@ -7815,10 +7957,15 @@ SkillHit InterceptMonsterSkillHit(MonsterEntity victim, ushort attackerId, Skill
     return hit with { Damage = received.Damage, Kind = received.Kind | finishing, Element = received.Element, Flags = (int)received.Flags, GuardLeft = guardLeft };
 }
 
-void SlowMonster(MonsterEntity monster) =>
-    monster.SlowRatio = monsterEffects.TryGetValue(monster.EntityId, out var slowBook)
-        ? slowBook.Snapshot().Where(held => held.IsApplied).Sum(held => held.Slow)
-        : 0f;
+ChainVictim InterceptMonsterSkillHits(MonsterEntity victim, ushort attackerId, IReadOnlyList<SkillHit> hits, bool countedEvent) =>
+    tPoseidon.Core.Game.Skills.Effects.MultiHitEvents.ResolveVictim(victim.EntityId, hits, countedEvent, incoming => InterceptMonsterHit(victim, attackerId, incoming));
+
+void SlowMonster(MonsterEntity monster)
+{
+    var held = monsterEffects.TryGetValue(monster.EntityId, out var slowBook) ? slowBook.Snapshot() : Array.Empty<tPoseidon.Core.Game.Skills.Effects.SkillEffect>();
+    monster.SlowRatio = held.Where(effect => effect.IsApplied).Sum(effect => effect.Slow);
+    monster.SpeedFactor = MonsterSkills.SpeedFactorOf(held);
+}
 
 void ApplyMonsterEffectDeltas(MonsterEntity monster)
 {
@@ -8711,6 +8858,7 @@ async Task EnterMyShopAsync(InGameSessionState leaver)
 {
     var entering = !leaver.InMyShop;
     leaver.InMyShop = true;
+    if (entering) await myCamps.ShopClosedAsync(leaver).ConfigureAwait(false);
     await SendToOthersOnMapAsync(leaver, Opcode.S2C_PLAYER_LEFT_MAP, tPoseidon.Core.Net.World.MyCampFrames.ObjectId(leaver.PlayerEntityId)).ConfigureAwait(false);
     if (entering && leaver.GameMasterAttribute && leaver.Character is not null)
     {
@@ -8721,6 +8869,7 @@ async Task EnterMyShopAsync(InGameSessionState leaver)
 async Task LeaveMyShopAsync(InGameSessionState returner)
 {
     returner.InMyShop = false;
+    await myCamps.ShopClosedAsync(returner).ConfigureAwait(false);
     await RestoreViewAsync(returner).ConfigureAwait(false);
 }
 
@@ -9818,6 +9967,13 @@ async Task RunWorldLoopAsync()
                     DamageShare: DamageShareOf(target)),
                 npcLoopRng);
         }
+        var tornadoEvent = tPoseidon.Core.Game.Skills.Effects.MultiHitEvents.Resolve(
+            outcome.Slots.Select(slot => slot.Damage).ToArray(), SkillActions.NoElement, true,
+            incoming => InterceptMonsterHit(target, caster.PlayerEntityId, incoming));
+        if (tornadoEvent.Sum != outcome.Sum)
+        {
+            outcome = outcome with { Sum = tornadoEvent.Sum };
+        }
         var hpBefore = target.CurrentHp;
         target.AddAttacker(caster.PlayerEntityId);
         target.ApplyElementDamage(outcome.Sum, SkillActions.NoElement);
@@ -9901,7 +10057,7 @@ async Task RunWorldLoopAsync()
                 hits = ChainHits.Resolve(
                     castSkill.ActionId, action, attacker, MonsterTarget(victim, victimDefinition, SkillActions.NoElement), caster.Skills, npcLoopRng);
             }
-            resolved.Add((victim, new ChainVictim(victim.EntityId, hits)));
+            resolved.Add((victim, InterceptMonsterSkillHits(victim, caster.PlayerEntityId, hits, true)));
         }
         if (resolved.Count == 0) return true;
 
@@ -10021,6 +10177,7 @@ async Task RunWorldLoopAsync()
                     target.MaxHp, targetDefinition.DpLv, DamageShareOf(target)),
                 npcLoopRng);
         }
+        outcome = tPoseidon.Core.Game.Skills.Effects.MultiHitEvents.ResolvePolarBear(outcome.Hits, false, incoming => InterceptMonsterHit(target, caster.PlayerEntityId, incoming));
         var hpBefore = target.CurrentHp;
         target.AddAttacker(caster.PlayerEntityId);
         target.ApplyElementDamage(outcome.Sum, SkillActions.NoElement);
@@ -10251,13 +10408,24 @@ async Task RunWorldLoopAsync()
 
     async Task RestoreHandedOffEffectsAsync(KeyValuePair<TridentSessionContext, InGameSessionState> landed, ulong characterId)
     {
+        var landedMapType = mapKindById.TryGetValue(landed.Value.MapId, out var landedMapKind) ? landedMapKind.Type : 0;
         var restored = effectHandoff.Take(
-            characterId, DateTimeOffset.UtcNow, tPoseidon.Core.Game.Warp.WarpManager.DefaultTimeToLive, landed.Value.PlayerEntityId, idAllocator.NewId);
+            characterId, DateTimeOffset.UtcNow, tPoseidon.Core.Game.Warp.WarpManager.DefaultTimeToLive, landed.Value.PlayerEntityId, idAllocator.NewId,
+            landedMapType, skillId => skillBook.Find(skillId)?.Row.SkillOption ?? 0);
         if (restored.Count == 0) return;
         var landedSessions = new List<KeyValuePair<TridentSessionContext, InGameSessionState>> { landed };
         foreach (var effect in restored)
         {
-            if (landed.Value.Effects.Register(effect) is null)
+            if (landed.Value.Effects.Register(effect) is not { } registration)
+            {
+                idAllocator.Release(effect.ObjectId);
+                continue;
+            }
+            foreach (var (removed, _) in registration.Removed)
+            {
+                if (!await EndPlayerEffectAsync(landed, removed, landedSessions).ConfigureAwait(false)) return;
+            }
+            if (!registration.Registered)
             {
                 idAllocator.Release(effect.ObjectId);
                 continue;
@@ -10446,6 +10614,10 @@ async Task RunWorldLoopAsync()
                 mode = tPoseidon.Core.Game.Skills.Effects.SkillEffectBook.RollMode(action.Value(kind.ChanceColumn) ?? 0f, resist, npcLoopRng);
             }
         }
+        if (kind.OnTarget && targetPlayer is { } holdingPlayer)
+        {
+            mode = tPoseidon.Core.Game.Skills.Effects.HeldDebuffs.ModeAtCast(kind, mode, holdingPlayer.Value.Effects.Snapshot());
+        }
         SkillHit? openingHit = null;
         if (kind.StrikesOnStart && targetMonster is not null
             && monsterCatalog.GetById(targetMonster.MonsterParamId) is { } struckDefinition && caster.Stats is { } strikerStats)
@@ -10537,6 +10709,8 @@ async Task RunWorldLoopAsync()
             Charges = kind.ChargesColumn is { } chargesColumn ? action.Amount(chargesColumn) ?? 0 : kind.AbsorbsHits ? ShieldPool(caster, action, kind) : 0,
             Slow = kind.SlowColumn is { } slowColumn ? (action.Value(slowColumn) ?? 0f) * kind.SlowScale : 0f,
             Flat = kind.FlatColumn is { } flatColumn ? action.Value(flatColumn) ?? 0f : 0f,
+            ElementAttack = kind.CounterElement != 0 && ElementSlots.AttackSlotOf(kind.CounterElement) is var counterSlot && counterSlot >= 0
+                ? SkillHitShapes.DefaultElementStep * ElementTotalOf(caster, counterSlot) : 0,
             DurationMs = durationMs ?? (kind.FixedDurationMs ?? (int)Math.Clamp((long)(action.Amount(kind.DurationColumn) ?? 0) * kind.MillisecondsPerUnit, 0, int.MaxValue))
                 + kind.HoldDelayMs + kind.TrailingMs,
             ThirdAmount = kind.ThirdAmountColumn is { } thirdColumn ? action.Value(thirdColumn) ?? 0f : 0f,
@@ -10573,6 +10747,12 @@ async Task RunWorldLoopAsync()
             {
                 return false;
             }
+        }
+        if (!registration.Registered)
+        {
+            idAllocator.Release(effect.ObjectId);
+            Console.WriteLine($"{LogTag} [skill] 0x{ownerEntityId:X4} skill {castSkill.Id} ends with the effect it needs: not started");
+            return true;
         }
 
         if (targetMonster is not null && effect.IsApplied && effect.Slow > 0f) SlowMonster(targetMonster);
@@ -10808,12 +10988,7 @@ async Task RunWorldLoopAsync()
                 }
                 else if (tick == tPoseidon.Core.Game.Skills.Effects.SkillEffectTick.Ended && owner.Effects.Remove(effect))
                 {
-                    if (!await EndSkillEffectAsync(effect, sessions).ConfigureAwait(false)
-                        || (effect.IsApplied && !await SendEffectChangesAsync(session, null, effect.Kind.Stats, sessions).ConfigureAwait(false))
-                        || !await AfterPlayerEffectEndsAsync(session, effect, sessions).ConfigureAwait(false))
-                    {
-                        return false;
-                    }
+                    if (!await EndPlayerEffectAsync(session, effect, sessions).ConfigureAwait(false)) return false;
                 }
             }
         }
@@ -10866,6 +11041,9 @@ async Task RunWorldLoopAsync()
         var ownerOnly = new List<KeyValuePair<TridentSessionContext, InGameSessionState>> { session };
         switch (effect.Kind.Periodic)
         {
+            case tPoseidon.Core.Game.Skills.Effects.SkillPeriodicHit.DelayedHold:
+                tPoseidon.Core.Game.Skills.Effects.HeldDebuffs.StartHold(effect, owner.Effects.Snapshot());
+                return true;
             case tPoseidon.Core.Game.Skills.Effects.SkillPeriodicHit.Berserk:
             {
                 effect.PeriodCount++;
@@ -11044,12 +11222,7 @@ async Task RunWorldLoopAsync()
             {
                 return false;
             }
-            if (!await EndSkillEffectAsync(removed, sessions).ConfigureAwait(false)
-                || (removed.IsApplied && !await SendEffectChangesAsync(member, null, removed.Kind.Stats, sessions).ConfigureAwait(false))
-                || !await AfterPlayerEffectEndsAsync(member, removed, sessions).ConfigureAwait(false))
-            {
-                return false;
-            }
+            if (!await EndPlayerEffectAsync(member, removed, sessions).ConfigureAwait(false)) return false;
         }
         var childBlock = commandBlockIds.Next();
         if (!await SendFromLoopAsync(
@@ -11164,6 +11337,7 @@ async Task RunWorldLoopAsync()
             }
             if (sessions.FirstOrDefault(entry => entry.Value.PlayerEntityId == queued.GuardedEntityId).Value is not { } guarded) continue;
             SkillHit returned;
+            ushort returnObjectId = 0;
             if (queued.Reflection is { } reflection)
             {
                 var resist = SkillActions.ResistOf(senderDefinition, reflection.Element) - sender.ResistLoss(reflection.Element);
@@ -11173,26 +11347,37 @@ async Task RunWorldLoopAsync()
             else if (queued.Counter is { } counter)
             {
                 if (guarded.Stats is not { } counterStats) continue;
+                var ghost = counter.Effect.Kind.ReturnsDarkHits;
                 lock (npcLoopRng)
                 {
                     returned = SkillDamage.Magic(
-                        new SkillAttacker(guarded.PlayerAp, guarded.PlayerAc, guarded.PlayerMa, guarded.PlayerLk, counterStats.Level),
+                        ghost
+                            ? ObjectAttackerOf(guarded, counterStats)
+                            : new SkillAttacker(guarded.PlayerAp, guarded.PlayerAc, guarded.PlayerMa, guarded.PlayerLk, counterStats.Level),
                         counter.Power, MonsterTarget(sender, senderDefinition, counter.Element), counter.Coefficient, counter.MagicLoss, counter.Element,
                         npcLoopRng);
                 }
-                returned = returned with
+                if (ghost)
                 {
-                    Type = tPoseidon.Core.Game.Skills.Effects.IncomingHits.BasicAttackType,
-                    Element = SkillActions.NoElement,
-                    Kind = returned.Damage > 0 ? tPoseidon.Core.Game.Skills.Effects.IncomingHits.KindCounter : returned.Kind,
-                    Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.CounterFlagOf(counter.Element),
-                };
+                    returned = returned with { Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.FlagGhostReturned };
+                    returnObjectId = counter.Effect.ObjectId;
+                }
+                else
+                {
+                    returned = returned with
+                    {
+                        Type = tPoseidon.Core.Game.Skills.Effects.IncomingHits.BasicAttackType,
+                        Element = SkillActions.NoElement,
+                        Kind = returned.Damage > 0 ? tPoseidon.Core.Game.Skills.Effects.IncomingHits.KindCounter : returned.Kind,
+                        Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.CounterFlagOf(counter.Element),
+                    };
+                }
             }
             else
             {
                 continue;
             }
-            if (!await PeriodicStrikeAsync(guarded, sender, returned, sessions, mapId, zoneGeometry, now, battleEvents).ConfigureAwait(false)) return false;
+            if (!await PeriodicStrikeAsync(guarded, sender, returned, sessions, mapId, zoneGeometry, now, battleEvents, returnObjectId).ConfigureAwait(false)) return false;
         }
         return true;
     }
@@ -11276,12 +11461,20 @@ async Task RunWorldLoopAsync()
             return false;
         }
         if (ended.Kind.RemovesOnEnd == 0) return true;
-        foreach (var linked in owner.Value.Effects.Snapshot().Where(held => held.Kind.ActionId == ended.Kind.RemovesOnEnd).ToList())
+        foreach (var linked in tPoseidon.Core.Game.Skills.Effects.EffectEndRules.EndedWith(owner.Value.Effects.Snapshot(), ended))
         {
-            if (owner.Value.Effects.Remove(linked) && !await EndSkillEffectAsync(linked, sessions).ConfigureAwait(false)) return false;
+            if (owner.Value.Effects.Remove(linked) && !await EndPlayerEffectAsync(owner, linked, sessions).ConfigureAwait(false)) return false;
         }
         return true;
     }
+
+    async Task<bool> EndPlayerEffectAsync(
+        KeyValuePair<TridentSessionContext, InGameSessionState> owner,
+        tPoseidon.Core.Game.Skills.Effects.SkillEffect ended,
+        List<KeyValuePair<TridentSessionContext, InGameSessionState>> sessions) =>
+        await EndSkillEffectAsync(ended, sessions).ConfigureAwait(false)
+        && (!ended.IsApplied || await SendEffectChangesAsync(owner, null, ended.Kind.Stats, sessions).ConfigureAwait(false))
+        && await AfterPlayerEffectEndsAsync(owner, ended, sessions).ConfigureAwait(false);
 
     async Task<bool> SpreadToMonstersAsync(
         KeyValuePair<TridentSessionContext, InGameSessionState> session,
@@ -11342,12 +11535,7 @@ async Task RunWorldLoopAsync()
                 removes = npcLoopRng.Next(1, 100) <= chance;
             }
             if (!removes || !caster.Effects.Remove(held)) continue;
-            if (!await EndSkillEffectAsync(held, sessions).ConfigureAwait(false)
-                || (held.IsApplied && !await SendEffectChangesAsync(session, null, held.Kind.Stats, sessions).ConfigureAwait(false))
-                || !await AfterPlayerEffectEndsAsync(session, held, sessions).ConfigureAwait(false))
-            {
-                return false;
-            }
+            if (!await EndPlayerEffectAsync(session, held, sessions).ConfigureAwait(false)) return false;
         }
         var cleanseBlock = commandBlockIds.Next();
         var cleanseTm = caster.GainSkillTmExp is { } gainCleanseTm
@@ -11550,19 +11738,13 @@ async Task RunWorldLoopAsync()
         {
             if (!book.Remove(held)) continue;
             removed = true;
-            if (!await EndSkillEffectAsync(held, sessions).ConfigureAwait(false)) return (removed, false);
             if (holder is { } owner)
             {
-                if ((held.IsApplied && !await SendEffectChangesAsync(owner, null, held.Kind.Stats, sessions).ConfigureAwait(false))
-                    || !await AfterPlayerEffectEndsAsync(owner, held, sessions).ConfigureAwait(false))
-                {
-                    return (removed, false);
-                }
+                if (!await EndPlayerEffectAsync(owner, held, sessions).ConfigureAwait(false)) return (removed, false);
+                continue;
             }
-            else if (monster is not null)
-            {
-                UndoMonsterEffect(monster, held);
-            }
+            if (!await EndSkillEffectAsync(held, sessions).ConfigureAwait(false)) return (removed, false);
+            if (monster is not null) UndoMonsterEffect(monster, held);
         }
         return (removed, true);
     }
@@ -11844,7 +12026,7 @@ async Task RunWorldLoopAsync()
     void UndoMonsterEffect(MonsterEntity monster, tPoseidon.Core.Game.Skills.Effects.SkillEffect ended)
     {
         if (ended.IsApplied) ApplyMonsterEffectDeltas(monster);
-        if (ended.Slow > 0f) SlowMonster(monster);
+        if (ended.Slow > 0f || ended.SpeedFactor != 1f) SlowMonster(monster);
         if (ended.Kind.Holds && !MonsterEffectsOf(monster.EntityId).Snapshot().Any(held => held.IsApplied && held.Kind.Holds)) monster.ReleaseHold();
         if (ended.ResistLoss != 0)
         {
@@ -12285,7 +12467,10 @@ async Task RunWorldLoopAsync()
                     action.Value(GunSkills.RatioColumn) ?? 0f, action.Value(GunSkills.ApplyRatioColumn) ?? 0f, SharpShotOf(caster), npcLoopRng));
             }
         }
-        var chain = new ChainVictim(target.EntityId, hits);
+        var chain = shots == 1
+            ? new ChainVictim(target.EntityId, new[] { InterceptMonsterSkillHit(target, caster.PlayerEntityId, hits[0]) })
+            : InterceptMonsterSkillHits(target, caster.PlayerEntityId, hits, true);
+        hits = chain.Hits.ToList();
         var hpBefore = target.CurrentHp;
         target.AddAttacker(caster.PlayerEntityId);
         target.ApplyElementDamage(chain.Sum, SkillActions.GunElement);
@@ -13280,10 +13465,15 @@ async Task RunWorldLoopAsync()
         SkillHit hit,
         List<KeyValuePair<TridentSessionContext, InGameSessionState>> sessions,
         ushort mapId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        ushort returnObjectId = 0)
     {
         var blockId = commandBlockIds.Next();
         return await PvpAreaStrikeAsync(striker, victim, hit, blockId, sessions, mapId, now).ConfigureAwait(false)
+            && (returnObjectId == 0
+                || await SendStrikeFramesAsync(
+                    [new SwingFrame(Opcode.S2C_OBJECT_VICTIMS, SkillFrames.ObjectHit(returnObjectId, victim.PlayerEntityId, hit), blockId, SwingAudience.Everyone)],
+                    striker.PlayerEntityId, victim.PlayerEntityId, victim.PlayerEntityId, sessions).ConfigureAwait(false))
             && await SendStrikeFramesAsync(
                 SkillFrames.EncodeAreaEnd(blockId, Array.Empty<(Opcode Opcode, byte[] Payload)>()),
                 striker.PlayerEntityId, victim.PlayerEntityId, victim.PlayerEntityId, sessions).ConfigureAwait(false);
@@ -13330,12 +13520,7 @@ async Task RunWorldLoopAsync()
         }
         foreach (var (removed, _) in registration.Removed)
         {
-            if (!await EndSkillEffectAsync(removed, sessions).ConfigureAwait(false)
-                || (removed.IsApplied && !await SendEffectChangesAsync(victimSession, null, removed.Kind.Stats, sessions).ConfigureAwait(false))
-                || !await AfterPlayerEffectEndsAsync(victimSession, removed, sessions).ConfigureAwait(false))
-            {
-                return (false, null);
-            }
+            if (!await EndPlayerEffectAsync(victimSession, removed, sessions).ConfigureAwait(false)) return (false, null);
         }
         var started = await SendFromLoopAsync(
             sessions, Opcode.S2C_OP_00E0_TBD, SkillEffectFrames.Started(effect, victim.PlayerEntityId), blockId, npcLoopRng, npcLoopCt).ConfigureAwait(false);
@@ -14958,9 +15143,11 @@ async Task RunWorldLoopAsync()
             return false;
         }
         var zoneGeometry = zoneGeometryByMap.GetValueOrDefault(mapId);
-        foreach (var (victim, hits) in struck)
+        foreach (var (victim, rolled) in struck)
         {
-            var chain = new ChainVictim(victim.EntityId, hits);
+            var chain = InterceptMonsterSkillHits(
+                victim, caster.PlayerEntityId, rolled, tPoseidon.Core.Game.Skills.Effects.MultiHitEvents.IsCountedEvent(castSkill.ActionId));
+            var hits = chain.Hits;
             var hpBefore = victim.CurrentHp;
             victim.AddAttacker(caster.PlayerEntityId);
             victim.ApplyElementDamage(chain.Sum, SkillActions.NoElement);
@@ -16109,28 +16296,40 @@ async Task RunWorldLoopAsync()
             }
             if (attacker.IsDead || attacker.Stats is not { } attackerStats || returner.Stats is not { } returnerStats) continue;
             SkillHit returned;
+            ushort returnObjectId = 0;
             if (queued.Reflection is { } reflection)
             {
                 returned = new SkillHit(reflection.Damage, reflection.Type, reflection.Kind, reflection.Element, 0, (int)reflection.Flags);
             }
             else if (queued.Counter is { } counter)
             {
+                var ghost = counter.Effect.Kind.ReturnsDarkHits;
                 lock (npcLoopRng)
                 {
                     returned = SkillDamage.Magic(
-                        new SkillAttacker(returner.PlayerAp, returner.PlayerAc, returner.PlayerMa, returner.PlayerLk, returnerStats.Level),
+                        ghost
+                            ? ObjectAttackerOf(returner, returnerStats)
+                            : new SkillAttacker(returner.PlayerAp, returner.PlayerAc, returner.PlayerMa, returner.PlayerLk, returnerStats.Level),
                         counter.Power,
                         tPoseidon.Core.Game.PvP.PvpSkillRules.TargetOf(
                             attacker.PlayerDp, attacker.PlayerHv, attacker.PlayerMd, attacker.PlayerLk, attackerStats.CurrentHp, attackerStats.Level, attacker.PlayerMaxHp),
                         counter.Coefficient, counter.MagicLoss, counter.Element, npcLoopRng);
                 }
-                returned = returned with
+                if (ghost)
                 {
-                    Type = tPoseidon.Core.Game.Skills.Effects.IncomingHits.BasicAttackType,
-                    Element = SkillActions.NoElement,
-                    Kind = returned.Damage > 0 ? tPoseidon.Core.Game.Skills.Effects.IncomingHits.KindCounter : returned.Kind,
-                    Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.CounterFlagOf(counter.Element),
-                };
+                    returned = returned with { Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.FlagGhostReturned };
+                    returnObjectId = counter.Effect.ObjectId;
+                }
+                else
+                {
+                    returned = returned with
+                    {
+                        Type = tPoseidon.Core.Game.Skills.Effects.IncomingHits.BasicAttackType,
+                        Element = SkillActions.NoElement,
+                        Kind = returned.Damage > 0 ? tPoseidon.Core.Game.Skills.Effects.IncomingHits.KindCounter : returned.Kind,
+                        Flags = returned.Flags | (int)tPoseidon.Core.Game.Skills.Effects.IncomingHits.CounterFlagOf(counter.Element),
+                    };
+                }
             }
             else
             {
@@ -16140,7 +16339,7 @@ async Task RunWorldLoopAsync()
             returned = queued.Reflection is not null
                 ? attacker.IsProtected(now) ? returned with { Damage = 0L } : InterceptPvpHit(returner, attacker, returned)
                 : PvpScaledHit(returner, attacker, returned, now);
-            if (!await PvpPeriodicStrikeAsync(returner, attacker, returned, sessions, mapId, now).ConfigureAwait(false)) return false;
+            if (!await PvpPeriodicStrikeAsync(returner, attacker, returned, sessions, mapId, now, returnObjectId).ConfigureAwait(false)) return false;
         }
         return true;
     }
@@ -16773,12 +16972,7 @@ async Task RunWorldLoopAsync()
         foreach (var held in holder.Value.Effects.Snapshot().Where(which).ToList())
         {
             if (!holder.Value.Effects.Remove(held)) continue;
-            if (!await EndSkillEffectAsync(held, sessions).ConfigureAwait(false)
-                || (held.IsApplied && !await SendEffectChangesAsync(holder, null, held.Kind.Stats, sessions).ConfigureAwait(false))
-                || !await AfterPlayerEffectEndsAsync(holder, held, sessions).ConfigureAwait(false))
-            {
-                return false;
-            }
+            if (!await EndPlayerEffectAsync(holder, held, sessions).ConfigureAwait(false)) return false;
         }
         return true;
     }
@@ -16901,7 +17095,7 @@ async Task RunWorldLoopAsync()
                 hits = ChainHits.Resolve(
                     skill.ActionId, action, monsterAttacker, MonsterTarget(victim, victimDefinition, SkillActions.NoElement), caster.Skills, npcLoopRng);
             }
-            var chain = new ChainVictim(victim.EntityId, hits);
+            var chain = InterceptMonsterSkillHits(victim, caster.PlayerEntityId, hits, true);
             var hpBefore = victim.CurrentHp;
             victim.AddAttacker(caster.PlayerEntityId);
             victim.ApplyElementDamage(chain.Sum, SkillActions.NoElement);
@@ -17452,9 +17646,11 @@ async Task RunWorldLoopAsync()
                     PlayersAroundFor(monster, sessions, (at.x, at.y), radius),
                     entry => entry.Value.Effects.Snapshot().Any(held => held.IsApplied && held.EsClass == 0));
                 if (cancelled.Count == 0) return true;
-                var cancelMax = row.Amount(MonsterSkills.MaxClearColumn) ?? 0;
+                var cancelMax = Math.Min(row.Amount(MonsterSkills.MaxClearColumn) ?? 0, MonsterSkills.BuffCancelMaxList);
                 var cancelBase = row.Amount(MonsterSkills.PowerColumn) ?? 0;
                 var cancelStep = row.Amount(MonsterSkills.SubPowerColumn) ?? 0;
+                var cancelRange = MonsterSkills.BuffCancelBonusRange(cancelStep, row.Value(MonsterSkills.RatioColumn) ?? 0f);
+                var cancelInterval = MonsterSkills.BuffCancelIntervalMs(row.Value(MonsterSkills.UiDelayColumn) ?? 0f);
                 foreach (var victim in cancelled)
                 {
                     var buffs = victim.Value.Effects.Snapshot()
@@ -17462,17 +17658,14 @@ async Task RunWorldLoopAsync()
                         .OrderByDescending(held => held.Sequence)
                         .Take(cancelMax)
                         .ToList();
-                    for (var index = 0; index < buffs.Count; index++)
+                    BuffCancelRun? run;
+                    lock (npcLoopRng)
                     {
-                        var stripHit = new SkillHit(
-                            MonsterSkills.BuffCancelDamage(cancelBase, cancelStep, index), SkillDamage.PhysicalType, SkillDamage.KindHit, SkillActions.NoElement, 0,
-                            tPoseidon.Core.Game.Skills.Effects.IncomingHits.BuffCancelFlag);
-                        if (!(await RemoveEffectsAsync(victim, null, new[] { buffs[index].Kind.ActionId }, sessions).ConfigureAwait(false)).Sent
-                            || !await MonsterHitPlayerAsync(monster, victim, stripHit, MeleeSwingFrames.NoBlock, sessions, mapId).ConfigureAwait(false))
-                        {
-                            return false;
-                        }
+                        run = BuffCancelRun.Start(
+                            now, mapId, monster.EntityId, victim.Value.PlayerEntityId, buffs.Select(buff => buff.Kind.ActionId).ToList(),
+                            cancelBase, cancelStep, cancelRange, cancelInterval, npcLoopRng);
                     }
+                    if (run is not null) buffCancelSchedule.Enqueue(run);
                 }
                 return true;
             }
@@ -17564,6 +17757,10 @@ async Task RunWorldLoopAsync()
             var resistPercent = tPoseidon.Core.Game.Skills.Effects.SkillResist.OfEffects(resistingHolder.Value.Effects.Snapshot(), headerSkillId ?? skill.Id);
             lock (npcLoopRng) mode = tPoseidon.Core.Game.Skills.Effects.SkillResist.Roll(mode, resistPercent, npcLoopRng);
         }
+        if (playerOwner is { } freeMotionHolder)
+        {
+            mode = tPoseidon.Core.Game.Skills.Effects.HeldDebuffs.ModeAtCast(kind, mode, freeMotionHolder.Value.Effects.Snapshot());
+        }
         var heldBy = monsterOwner ?? caster;
         var book = playerOwner is { } holder ? holder.Value.Effects : MonsterEffectsOf(heldBy.EntityId);
         var ownerId = playerOwner is { } named ? named.Value.PlayerEntityId : heldBy.EntityId;
@@ -17575,6 +17772,7 @@ async Task RunWorldLoopAsync()
             TickMs = tickMs ?? kind.PeriodMs, Point = point,
             Charges = kind.ActionId == tPoseidon.Core.Game.Skills.Effects.SkillEffectKinds.Guard && kind.ChargesColumn is { } chargesColumn ? row.Amount(chargesColumn) ?? 0 : 0,
             Slow = monsterOwner is not null && kind.SlowColumn is { } slowColumn ? (row.Value(slowColumn) ?? 0f) * kind.SlowScale : 0f,
+            SpeedFactor = playerOwner is null && monsterOwner is null ? MonsterSkills.SpeedFactorOf(kind, row) : 1f,
         };
         if (book.Register(effect) is not { } registration)
         {
@@ -17583,19 +17781,13 @@ async Task RunWorldLoopAsync()
         }
         foreach (var (removed, _) in registration.Removed)
         {
-            if (!await EndSkillEffectAsync(removed, sessions).ConfigureAwait(false)) return (false, null);
             if (playerOwner is { } evicted)
             {
-                if ((removed.IsApplied && !await SendEffectChangesAsync(evicted, null, removed.Kind.Stats, sessions).ConfigureAwait(false))
-                    || !await AfterPlayerEffectEndsAsync(evicted, removed, sessions).ConfigureAwait(false))
-                {
-                    return (false, null);
-                }
+                if (!await EndPlayerEffectAsync(evicted, removed, sessions).ConfigureAwait(false)) return (false, null);
+                continue;
             }
-            else
-            {
-                UndoMonsterEffect(heldBy, removed);
-            }
+            if (!await EndSkillEffectAsync(removed, sessions).ConfigureAwait(false)) return (false, null);
+            UndoMonsterEffect(heldBy, removed);
         }
         var sent = !announce || await SendFromLoopAsync(
             sessions, Opcode.S2C_OP_00E0_TBD, SkillEffectFrames.Started(effect, ownerId), blockId, npcLoopRng, npcLoopCt).ConfigureAwait(false);
@@ -17605,6 +17797,7 @@ async Task RunWorldLoopAsync()
                 ? await SendEffectChangesAsync(changed, null, kind.Stats, sessions).ConfigureAwait(false)
                 : await SendEffectChangesAsync(null, heldBy, kind.Stats, sessions).ConfigureAwait(false);
         }
+        if (sent && playerOwner is null && monsterOwner is null && effect.IsApplied && effect.SpeedFactor != 1f) SlowMonster(caster);
         if (sent && monsterOwner is not null && effect.IsApplied)
         {
             if (effect.Slow > 0f) SlowMonster(monsterOwner);
@@ -18875,7 +19068,8 @@ async Task RunWorldLoopAsync()
         ushort mapId,
         ZoneGeometry? zoneGeometry,
         DateTimeOffset now,
-        List<tPoseidon.Core.Game.Combat.MonsterBattleEvent> battleEvents)
+        List<tPoseidon.Core.Game.Combat.MonsterBattleEvent> battleEvents,
+        ushort returnObjectId = 0)
     {
         hit = InterceptMonsterSkillHit(victim, striker.PlayerEntityId, hit);
         var hpBefore = victim.CurrentHp;
@@ -18904,7 +19098,7 @@ async Task RunWorldLoopAsync()
             SkillActions.ExperienceDivisor, takesOwnerWithoutDamage: false).ConfigureAwait(false);
         Console.WriteLine($"{LogTag} [skill] 0x{striker.PlayerEntityId:X4} tick -> 0x{victim.EntityId:X4} damage {hit.Damage} kind {hit.Kind}, hp {victim.CurrentHp}/{victim.MaxHp}");
         return await SendStrikeFramesAsync(
-            SkillFrames.EncodeStandaloneHit(strike, hit, additions),
+            SkillFrames.EncodeStandaloneHit(strike, hit, additions, returnObjectId),
             strike.AttackerEntityId, strike.TargetEntityId, ownerEntityId, sessions).ConfigureAwait(false);
     }
 
@@ -20193,6 +20387,29 @@ async Task RunWorldLoopAsync()
                     }
                     if (!await MonsterHitPlayerAsync(galeCaster, gusted, galeHit, galeBlock, sessions, mapId).ConfigureAwait(false)) return;
                 }
+            }
+            for (var pendingCancels = buffCancelSchedule.Count; pendingCancels > 0 && buffCancelSchedule.TryDequeue(out var cancelStep); pendingCancels--)
+            {
+                if (!cancelStep.IsDue(now, mapId))
+                {
+                    buffCancelSchedule.Enqueue(cancelStep);
+                    continue;
+                }
+                if (monsterManager.Get(cancelStep.MonsterId) is not { IsDead: false } cancelCaster
+                    || sessions.FirstOrDefault(entry => entry.Value.PlayerEntityId == cancelStep.VictimId) is not { Value: { IsDead: false } } cancelVictim)
+                {
+                    continue;
+                }
+                var stripped = cancelStep.Current;
+                var strippedHit = new SkillHit(
+                    stripped.Damage, SkillDamage.PhysicalType, SkillDamage.KindHit, SkillActions.NoElement, 0,
+                    tPoseidon.Core.Game.Skills.Effects.IncomingHits.BuffCancelFlag);
+                if (!(await RemoveEffectsAsync(cancelVictim, null, new[] { stripped.ActionId }, sessions).ConfigureAwait(false)).Sent
+                    || !await MonsterHitPlayerAsync(cancelCaster, cancelVictim, strippedHit, MeleeSwingFrames.NoBlock, sessions, mapId).ConfigureAwait(false))
+                {
+                    return;
+                }
+                if (cancelStep.After(now) is { } nextCancel) buffCancelSchedule.Enqueue(nextCancel);
             }
             for (var pendingCasts = scenarioCasts.Count; pendingCasts > 0 && scenarioCasts.TryDequeue(out var scenarioCast); pendingCasts--)
             {
@@ -21636,6 +21853,7 @@ internal sealed class InGameSessionState
     public tPoseidon.Core.Game.Items.SpeedBonus SpeedBonus { get; set; }
     public bool GameMasterImmortal { get; set; }
     public bool GameMasterInvisible { get; set; }
+    public bool PlayerStateWordSet => GameMasterInvisible;
     public bool GameMasterFlying { get; set; }
     public bool InMyShop { get; set; }
     public Func<ushort, byte, CancellationToken, Task<uint>>? GrantSkill { get; set; }
@@ -21809,6 +22027,6 @@ internal sealed class InGameSessionState
     public Dictionary<byte, short> ResistBonus { get; } = new();
     public (int SkillId, int Level, ulong ItemUid)? ScrollCast { get; set; }
     public DateTimeOffset EffectsTickedAt { get; set; }
-    public tPoseidon.Core.Game.Items.ExpPotion? ExpPotion { get; set; }
+    public tPoseidon.Core.Game.Items.ExpPotion ExpPotion { get; } = new();
     public tPoseidon.Core.Game.Items.ImprintBook Imprints { get; } = new();
 }

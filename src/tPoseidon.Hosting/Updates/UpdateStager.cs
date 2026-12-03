@@ -5,9 +5,9 @@ using tPoseidon.Core.Common.Updates;
 
 namespace tPoseidon.Hosting.Updates;
 
-public sealed record StagedUpdate(string Version, string Folder);
+public sealed record StagedUpdate(string Version, string Folder, bool Patched = false, bool MigrationsChanged = true);
 
-public sealed class UpdateStager
+public sealed partial class UpdateStager
 {
     public const int MaxListBytes = 1024 * 1024;
     public const long MaxPackageBytes = 4L * 1024 * 1024 * 1024;
@@ -30,6 +30,20 @@ public sealed class UpdateStager
         var signature = await FetchSmallAsync(offer.Signature.Url, ct).ConfigureAwait(false);
         var entries = ReleaseVerifier.VerifyChecksumList(checksums, signature, _publicKey);
 
+        if (offer.Patches is { Count: > 0 } steps && offer.Files is { } files)
+        {
+            try
+            {
+                return await StagePatchedAsync(offer, files, steps, entries, progress, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HostingException or InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                _work.Log($"The changed-files update could not be used ({ex.Message}); downloading the full package instead.");
+                UpdateWork.DeleteFolder(_work.Staging);
+                UpdateWork.DeleteFolder(_work.Download);
+            }
+        }
+
         UpdateWork.DeleteFolder(_work.Download);
         Directory.CreateDirectory(_work.Download);
         var packagePath = Path.Combine(_work.Download, Path.GetFileName(offer.Package.Name));
@@ -50,7 +64,7 @@ public sealed class UpdateStager
         }
 
         File.Delete(packagePath);
-        return new StagedUpdate(offer.Version.ToString(), _work.Staging);
+        return new StagedUpdate(offer.Version.ToString(), _work.Staging, false, MigrationCheck.Changed(_work.Paths, _work.Staging));
     }
 
     public static void Extract(string archive, string target)
@@ -160,7 +174,7 @@ public sealed class UpdateStager
         }
     }
 
-    private async Task<byte[]> FetchSmallAsync(Uri url, CancellationToken ct)
+    private async Task<byte[]> FetchSmallAsync(Uri url, CancellationToken ct, int limit = MaxListBytes)
     {
         try
         {
@@ -168,13 +182,13 @@ public sealed class UpdateStager
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue(GitHubReleaseFeed.UserAgent, "1"));
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > MaxListBytes)
+            if (response.Content.Headers.ContentLength > limit)
             {
                 throw new HostingException($"The update was not installed: {url.Segments[^1]} is too large.", "Nothing was changed.", null);
             }
 
             var content = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-            return content.Length > MaxListBytes
+            return content.Length > limit
                 ? throw new HostingException($"The update was not installed: {url.Segments[^1]} is too large.", "Nothing was changed.", null)
                 : content;
         }

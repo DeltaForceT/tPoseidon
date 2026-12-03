@@ -25,6 +25,9 @@ internal sealed class MyCampController : IDisposable
     private readonly Dictionary<ulong, MyCampTransfer> _transfers = new();
     private readonly SemaphoreSlim _sync = new(1, 1);
     private readonly Random _rng = new();
+    private readonly HashSet<ulong> _shopLoaded = new();
+    private readonly MyCampPurchaseDesk _purchase;
+    private readonly MyCampNewItem _newItem;
 
     public MyCampController(
         IMyCampStore store, Func<ushort, int> zoneType, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
@@ -44,6 +47,8 @@ internal sealed class MyCampController : IDisposable
         _seatFlags = seatFlags ?? throw new ArgumentNullException(nameof(seatFlags));
         _text = text ?? throw new ArgumentNullException(nameof(text));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
+        _purchase = new MyCampPurchaseDesk(_store, line => Console.WriteLine($"{_logTag} {line}"));
+        _newItem = new MyCampNewItem(_store, line => Console.WriteLine($"{_logTag} {line}"));
     }
 
     public void Dispose() => _sync.Dispose();
@@ -178,6 +183,7 @@ internal sealed class MyCampController : IDisposable
                 if (succeeded) await SendAsync(st, Opcode.S2C_RECYCLE_MYCAMP_READY, RecycleFrames.MyCampListReady(character.Name, _text)).ConfigureAwait(false);
                 return;
             case MyCampTransferKind.Shop:
+                if (succeeded) _shopLoaded.Add(character.CharacterId);
                 if (succeeded) await SendAsync(st, Opcode.S2C_MYSHOP_ENTERED, MyShopFrames.Entered(SlotOf(character.CharacterId)?.SlotName ?? string.Empty, _text)).ConfigureAwait(false);
                 else await SendAsync(st, Opcode.S2C_MYSHOP_ENTER_FAILED, Array.Empty<byte>()).ConfigureAwait(false);
                 return;
@@ -286,21 +292,52 @@ internal sealed class MyCampController : IDisposable
 
     public Task MoveNewItemAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
-        if (st.Character is not { } character || ShellOfOwner(st) is not { } shell || payload.Length < 10)
+        var outcome = _newItem.Move(PurchaseSeatOf(st), payload.Span);
+        switch (outcome.Result)
         {
-            await SendAsync(st, Opcode.S2C_MYCAMP_NEW_ITEM_REFUSED, Array.Empty<byte>()).ConfigureAwait(false);
-            return;
+            case NewItemResult.Refused:
+                await SendAsync(st, Opcode.S2C_MYCAMP_NEW_ITEM_REFUSED, Array.Empty<byte>()).ConfigureAwait(false);
+                return;
+            case NewItemResult.Moved:
+                if (ShellOfOwner(st) is { } shell && !st.InMyShop)
+                {
+                    shell.Apply(new[] { new MyCampItemRecord(outcome.ItemUid, 0, outcome.ItemIndex, outcome.LimitDate, MyCampRules.StateInventory) });
+                }
+                await SendAsync(st, Opcode.S2C_MYCAMP_NEW_ITEM_MOVED, MyCampFrames.NewItemMoved(outcome.ItemUid, outcome.ItemIndex, outcome.LimitDate)).ConfigureAwait(false);
+                return;
         }
-        var uid = BitConverter.ToUInt64(payload.Span[2..10]);
-        var item = _store.FindItem(uid);
-        if (item is null || item.AccountId != character.OwnerAccountId || item.ItemWhere != MyCampItemWhere.New || !_store.MoveItemToInventory(uid))
-        {
-            await SendAsync(st, Opcode.S2C_MYCAMP_NEW_ITEM_REFUSED, Array.Empty<byte>()).ConfigureAwait(false);
-            return;
-        }
-        shell.Apply(new[] { new MyCampItemRecord(uid, 0, (ushort)item.ItemIndex, 0, MyCampRules.StateInventory) });
-        await SendAsync(st, Opcode.S2C_MYCAMP_NEW_ITEM_MOVED, MyCampFrames.NewItemMoved(uid, (ushort)item.ItemIndex, 0)).ConfigureAwait(false);
     });
+
+    public Task PreparePurchaseAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(() =>
+        _purchase.PrepareAsync(PurchaseSeatOf(st), payload, (opcode, frame) => SendAsync(st, opcode, frame)));
+
+    public Task LatestBoughtAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(() =>
+        _purchase.LatestBoughtAsync(PurchaseSeatOf(st), payload, (opcode, frame) => SendAsync(st, opcode, frame)));
+
+    public Task SmallCatalogAsync(InGameSessionState st, ReadOnlyMemory<byte> payload)
+    {
+        var (opcode, frame) = CampCatalogFrames.AnswerSmallList(payload.Span);
+        return SendAsync(st, opcode, frame);
+    }
+
+    public Task ShopClosedAsync(InGameSessionState st) => Locked(() =>
+    {
+        if (st.Character is { } character)
+        {
+            _shopLoaded.Remove(character.CharacterId);
+            _purchase.Forget(character.CharacterId);
+        }
+        return Task.CompletedTask;
+    });
+
+    private PurchaseSeat PurchaseSeatOf(InGameSessionState st)
+    {
+        if (st.Character is not { } character) return default;
+        if (st.InMyShop) return new PurchaseSeat(PurchaseShell.PurchaseShop, character.CharacterId, character.OwnerAccountId, st.PlayerEntityId, _shopLoaded.Contains(character.CharacterId));
+        return ShellOfOwner(st) is not null
+            ? new PurchaseSeat(PurchaseShell.CampShell, character.CharacterId, character.OwnerAccountId, st.PlayerEntityId, true)
+            : default;
+    }
 
     public Task ModeAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
@@ -416,6 +453,8 @@ internal sealed class MyCampController : IDisposable
     {
         if (st.Character is not { } character) return;
         _transfers.Remove(character.CharacterId);
+        _shopLoaded.Remove(character.CharacterId);
+        _purchase.Forget(character.CharacterId);
         if (Shell(character.CharacterId) is { } own)
         {
             await CloseAsync(own).ConfigureAwait(false);

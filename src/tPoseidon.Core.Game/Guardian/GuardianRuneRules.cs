@@ -6,6 +6,41 @@ namespace tPoseidon.Core.Game.Guardian;
 public static class GuardianRuneRules
 {
     public const short DefaultLevel = 1;
+    public const int RuneItemSubType = 77;
+    public const int SlotLimit = 6;
+
+    public const int MultiMarkAbility = 0x10;
+
+    public static bool SlotInRange(uint slot) => slot < SlotLimit;
+
+    public static bool AllowsMultiMark(GuardianState? guardian, IReadOnlyDictionary<int, RuneSkillInfoEntry> runes)
+    {
+        ArgumentNullException.ThrowIfNull(runes);
+        if (guardian is null) return false;
+        foreach (var skill in guardian.Skills)
+        {
+            if (skill.Type != GuardianSkillType.Special) continue;
+            foreach (var rune in runes.Values)
+            {
+                if (rune.RuneSkillId == skill.SkillId && (rune.RuneAbility & MultiMarkAbility) != 0) return true;
+            }
+        }
+        return false;
+    }
+
+    public static GuardianSkill Equipped(RuneSkillInfoEntry rune, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+        return new GuardianSkill(rune.RuneSkillId, GuardianSkillType.Special, TypeOf(rune.RuneSkillId), (short)rune.Level, (byte)slot);
+    }
+
+    public static GuardianState Replace(GuardianState guardian, GuardianSkill rune)
+    {
+        ArgumentNullException.ThrowIfNull(guardian);
+        ArgumentNullException.ThrowIfNull(rune);
+        var kept = guardian.Skills.Where(skill => skill.Type != GuardianSkillType.Special || skill.Slot != rune.Slot).Append(rune).ToArray();
+        return guardian with { Skills = kept };
+    }
 
     private static readonly (int First, int Last, byte Type)[] TypeRanges =
     [

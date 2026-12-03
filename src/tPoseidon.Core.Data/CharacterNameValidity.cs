@@ -7,6 +7,14 @@ public static class CharacterNameValidity
     public const int FirstFullWidth = 0xFF01;
     public const int LastFullWidth = 0xFF5E;
 
+    public const int CheckedLength = 17;
+
+    public static bool IsValidChecked(string name, IEnumerable<string> forbiddenWords)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return IsValid(name.Length > CheckedLength ? name[..CheckedLength] : name, forbiddenWords);
+    }
+
     public static bool IsValid(string name, IEnumerable<string> forbiddenWords)
     {
         ArgumentNullException.ThrowIfNull(name);

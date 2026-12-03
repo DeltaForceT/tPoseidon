@@ -188,7 +188,6 @@ internal sealed class RecycleController
             if (type is null || !shop.TryGetValue(type.Value, out var row) || row.CouponCount <= 0)
             {
                 Log(player, $"item {held.ItemIndex} cannot be recycled (type {type?.ToString() ?? "none"})");
-                await SendAsync(player, Opcode.S2C_RECYCLE_ITEMS_RESULT, RecycleFrames.ItemsRefused()).ConfigureAwait(false);
                 return;
             }
             coupons += row.CouponCount;

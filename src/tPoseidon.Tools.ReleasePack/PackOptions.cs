@@ -1,6 +1,6 @@
 namespace tPoseidon.Tools.ReleasePack;
 
-internal sealed record PackOptions(string Version, IReadOnlyList<string> Rids, string? Output, string? Cache, string? SignKey)
+internal sealed record PackOptions(string Version, IReadOnlyList<string> Rids, string? Output, string? Cache, string? SignKey, IReadOnlyList<string> Previous)
 {
     public static readonly IReadOnlyList<string> AllRids = new[] { "win-x64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64" };
 
@@ -10,6 +10,7 @@ internal sealed record PackOptions(string Version, IReadOnlyList<string> Rids, s
         string? output = null;
         string? cache = null;
         string? signKey = null;
+        var previous = new List<string>();
         var rids = new List<string>();
         for (var i = 0; i < args.Count; i++)
         {
@@ -35,6 +36,9 @@ internal sealed record PackOptions(string Version, IReadOnlyList<string> Rids, s
                     break;
                 case "--sign-key":
                     signKey = value;
+                    break;
+                case "--previous":
+                    previous.AddRange(value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
                 default:
                     return null;
@@ -62,13 +66,15 @@ internal sealed record PackOptions(string Version, IReadOnlyList<string> Rids, s
             return null;
         }
 
-        return new PackOptions(version, rids, output, cache, signKey);
+        return new PackOptions(version, rids, output, cache, signKey, previous);
     }
 
     public static void PrintUsage()
     {
-        Console.Error.WriteLine("Usage: dotnet run --project src/tPoseidon.Tools.ReleasePack -- --version <0.55.0-beta> [--rid all|win-x64,linux-x64,...] [--output <folder>] [--cache <folder>] [--sign-key <release-key.json>]");
+        Console.Error.WriteLine("Usage: dotnet run --project src/tPoseidon.Tools.ReleasePack -- --version <0.55.0-beta> [--rid all|win-x64,linux-x64,...] [--output <folder>] [--cache <folder>] [--sign-key <release-key.json>] [--previous <manifest|package|files list|folder>[,...]]");
         Console.Error.WriteLine("       ... -- make-key --output <folder outside the repository>");
+        Console.Error.WriteLine("       ... -- merge --input <folder>[,<folder>...] --output <folder> --key <release-key.json>");
+        Console.Error.WriteLine("       ... -- verify --input <folder> --key <release-key.json> [--panel-source <ReleaseKey.cs>]");
         Console.Error.WriteLine("       ... -- sign --key <release-key.json> --input <folder with the packages> [--output <folder>]");
         Console.Error.WriteLine($"Runtime identifiers: {string.Join(", ", AllRids)}");
     }

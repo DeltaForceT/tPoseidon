@@ -948,7 +948,7 @@ public sealed class PartyService
         SpeciesOf(kind) is int species && species <= PairedSpecies ? (byte)((species - 1) / 2) : (byte)0;
 
     public static byte GenderOf(ushort kind) =>
-        SpeciesOf(kind) is int species && species <= PairedSpecies ? (byte)((species - 1) % 2) : (byte)0;
+        tPoseidon.Core.Game.Characters.CharacterTypeTable.IsMaleClass(kind) ? (byte)1 : (byte)0;
 
     public static IReadOnlyList<PartyDivisionShare> LevelShares(IReadOnlyList<(ushort MemberId, ushort Level)> members)
     {

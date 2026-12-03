@@ -43,6 +43,7 @@ public static class ObjectEffects
     public const string ConRatioColumn = "ConRatio";
     public const string PowerColumn = "AP";
     public const string FieldPowerColumn = "M_AP";
+    public const string GhostRatioColumn = "APRatio";
     public const string FieldChanceColumn = "ApplyRT";
     public const string SpeedDownColumn = "SpeedDown";
     public const string DamagePerSecColumn = "DamagePerSec";

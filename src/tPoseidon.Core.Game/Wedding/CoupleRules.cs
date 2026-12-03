@@ -1,4 +1,5 @@
 using tPoseidon.Core.Data;
+using tPoseidon.Core.Game.Characters;
 using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Wedding;
@@ -84,7 +85,13 @@ public static class CoupleRules
     public static bool IsCoupleFunction(uint functionId) => functionId is >= MakeCouple and <= CheckMarriageOption
         and not 227 and not 233;
 
-    public static bool IsFemale(Species species) => (byte)species % 2 == 1;
+    public static bool IsFemale(int characterType) => CharacterTypeTable.IsFemale(characterType);
+
+    public static bool IsFemale(Species species) => IsFemale((int)species);
+
+    public static bool WeddingMessageIsBride(int lookType) => CharacterTypeTable.IsMaleClass(lookType);
+
+    public static bool CanBeCouple(int firstLookType, int secondLookType) => CharacterTypeTable.ClassesDiffer(firstLookType, secondLookType);
 
     public static byte StateOf(CoupleRecord? couple) => couple?.State ?? CoupleStates.NoCouple;
 

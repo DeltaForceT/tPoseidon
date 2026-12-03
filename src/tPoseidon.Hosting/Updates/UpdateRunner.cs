@@ -73,7 +73,14 @@ public sealed class UpdateRunner
         }
 
         string? backup = null;
-        if (running && options.Backup)
+        string? snapshot = null;
+        if (running && options.Backup && !staged.MigrationsChanged)
+        {
+            snapshot = SnapshotSettings(work);
+            _report("This update changes no database tables, so the full backup is skipped; the settings are saved.");
+            work.Log($"No database migration in this update; the full backup was skipped and the settings were saved to {snapshot ?? "(no settings file)"}.");
+        }
+        else if (running && options.Backup)
         {
             try
             {
@@ -89,11 +96,23 @@ public sealed class UpdateRunner
             }
         }
 
-        var pending = new PendingUpdate(fromVersion, staged.Version, UpdatePhase.Staged, running, backup, options.Relaunch, []);
+        var pending = new PendingUpdate(fromVersion, staged.Version, UpdatePhase.Staged, running, backup, options.Relaunch, [], snapshot);
         UpdateWork.Write(work.PendingFile, pending);
         work.Log($"Handing over to the update program ({fromVersion} to {staged.Version}).");
         _report("Replacing the program files; this continues in the background.");
         _host.StartHelper(processId);
+    }
+
+    private string? SnapshotSettings(UpdateWork work)
+    {
+        if (!File.Exists(_paths.SettingsFile))
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(work.Folder);
+        File.Copy(_paths.SettingsFile, work.SettingsSnapshotFile, overwrite: true);
+        return work.SettingsSnapshotFile;
     }
 
     private async Task CountdownAsync(int minutes, UpdateWork work, CancellationToken ct)

@@ -24,6 +24,7 @@ not bundled; server hosts install it themselves.
   contributors.
 - Npgsql: PostgreSQL License, (c) the Npgsql Development Team.
 - Konscious.Security.Cryptography.Argon2: MIT License, (c) Keef Aragon.
+- ZstdSharp.Port: MIT License, (c) Oleg Stepanischev.
 - System.Text.Encoding.CodePages: MIT License, (c) .NET Foundation and
   contributors.
 - SharpPcap (control panel only): MIT License, (c) the SharpPcap

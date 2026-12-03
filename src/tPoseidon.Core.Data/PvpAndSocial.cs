@@ -59,6 +59,7 @@ public static class FriendRules
     public const ulong GmSenderCharacterId = 0;
     public const byte GmMessageKind = 2;
     public const byte GuildMessageKind = 3;
+    public const byte GuildNoticeKind = 4;
     public const string GmSenderName = "GM";
 
     public static readonly IReadOnlyList<string> DefaultGroupNames = new[]

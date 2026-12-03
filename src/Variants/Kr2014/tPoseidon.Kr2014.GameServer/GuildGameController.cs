@@ -12,8 +12,6 @@ using tPoseidon.Kr2014.Wire;
 
 internal sealed class GuildGameController : IDisposable
 {
-    private const byte NoGoal = 0;
-
     private readonly SystemServerLink _link;
     private readonly Func<GuildGameTypeTables> _types;
     private readonly Func<IReadOnlyCollection<InGameSessionState>> _sessions;
@@ -115,11 +113,12 @@ internal sealed class GuildGameController : IDisposable
         }
         if (!_matches.TryGetValue(enter.RoomKey, out var match))
         {
-            var monsterMatch = enter.GameType == GuildGameRules.MonsterMatchType ? new MonsterMatch(_monsterTables(), enter.ScoreGoal) : null;
-            match = new GuildMatch(enter.RoomKey, enter.GameType, (ushort)map, type.TimeLimit, enter.NoLadderFlag, monsterMatch);
+            var monsterMatch = enter.GameType == GuildGameRules.MonsterMatchType ? new MonsterMatch(_monsterTables(), enter.Goal) : null;
+            match = new GuildMatch(enter.RoomKey, enter.GameType, (ushort)map, type.TimeLimit, enter.NoLadderFlag, monsterMatch,
+                enter.GameType == GuildGameRules.TeamMatch ? enter.Goal : (ushort)0);
             _matches[enter.RoomKey] = match;
         }
-        var team = match.AddSide(enter.GuildCode, enter.GuildName, order.CharacterId, enter.League, enter.Ladder);
+        var team = match.AddSide(enter.GuildCode, enter.GuildName, order.CharacterId, enter.League, enter.Ladder, enter.Members.Count);
         if (team < 0)
         {
             Console.WriteLine($"{_logTag} [guild game] ORDER 0xE9 room {enter.RoomKey}: guild {enter.GuildCode} cannot take a side (state {match.State})");
@@ -504,6 +503,10 @@ internal sealed class GuildGameController : IDisposable
                 break;
             case GuildMatchInvalid:
                 await ClearMonsterMatchAsync(match).ConfigureAwait(false);
+                if (_awaitingLadder.Remove(match.RoomKey, out var pending))
+                {
+                    await SendResultAsync(match, pending, GuildResultSide.Before(LeagueOf(match, 0)), GuildResultSide.Before(LeagueOf(match, 1))).ConfigureAwait(false);
+                }
                 await _link.SendAsync(GuildGameOrders.RoomInvalid, GuildGameOrders.RoomInvalidFor(match.GameType, match.RoomKey), default).ConfigureAwait(false);
                 Forget(match);
                 Console.WriteLine($"{_logTag} [guild game] room {match.RoomKey}: no fighters left, room invalid");
@@ -592,7 +595,7 @@ internal sealed class GuildGameController : IDisposable
     private static GuildLeagueRecord LeagueOf(GuildMatch match, int team) =>
         team < match.Sides.Count ? match.Sides[team].League : GuildLeagueRecord.None;
 
-    private GuildMatchResult ResultOf(GuildMatch match, MatchEnd end, DateTimeOffset began, DateTimeOffset ended)
+    private static GuildMatchResult ResultOf(GuildMatch match, MatchEnd end, DateTimeOffset began, DateTimeOffset ended)
     {
         var sides = new List<GuildMatchSideResult>(GuildGameOrders.ResultSides);
         for (var team = 0; team < match.Sides.Count; team++)
@@ -605,8 +608,8 @@ internal sealed class GuildGameController : IDisposable
                 (ushort)Math.Clamp(match.TeamDeaths[team], 0, ushort.MaxValue),
                 side.GuildName));
         }
-        var timeLimit = _types().Types.TryGetValue(match.GameType, out var type) ? (byte)Math.Clamp(type.TimeLimit, 0, byte.MaxValue) : (byte)0;
-        return new GuildMatchResult(match.RoomKey, NoLadderChange: match.NoLadderFlag != 0, match.GameType, new GuildMatchTerms(timeLimit, NoGoal, NoGoal), match.MapId,
+        var terms = new GuildMatchTerms((byte)Math.Clamp(match.TimeLimitMinutes, 0, byte.MaxValue), (byte)Math.Clamp(match.ScoreGoal, 0, byte.MaxValue), match.KillGoal);
+        return new GuildMatchResult(match.RoomKey, NoLadderChange: match.NoLadderFlag != 0, match.GameType, terms, match.MapId,
             began, ended, (byte)GuildMatch.WinnerTeam(end), end.Result, sides);
     }
 

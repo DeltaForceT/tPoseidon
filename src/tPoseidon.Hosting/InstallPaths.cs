@@ -3,7 +3,7 @@ namespace tPoseidon.Hosting;
 public sealed class InstallPaths
 {
     public const string HomeVariable = "TPOSEIDON_HOME";
-    private const string AppFolderName = "app";
+    public const string AppFolderName = "app";
 
     public InstallPaths(string root)
     {

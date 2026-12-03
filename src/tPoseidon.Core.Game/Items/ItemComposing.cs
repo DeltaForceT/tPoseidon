@@ -101,14 +101,14 @@ public static class ItemComposingRules
         ArgumentNullException.ThrowIfNull(candidate);
         if (candidate.Base is not { } baseDefinition || candidate.Material is not { } material) return NotInBag;
         var needsCatalyst = NeedsCatalyst(material, candidate.MaterialProperties);
-        if (needsCatalyst && candidate.SupportGiven && candidate.Support is null) return NotInBag;
         var pets = candidate.Kind == PetKind;
         Func<ItemParamEntry, IReadOnlyList<ItemProperty>, bool> composable = pets ? IsComposablePet : IsComposableEquipment;
         if (!composable(baseDefinition, candidate.BaseProperties) || !composable(material, candidate.MaterialProperties)) return NotComposable;
         if (baseDefinition.Type != material.Type) return DifferentKind;
         if (baseDefinition.SubType != material.SubType && baseDefinition.SubType != AnySubType && material.SubType != AnySubType) return DifferentKind;
         if (!needsCatalyst) return Ok;
-        if (candidate.Support is not { } support) return CatalystMissing;
+        if (!candidate.SupportGiven) return CatalystMissing;
+        if (candidate.Support is not { } support) return NotInBag;
         return support.Effect == (pets ? PetCatalystEffect : EquipmentCatalystEffect) ? Ok : BadCatalyst;
     }
 

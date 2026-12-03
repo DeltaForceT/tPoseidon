@@ -12,7 +12,7 @@ public static class BossFrames
     {
         var w = new PacketWriter(MarkerSize);
         w.WriteUInt16(bossEvent.EntityId);
-        w.WriteByte(bossEvent.NotEarthQuake ? (byte)1 : (byte)0);
+        w.WriteByte(0);
         return w.ToArray();
     }
 

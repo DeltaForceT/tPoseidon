@@ -24,6 +24,8 @@ public static class GuardianFrames
     public const byte RemoveFlag = 1;
     public const int CardSaveHeaderSize = 8;
     public const int CardSaveRecordSize = 0x14;
+    public const ushort RuneEquipped = 0x049B;
+    public const ushort RuneRefused = 0x049C;
 
     public static byte[] Awakened(ushort playerEntityId, byte rareType)
     {
@@ -307,6 +309,15 @@ public static class GuardianFrames
         var field = end < 0 ? text : text[..end];
         name = encoding.GetString(field[..Math.Min(field.Length, NameBytes - 1)]);
         return true;
+    }
+
+    public static byte[] RuneEquippedWith(ulong guardianUid, GuardianSkill rune)
+    {
+        ArgumentNullException.ThrowIfNull(rune);
+        var w = new PacketWriter(sizeof(ulong) + SlotBytes);
+        w.WriteUInt64(guardianUid);
+        w.WriteBytes(Slot(rune));
+        return w.ToArray();
     }
 
     public static byte[] Renamed(ulong guardianUid, string name, BagOperation itemChange, Encoding encoding)

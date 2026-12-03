@@ -62,7 +62,7 @@ public static class DisguiseRules
 
     public static bool IsDress(int type) => type >= FirstDressType && type <= LastDressType;
 
-    public static bool IsFemale(int characterType) => (characterType & 1) != 0;
+    public static bool IsFemale(int characterType) => CharacterTypeTable.IsFemale(characterType);
 
     public static int DressType(int dressIndex, int characterType) =>
         FirstDressType + (Math.Max(dressIndex, 1) - 1) * DressTypesPerIndex + characterType;

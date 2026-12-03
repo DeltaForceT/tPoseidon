@@ -42,6 +42,7 @@ public static class IncomingHits
     public const uint FlagEarthCounter = 0x40;
     public const uint FlagWindCounter = 0x80;
     public const uint CounterFlags = FlagWaterCounter | FlagElectricCounter | FlagFireCounter | FlagEarthCounter | FlagWindCounter;
+    public const uint FlagGhostReturned = 0x100;
     public const uint FlagUnabsorbable = 0x1000;
     public const uint FlagUnabsorbableOther = 0x2000;
     public const uint FlagMultiHit = 0x8000;
@@ -183,10 +184,23 @@ public static class IncomingHits
             {
                 counters.Add(new CounterStrike(
                     effect,
-                    WireLimits.Saturate(effect.Amount * CounterShare),
+                    WireLimits.Saturate((effect.Amount + effect.ElementAttack) * CounterShare),
                     effect.Action?.Value(SkillEffectKinds.ApplyRatioColumn) ?? 0f,
                     owner.Ma - (owner.Ac + owner.Lk),
                     kind.CounterElement));
+            }
+        }
+        if (!owner.IsMonster && (hit.Element & SkillActions.DarkElement) != 0 && (hit.Flags & FlagGhostReturned) == 0)
+        {
+            foreach (var effect in held)
+            {
+                if (!effect.IsApplied || !effect.Kind.ReturnsDarkHits || effect.Action is not { } ghostRow) continue;
+                counters.Add(new CounterStrike(
+                    effect,
+                    ghostRow.Amount(ObjectEffects.FieldPowerColumn) ?? 0,
+                    ghostRow.Value(ObjectEffects.GhostRatioColumn) ?? 0f,
+                    MonsterSkills.MagicLoss,
+                    SkillActions.DarkElement));
             }
         }
         return new HitInterception(hit, shields, reflections, counters);

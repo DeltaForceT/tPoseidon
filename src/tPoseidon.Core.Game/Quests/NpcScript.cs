@@ -1,3 +1,5 @@
+using tPoseidon.Core.Game.Characters;
+
 namespace tPoseidon.Core.Game.Quests;
 
 public enum NpcScriptOperation
@@ -252,7 +254,7 @@ public static class NpcScript
     public static int GenderResult(int characterType, int argCount)
     {
         if (argCount != GenderCheckArgs || characterType < 1 || characterType > HighestGenderedCharacterType) return Refused;
-        return characterType % 2 == 0 ? 1 : 2;
+        return CharacterTypeTable.IsMaleClass(characterType) ? 1 : 2;
     }
 
     public const int SkillListAboveRange = 2;

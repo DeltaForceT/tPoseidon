@@ -42,7 +42,7 @@ internal sealed class CharacterPetReinforceController
     public async Task ReinforceAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Upgrade != UpgradeWindow.PetLevelUp || player.Character is not { } character) return;
+        if (player.Character is not { } character) return;
         if (!CharacterPetReinforceFrames.TryReadRequest(payload.Span, out var request))
         {
             Log(player, $"request of {payload.Length} bytes not read");

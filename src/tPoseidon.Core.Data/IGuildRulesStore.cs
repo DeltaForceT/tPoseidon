@@ -20,6 +20,8 @@ public static class GuildRules
     public const byte MasterGrade = 1;
     public const byte NewMemberGrade = 7;
     public const string MasterNick = "Master";
+    public const string DissolveNoticeContent = "3";
+    public const string LeaveNoticePrefix = "4 ";
 
     public const byte DissolvePenalty = 0;
     public const byte LeavePenalty = 1;
@@ -34,7 +36,6 @@ public static class GuildRules
     public const int NoticesShown = 3;
     public const int NoticeNotFound = 101;
     public const int MemberNotFound = 102;
-    public const short CommissionedRight = 63;
     public const int MissingGuild = 101;
     public const int PasswordMismatch = 102;
     public const int RenameTooYoung = 102;
@@ -163,9 +164,11 @@ public interface IGuildRulesStore
 
     int UpdateAuth(uint guildCode, byte[] table);
 
-    int UpdateMember(uint guildCode, ulong characterId, byte? gradeCode, string? nick);
+    int UpdateMemberInfo(ulong characterId, byte oldGrade, byte newGrade, string nick, int plusPoint);
 
     int AddMemberSmsPoint(ulong characterId);
+
+    int AddMemberLoginPoint(ulong characterId);
 
     IReadOnlyList<GuildLogEntry> History(uint guildCode);
 

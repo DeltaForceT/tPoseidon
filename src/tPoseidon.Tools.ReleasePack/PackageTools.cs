@@ -13,40 +13,74 @@ internal static class PackageTools
     private const uint MachOFatMagic = 0xBEBAFECA;
     private const int CommitHashLength = 40;
 
-    public static void Publish(string repoRoot, string project, string rid, string output, BuildIdentity identity, IEnumerable<string> properties)
+    public static void PublishAll(string repoRoot, IReadOnlyList<PublishItem> items, BuildIdentity identity)
     {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var artifacts = Path.Combine(repoRoot, "artifacts");
+        Directory.CreateDirectory(artifacts);
+        var projectFile = Path.Combine(artifacts, "publish.proj");
+        File.WriteAllText(projectFile, PublishProject(repoRoot, items, identity), new System.Text.UTF8Encoding(false));
         var info = new ProcessStartInfo("dotnet")
         {
             UseShellExecute = false,
             WorkingDirectory = repoRoot,
         };
-        foreach (var argument in new[]
-        {
-            "publish", Path.Combine(repoRoot, project),
-            "--configuration", "Release",
-            "--runtime", rid,
-            "--self-contained", "true",
-            "--output", output,
-            "--nologo",
-            "--verbosity", "quiet",
-            "-p:Version=" + identity.Version,
-            "-p:SourceRevisionId=" + identity.Commit,
-            "-p:BuildTag=" + identity.Tag,
-            "-p:DebugType=none",
-            "-p:DebugSymbols=false",
-            "-p:SatelliteResourceLanguages=en",
-        }.Concat(properties))
+        foreach (var argument in new[] { "msbuild", projectFile, "-restore", "-t:PublishAll", "-nologo", "-verbosity:quiet", "-tl:off" })
         {
             info.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(info) ?? throw new InvalidOperationException("dotnet publish did not start.");
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("dotnet msbuild did not start.");
         process.WaitForExit();
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"dotnet publish {project} -r {rid} failed (exit {process.ExitCode}).");
+            throw new InvalidOperationException($"Publishing {string.Join(", ", items.Select(item => Path.GetFileNameWithoutExtension(item.Project) + " " + item.Rid))} failed (exit {process.ExitCode}).");
         }
     }
+
+    public static string PublishProject(string repoRoot, IReadOnlyList<PublishItem> items, BuildIdentity identity)
+    {
+        var common = string.Join(';', new[]
+        {
+            "Configuration=Release",
+            "SelfContained=true",
+            "_IsPublishing=true",
+            "Version=" + identity.Version,
+            "SourceRevisionId=" + identity.Commit,
+            "BuildTag=" + identity.Tag,
+            "DebugType=none",
+            "DebugSymbols=false",
+            "SatelliteResourceLanguages=en",
+            "ContinuousIntegrationBuild=true",
+            "Deterministic=true",
+            "RunAnalyzers=false",
+        });
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine("<Project>");
+        builder.AppendLine("  <ItemGroup>");
+        foreach (var item in items)
+        {
+            var output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(item.Output)) + Path.DirectorySeparatorChar;
+            var properties = string.Join(';', new[] { "RuntimeIdentifier=" + item.Rid, "PublishDir=" + output }.Concat(item.Properties));
+            builder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"    <App Include=\"{Escape(Path.Combine(repoRoot, item.Project))}\" Props=\"{Escape(properties)}\" />");
+        }
+
+        builder.AppendLine("  </ItemGroup>");
+        builder.AppendLine("  <Target Name=\"Restore\">");
+        builder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"    <MSBuild Projects=\"%(App.FullPath)\" Targets=\"Restore\" Properties=\"{Escape(common)};%(App.Props);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())\" />");
+        builder.AppendLine("  </Target>");
+        builder.AppendLine("  <Target Name=\"PublishAll\">");
+        builder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"    <MSBuild Projects=\"%(App.FullPath)\" Targets=\"Publish\" Properties=\"{Escape(common)};%(App.Props)\" />");
+        builder.AppendLine("  </Target>");
+        builder.AppendLine("</Project>");
+        return builder.ToString();
+    }
+
+    private static string Escape(string value) => System.Security.SecurityElement.Escape(value) ?? "";
 
     public static string GitHead(string repoRoot)
     {

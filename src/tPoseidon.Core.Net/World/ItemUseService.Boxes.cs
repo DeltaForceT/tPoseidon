@@ -30,6 +30,11 @@ public sealed partial class ItemUseService
     {
         if (!KeyBoxFrames.TryReadConfirm(payload.Span, out var boxUid, out var keyUid)) return;
         if (_player.Character() is not { } character) return;
+        if (_player.StateWordSet?.Invoke() == true)
+        {
+            await RefuseKeyBoxAsync(KeyBoxRefusal.Failed, ct).ConfigureAwait(false);
+            return;
+        }
         var heldBox = Held(character, boxUid);
         var keyGiven = keyUid != 0;
         var heldKey = keyGiven ? Held(character, keyUid) : null;

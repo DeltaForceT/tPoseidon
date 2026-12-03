@@ -139,6 +139,8 @@ public sealed record SkillEffectKind(
 
     public string? SlowColumn { get; init; }
 
+    public string? SpeedRatioColumn { get; init; }
+
     public string? MemberAmountColumn { get; init; }
 
     public int PeriodMs { get; init; }
@@ -185,6 +187,10 @@ public sealed record SkillEffectKind(
     public bool ReflectsMagic { get; init; }
 
     public bool ReflectsAttackerLife { get; init; }
+
+    public bool ReturnsDarkHits { get; init; }
+
+    public bool FreeMotionImmune { get; init; }
 
     public string? ReflectColumn { get; init; }
 
@@ -682,7 +688,7 @@ public static class SkillEffectKinds
         new(SkunkBag, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, SecondsColumn, OnTarget: true)
         {
             Holds = true, HoldDelayMs = SkunkBagDelayMs, Periodic = SkillPeriodicHit.DelayedHold, PeriodMs = SkunkBagDelayMs,
-            PlayerCondition = MonsterSkills.StunnedCondition, HeldDebuff = true,
+            PlayerCondition = MonsterSkills.StunnedCondition, HeldDebuff = true, FreeMotionImmune = true,
         },
         new(Bind, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false)
         {
@@ -838,10 +844,11 @@ public static class SkillEffectKinds
         new(ObjectEffects.InsulatorDo, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false, ObjectEffects.SecondColumn)
         {
             HeaderClass = 0,
+            ResistsSkills = new[] { 4301 },
         },
         new(ObjectEffects.DarkGhost, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false)
         {
-            HeaderClass = 0,
+            HeaderClass = 0, ReturnsDarkHits = true,
         },
         new(ObjectEffects.FastLoad, NoStat, SkillEffectRule.NoChange, SkillEffectTail.RadiusPercent, RatioColumn, OnTarget: false)
         {
@@ -968,7 +975,7 @@ public static class SkillEffectKinds
         },
         new(MonsterSkills.Berserk, StatAp, SkillEffectRule.RatioOfBase, SkillEffectTail.Mode, RatioColumn, OnTarget: false, MonsterSkills.SecondsColumn)
         {
-            HeaderClass = 0, GrantsTm = false,
+            HeaderClass = 0, GrantsTm = false, SpeedRatioColumn = MonsterSkills.SpeedRatioColumn,
         },
         new(MonsterSkills.WaterNet, StatDx, SkillEffectRule.Flat, SkillEffectTail.Mode, RatioColumn, OnTarget: true, MonsterSkills.SecondsColumn)
         {

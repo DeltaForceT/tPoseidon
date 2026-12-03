@@ -11,6 +11,9 @@ public static class MonsterLifeBarrier
         && (hit.Flags & IncomingHits.FlagBarrier) == 0
         && hit.Kind is not (IncomingHits.KindMiss or IncomingHits.KindGuarded or IncomingHits.KindBlockedByGuard or IncomingHits.KindAbsorbed);
 
+    public static HitReflection Returned(long reflected, uint flags) =>
+        new(reflected, IncomingHits.PhysicalType, IncomingHits.KindUntouchableOther, 0, flags);
+
     public static long Reflection(long damage, long ownerTotalHp, long attackerHp, float ratio)
     {
         if (ownerTotalHp <= 0 || attackerHp <= LeftAlive) return 0;

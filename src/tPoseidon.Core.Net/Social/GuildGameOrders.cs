@@ -4,7 +4,7 @@ using tPoseidon.Core.Net.World;
 
 namespace tPoseidon.Core.Net.Social;
 
-public sealed record GuildEnterMatch(uint RoomKey, uint GuildCode, uint MapChoice, byte NoLadderFlag, string AcId, byte GameType, string GuildName, IReadOnlyList<ulong> Members, GuildLeagueRecord League, byte ScoreGoal = 0, int Ladder = 0);
+public sealed record GuildEnterMatch(uint RoomKey, uint GuildCode, uint MapChoice, byte NoLadderFlag, string AcId, byte GameType, string GuildName, IReadOnlyList<ulong> Members, GuildLeagueRecord League, byte Goal = 0, int Ladder = 0);
 
 public sealed record GuildMatchSideResult(uint GuildCode, byte Count, ushort Kills, ushort Deaths, string Name);
 
@@ -117,7 +117,7 @@ public static class GuildGameOrders
         w.WriteInt32(order.League.Battles);
         w.WriteInt32(order.League.Wins);
         w.WriteInt32(order.League.Losses);
-        w.WriteByte(order.ScoreGoal);
+        w.WriteByte(order.Goal);
         return w.ToArray();
     }
 
@@ -142,8 +142,8 @@ public static class GuildGameOrders
         for (var index = 0; index < count; index++) members[index] = r.ReadUInt64();
         var ladder = r.ReadInt32();
         var league = new GuildLeagueRecord(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
-        var scoreGoal = r.Remaining >= 1 ? r.ReadByte() : (byte)0;
-        return new GuildEnterMatch(key, guild, map, noLadderFlag, acId, gameType, guildName, members, league, scoreGoal, ladder);
+        var goal = r.Remaining >= 1 ? r.ReadByte() : (byte)0;
+        return new GuildEnterMatch(key, guild, map, noLadderFlag, acId, gameType, guildName, members, league, goal, ladder);
     }
 
     public static byte[] LobbyNotice(byte gameType, uint mapChoice, string guildName, int count, ushort averageLevel, Encoding text)

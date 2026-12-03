@@ -26,7 +26,6 @@ public static class GuildGameFrames
     public const ushort KillKindPlayer = 1;
     public const ushort KillKindMonster = 3;
     public const int BossTallyPad = 2;
-    public const byte SummonTrailer = 0;
 
     public const int ResultRowValues = 8;
     public const int ResultTailValues = 4;
@@ -73,12 +72,11 @@ public static class GuildGameFrames
 
     public static byte[] MonsterSummon(byte triggerId, byte flag, ushort team0Monster, ushort team1Monster)
     {
-        var w = new PacketWriter(7);
+        var w = new PacketWriter(6);
         w.WriteByte(triggerId);
         w.WriteByte(flag);
         w.WriteUInt16(team0Monster);
         w.WriteUInt16(team1Monster);
-        w.WriteByte(SummonTrailer);
         return w.ToArray();
     }
 

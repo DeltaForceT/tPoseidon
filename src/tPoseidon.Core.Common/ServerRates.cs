@@ -40,7 +40,11 @@ public sealed class ServerRates
         public ulong MaxGalder { get; init; }
         public ulong MaxBankGalder { get; init; }
 
+        public const long KrWalletCap = 2_100_000_000;
+
         public static long Limit(ulong cap) => cap == 0 ? long.MaxValue : (long)Math.Min(cap, long.MaxValue);
+
+        public static long WalletLimit(ulong cap) => cap == 0 ? KrWalletCap : Limit(cap);
     }
 
     public sealed class CombatSection

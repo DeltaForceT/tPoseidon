@@ -2,6 +2,63 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.1-beta
+
+This release brings updates that download only the files that changed, a round of fixes from your reports (guild member grades and the apply button, Antares missions, M Guard and M Dark Barrier, buffs across map changes, the Guardian Secret Resonance points and runes, the Abyss Key and Mind's Eye quest NPCs) and the first results of a rule-by-rule check of the game server against the KR Server: skills, the EXP potion, guilds, the guild game, camp shop, composing and pets. Most reports come from kurotabi-dev, and the quest NPC and Guardian reports from LHH295. Thank you both. **This release changes the database** (migration 099 lets the quest history store mission entries, quest type 10, for the daily mission limit); back up your database before you update.
+
+### Added
+
+- Updates download only the changed files. A release now carries a signed list of its files and a patch package with the files that changed since the previous release; a changed file is sent as a small binary difference from the installed one when that is at most half its size. The updater checks every rebuilt file against the signed list and falls back to the full package when anything does not match. The backup before an update is skipped when the update has no database migration. Updating from 0.91.0 still downloads the full package, because 0.91.0 does not know patch packages yet; later updates use them.
+- The release packages are built faster, and a rebuild of unchanged code gives byte-identical libraries, which keeps the patches small.
+
+### Fixed
+
+#### Guilds
+
+- Member grade (SubMaster, Secretary) and alias edits in member management were ignored and reverted at once (issue 463, kurotabi-dev): each member of a batch is processed once and the reply carries every change.
+- A character without a guild got no apply button in the guild detail window after a guild was dissolved (issue 340, kurotabi-dev): the master gets the dissolve notice, then every online member, the master included, gets the guild info record, as on the KR Server.
+- Guild apply tells the applicant whether the master is online and notifies the volunteer managers. A password change checks the old password first. Manager Settings need the full rights. Leaving the guild stops the member state updates and leaves the offline master a notice, and logging in adds the guild join point.
+- Firing a member refreshes every online member only when someone was removed, a deathmatch can only be made by an officer, and a refused member edit says what was refused.
+- Guild game: the match end rules, timers and goals follow the KR Server, room errors, the monster summon and the reward rows are sent in the KR layout.
+
+#### Missions and quests
+
+- Leaving an Antares mission map early left the timer and monster count windows open (issue 327, kurotabi-dev): the mission result is sent and the windows close. Missions with a daily entry limit count your entries per day, as on the KR Server.
+- Eclipse, the Mind's Eye daily quest NPC, was missing (issue 461, LHH295): it stands in every town all day again, and the Shadow Sanctuary entrance is its own NPC in each town.
+- The Abyss Key quest NPCs had no dialogue (issue 462, LHH295): dialogue tables are found by the name the NPC or quest gives, which also brings back the dialogue of the Chusok 2008 quest NPC.
+
+#### Skills, buffs and monsters
+
+- M Guard and M Dark Barrier were bypassed by most player attack skills (issue 447, kurotabi-dev): multi-hit and special skills (Double Hammer, Over Swing, Tornado Bomb, the chain skills, double gun shots, throwing knives and the PvP area chain) go through the monster's guard as one hit, and Chain of Knives and Up Throw use one guard charge per knife.
+- Elemental counter buffs stayed after their shield ran out during a map change, and some casts that replace themselves still sent a start frame (issue 464, kurotabi-dev): a counter ends with its shield on every path.
+- Combat self-buffs stayed active after warping into a town (issue 465, kurotabi-dev): a warp keeps only the effects the KR Server keeps for that kind of map.
+- Elemental counters add three times the owner's elemental attack to their power, as on the KR Server.
+- Impelling Rage and Power Charging hit 1.56 times too hard: the charge power is divided by 800, not 512.
+- Strong Mind now resists Entrancing Wink, and the monster Dark Barrier returns its hit as the KR reflect kind.
+- Monster Berserk speeds the monster up for its duration. Dark Ghost strikes back with a dark magic hit when its owner is hit by darkness. Skunk Bag does not hold a player carrying the free motion scroll. The monster Buff Canceller strips one buff at a time with its extra damage, instead of all at once.
+- Boss appeared and died markers carry the KR byte layout.
+
+#### Guardians and the Secret Resonance
+
+- The Secret Resonance points went past the cap and the first skill runes could not be equipped (issue 460, LHH295): each special type stops at 1,000 points, so the egg stops glowing, and rune stones fill the chosen skill slot of the Guardian.
+- Guardian lock-on speech and marks, the order and equip checks, the rename name filter and the key box follow the KR Server.
+
+#### Items, EXP and shops
+
+- The EXP and TM potion works like the KR Server: it is an accessory, wearing it raises the EXP and TM rates and taking it off returns them, and kills (not quest rewards) get the bonus. The three drinkable EXP items no longer give a timed bonus, because the KR Server gives none.
+- Per-map EXP and TM event rates from the server settings are applied, and the rate display is refreshed at the moments the KR Server refreshes it.
+- Bullet items can be used. Money items are capped at 2,100,000,000 in the wallet by default, and a refused money item answers once.
+- Finding a player (the locate command) answers with their location or that they are not connected.
+- The camp shop: buying a camp good puts it in your camp item list, the camp purchase window and its bought list work, and failing reads answer instead of leaving the window waiting.
+- Pet retraining, composing, recycling and their windows check things in the KR order and give the KR refusals. Opening a purchase shop you are already in and a pet reinforce with no window open are answered.
+
+#### Characters and servers
+
+- Couple making, the wedding view, the NPC gender check and the party gender flag use the KR character type table for male and female.
+- Changing to a third job at the skill master uses the job index of the KR Server.
+- A refused login, a refused zone entry and a cancelled zone change are answered instead of leaving the client waiting. A warp to a zone that is not in the routing file still goes to the default game server.
+- What's new keeps its width after Changelog history and Back.
+
 ## 0.91.0-beta
 
 This release adds the What's new window to the panel, a round of guild fixes (the guild windows, renaming and handing over the guild, Manager Settings) and a long list of fixes for missions, instances, parties, monsters and guardians. Almost every report below comes from kurotabi-dev, who keeps going through the game server one system at a time. Thank you, kurotabi-dev. The Guardian Secret Resonance report comes from 하율 on Discord. This release does not change the database.

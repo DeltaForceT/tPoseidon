@@ -5,7 +5,7 @@ public sealed record GuildGameRewardEntry(int Score, int IconNo, IReadOnlyList<(
 public sealed record GuildGameRewardTables(IReadOnlyList<GuildGameRewardEntry> Rows)
 {
     public const string Table = "GuildGameRewardInfo";
-    public const int ItemColumns = 3;
+    public const int ItemColumns = 8;
 
     public static GuildGameRewardTables Empty { get; } = new(Array.Empty<GuildGameRewardEntry>());
 

@@ -17,7 +17,28 @@ public sealed class LeaveZoneAckHandler : IInterServerHandler
             return;
         }
 
-        var destOwner = ctx.ResolveGameServer(leave.ToZone);
+        var destTarget = ctx.ResolveGameServer(leave.ToZone);
+        ushort destIdx = destTarget.ServerIndex;
+        if (!ctx.Host.TryGetSibling(destIdx, out var destSession))
+        {
+            if (destIdx == ServerIdentity.Game2.ServerIndex &&
+                ctx.Host.TryGetSibling(ServerIdentity.Game1.ServerIndex, out destSession))
+            {
+                destIdx = ServerIdentity.Game1.ServerIndex;
+            }
+            else
+            {
+                destSession = null;
+            }
+        }
+
+        if (!ZoneTransferRules.LeaveAllowed(leave, destSession is not null))
+        {
+            await session.SendAsync(ZoneTransferRules.Cancel(InterServerOpcode.McmdLeaveZoneAckCancel, frame, leave.CharUid), ct).ConfigureAwait(false);
+            ctx.Log($"LeaveZone char 0x{leave.CharUid:X16} -> zone {leave.ToZone} refused; sent McmdLeaveZoneAckCancel");
+            return;
+        }
+
         var leaveAck = new LeaveZoneAck
         {
             CharUid = leave.CharUid,
@@ -26,7 +47,7 @@ public sealed class LeaveZoneAckHandler : IInterServerHandler
             StartY = leave.StartY,
             ChangeType = leave.ChangeType,
             DestServerIp = 0,
-            DestServerPort = destOwner.GameListenPort,
+            DestServerPort = destTarget.GameListenPort,
         };
         var ackFrame = new InterServerFrame
         {
@@ -42,21 +63,6 @@ public sealed class LeaveZoneAckHandler : IInterServerHandler
         };
         await session.SendAsync(ackFrame, ct).ConfigureAwait(false);
         ctx.Log($"LeaveZone char 0x{leave.CharUid:X16} -> zone {leave.ToZone}; sent McmdLeaveZoneAckOk");
-
-        var destTarget = ctx.ResolveGameServer(leave.ToZone);
-        ushort destIdx = destTarget.ServerIndex;
-        if (!ctx.Host.TryGetSibling(destIdx, out var destSession))
-        {
-            if (destIdx == ServerIdentity.Game2.ServerIndex &&
-                ctx.Host.TryGetSibling(ServerIdentity.Game1.ServerIndex, out destSession))
-            {
-                destIdx = ServerIdentity.Game1.ServerIndex;
-            }
-            else
-            {
-                destSession = null;
-            }
-        }
 
         if (destSession is not null)
         {

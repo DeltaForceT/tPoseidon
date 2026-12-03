@@ -14,6 +14,7 @@ public static class GuildGameRules
     public const byte ResultNoScore = 0;
     public const byte ResultDraw = 2;
     public const byte ResultDecided = 3;
+    public const byte ReasonNone = 0;
     public const byte ReasonTimeUp = 1;
     public const byte ReasonScoreGoal = 2;
     public const byte ReasonNoFighters = 3;
@@ -164,21 +165,7 @@ public sealed class MonsterMatch
         }
     }
 
-    public MatchEnd? InstantEnd()
-    {
-        for (var team = 0; team < GuildGameRules.Teams; team++)
-        {
-            if (ScoreGoal > 0 && TeamScore[team] >= ScoreGoal) return new MatchEnd(GuildGameRules.WinnerCode(team), GuildGameRules.ResultDecided, GuildGameRules.ReasonScoreGoal);
-        }
-        for (var team = 0; team < GuildGameRules.Teams; team++)
-        {
-            if (_fighters.All(fighter => fighter.Team != team) && _fighters.Any(fighter => fighter.Team != team))
-            {
-                return new MatchEnd(GuildGameRules.WinnerCode(1 - team), GuildGameRules.ResultDecided, GuildGameRules.ReasonNoFighters);
-            }
-        }
-        return null;
-    }
+    public bool GoalReached(int team) => TeamScore[team] >= ScoreGoal;
 
     public MatchEnd TimeUp()
     {

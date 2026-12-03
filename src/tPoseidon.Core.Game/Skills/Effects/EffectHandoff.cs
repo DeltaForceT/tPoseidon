@@ -33,9 +33,11 @@ public sealed class EffectHandoff
     }
 
     public IReadOnlyList<SkillEffect> Take(
-        ulong characterId, DateTimeOffset now, TimeSpan timeToLive, ushort ownerEntityId, Func<ushort> newObjectId)
+        ulong characterId, DateTimeOffset now, TimeSpan timeToLive, ushort ownerEntityId, Func<ushort> newObjectId,
+        int destinationMapType, Func<int, int> skillOptionOf)
     {
         ArgumentNullException.ThrowIfNull(newObjectId);
+        ArgumentNullException.ThrowIfNull(skillOptionOf);
         (DateTimeOffset At, ushort OwnerEntityId, IReadOnlyList<SkillEffect> Effects) held;
         lock (_gate)
         {
@@ -44,11 +46,14 @@ public sealed class EffectHandoff
         var away = now - held.At;
         if (away > timeToLive) return Array.Empty<SkillEffect>();
         var awayMs = (int)Math.Max(0, away.TotalMilliseconds);
+        var ended = held.Effects.Where(effect => effect.RemainingMs - awayMs <= 0).ToList();
+        var arriving = held.Effects
+            .Where(effect => effect.RemainingMs - awayMs > 0 && !WarpEffectFilter.Discards(skillOptionOf(effect.SkillId), destinationMapType))
+            .ToList();
         var restored = new List<SkillEffect>();
-        foreach (var effect in held.Effects)
+        foreach (var effect in EffectEndRules.Settled(arriving, ended))
         {
             var remaining = effect.RemainingMs - awayMs;
-            if (remaining <= 0) continue;
             restored.Add(new SkillEffect
             {
                 ObjectId = newObjectId(),

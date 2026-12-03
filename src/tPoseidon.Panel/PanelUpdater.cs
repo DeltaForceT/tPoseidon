@@ -128,12 +128,13 @@ public sealed class PanelUpdater : IDisposable
 
         Running = true;
         _cancel = new CancellationTokenSource();
-        SetStatus($"Downloading tPoseidon {offer.Version}...");
+        var what = offer.Patches is { Count: > 0 } ? $"the changed files of tPoseidon {offer.Version}" : $"tPoseidon {offer.Version}";
+        SetStatus($"Downloading {what}...");
         try
         {
             var service = Service(settings);
             var panel = _host.Paths.AppExecutable("tPoseidon.Panel");
-            var progress = new Progress<double>(done => SetStatus($"Downloading tPoseidon {offer.Version}: {done:P0}"));
+            var progress = new Progress<double>(done => SetStatus($"Downloading {what}: {done:P0}"));
             await service.InstallAsync(
                 offer,
                 service.OptionsFor(true, panel),

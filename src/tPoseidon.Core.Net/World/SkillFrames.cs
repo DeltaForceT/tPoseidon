@@ -193,6 +193,15 @@ public static class SkillFrames
         return w.ToArray();
     }
 
+    public static byte[] ObjectHit(ushort objectId, ushort targetEntityId, SkillHit hit)
+    {
+        var w = new PacketWriter(sizeof(ushort) + HitResultSize);
+        w.WriteUInt16(objectId);
+        w.WriteBytes(HitResult(targetEntityId, hit).AsSpan(sizeof(ushort)));
+        w.WriteUInt16(targetEntityId);
+        return w.ToArray();
+    }
+
     public static byte[] VisibilityMask(ushort entityId, uint mask)
     {
         var w = new PacketWriter(6);
@@ -401,7 +410,7 @@ public static class SkillFrames
         var header = EffectHeader(
             strike.AttackerEntityId, strike.AttackerEntityId, (ushort)skill.ActionId,
             (sbyte)skill.Row.EsClass, (ushort)skill.Id, (ushort)skill.Row.EState);
-        var tail = PolarBearSkillFrames.HitsTail(strike.TargetEntityId, outcome.Hits.Select(hit => new PolarBearHit(hit.Damage, hit.Kind)).ToList());
+        var tail = PolarBearSkillFrames.HitsTail(strike.TargetEntityId, outcome.SentHits.Select(hit => new PolarBearHit(hit.Damage, hit.Kind)).ToList());
         frames.Add(new(Opcode.S2C_OP_00E0_TBD, [.. header, .. tail], blockId, SwingAudience.Everyone));
         AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, outcome.Sum, outcome.Landed), blockId, additions);
         AppendBlockEnd(frames, blockId, afterBlock);
@@ -415,7 +424,7 @@ public static class SkillFrames
         ChainTail tail, ushort targetEntityId, (int X, int Y) casterAt, (int X, int Y) targetAt, IReadOnlyList<ChainVictim> victims)
     {
         ArgumentNullException.ThrowIfNull(victims);
-        var w = new PacketWriter(16 + victims.Sum(victim => 4 + ChainSlotSize * victim.Hits.Count));
+        var w = new PacketWriter(16 + victims.Sum(victim => 4 + ChainSlotSize * victim.SentHits.Count));
         switch (tail)
         {
             case ChainTail.TargetPointsThenSlots:
@@ -424,18 +433,18 @@ public static class SkillFrames
                 w.WriteUInt16((ushort)casterAt.Y);
                 w.WriteUInt16((ushort)targetAt.X);
                 w.WriteUInt16((ushort)targetAt.Y);
-                if (victims.Count > 0) WriteChainSlots(w, victims[0].Hits);
+                if (victims.Count > 0) WriteChainSlots(w, victims[0].SentHits);
                 break;
             case ChainTail.SlotsOnly:
-                if (victims.Count > 0) WriteChainSlots(w, victims[0].Hits);
+                if (victims.Count > 0) WriteChainSlots(w, victims[0].SentHits);
                 break;
             case ChainTail.VictimsWithSlots:
                 w.WriteByte((byte)victims.Count);
                 foreach (var victim in victims)
                 {
                     w.WriteUInt16(victim.EntityId);
-                    w.WriteByte((byte)victim.Hits.Count);
-                    WriteChainSlots(w, victim.Hits);
+                    w.WriteByte((byte)victim.SentHits.Count);
+                    WriteChainSlots(w, victim.SentHits);
                     w.WriteByte(0);
                 }
                 break;
@@ -489,7 +498,7 @@ public static class SkillFrames
         return frames;
     }
 
-    public static IReadOnlyList<SwingFrame> EncodeStandaloneHit(PlayerStrike strike, SkillHit hit, SwingAdditions additions)
+    public static IReadOnlyList<SwingFrame> EncodeStandaloneHit(PlayerStrike strike, SkillHit hit, SwingAdditions additions, ushort returnObjectId = 0)
     {
         ArgumentNullException.ThrowIfNull(additions);
         var frames = new List<SwingFrame>();
@@ -501,6 +510,11 @@ public static class SkillFrames
             ? MonsterHitRecord(strike.TargetEntityId, strike.AttackerEntityId, hit)
             : null;
         AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit), MeleeSwingFrames.NoBlock, additions, counterRecord);
+        if (returnObjectId != 0)
+        {
+            frames.Insert(frames.FindIndex(frame => frame.Opcode == Opcode.S2C_OP_002A_TBD) + 1,
+                new(Opcode.S2C_OBJECT_VICTIMS, ObjectHit(returnObjectId, strike.TargetEntityId, hit), MeleeSwingFrames.NoBlock, SwingAudience.Everyone));
+        }
         return frames;
     }
 

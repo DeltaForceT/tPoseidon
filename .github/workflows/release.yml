@@ -1,81 +1,31 @@
-name: Release
+name: Release check
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to check, for example v0.92.0-beta"
+        required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Package and publish
+  check:
+    name: Check the signed assets
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 10
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Work out the version
+      - name: List the release assets
         run: |
-          version="${TAG#v}"
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-            echo "The tag $TAG is not a version like v0.55.0-beta" >&2
-            exit 1
-          fi
-          core="${version%%-*}"
-          short="${core%.0}"
-          if [ "$version" = "$core" ]; then
-            title="v$short"
-          else
-            suffix="${version#*-}"
-            title="v$short ${suffix^}"
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "TITLE=$title" >> "$GITHUB_ENV"
-
-      - name: Package for Windows and Linux
-        run: >
-          dotnet run --configuration Release --project src/tPoseidon.Tools.ReleasePack --
-          --version "$VERSION" --rid win-x64,linux-x64 --output artifacts/release
-
-      - name: Write the checksums
-        working-directory: artifacts/release
-        run: sha256sum *.zip *.tar.gz > "tposeidon-$VERSION-SHA256SUMS.txt"
-
-      - name: Extract the release notes
-        run: |
-          awk -v version="$VERSION" '
-            $0 ~ "^## " version "$" { found = 1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "CHANGELOG.md has no section for $VERSION" >&2
-            exit 1
-          fi
-
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          flags=""
-          case "$VERSION" in
-            *-*) flags="--prerelease" ;;
-          esac
-          gh release create "$TAG" artifacts/release/* \
-            --title "$TITLE" \
-            --notes-file release-notes.md \
-            --verify-tag \
-            $flags
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | sort > assets.txt
+          cat assets.txt
+          for required in SHA256SUMS SHA256SUMS.sig; do
+            if ! grep -qx "$required" assets.txt; then
+              echo "The release $TAG has no $required, so panels will not install it." >&2
+              exit 1
+            fi
+          done

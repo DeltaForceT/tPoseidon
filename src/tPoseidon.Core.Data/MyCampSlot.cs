@@ -22,6 +22,8 @@ public sealed record MyCampItem
     public byte SellType { get; init; }
 }
 
+public sealed record MyCampMove(DateTimeOffset UseDate, DateTimeOffset? LimitDate);
+
 public sealed record MyCampDeco
 {
     public required ulong SlotCode { get; init; }

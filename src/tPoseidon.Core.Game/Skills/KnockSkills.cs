@@ -20,7 +20,7 @@ public static class KnockSkills
     public const int WalkStep = 16;
 
     private const int DistanceBase = 40;
-    private const double PowerDivisor = 512.0;
+    private const double PowerDivisor = 800.0;
 
     public static bool IsSelf(int actionId) => actionId is ImpellingRage or PowerCharging;
 

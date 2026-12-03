@@ -98,25 +98,58 @@ public static class ShadowSanctuaryRows
             ["34", "3", "64791", "1", "5", "Advanced Turret Control Stone"],
         ]);
 
-    public static readonly IReadOnlyList<LibConfigFieldPatch> TimerNpcs =
+    public const string EclipseType = "17176";
+    public const string SanctuaryNpcType = "1176";
+    public const string EclipsePosition = "72";
+
+    public static readonly IReadOnlyList<LibConfigRowPatch> TownNpcs =
     [
-        new("NpcTalk_Seabed_Town", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "800", ["TimerID"] = "800", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Relics_Town", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "801", ["TimerID"] = "801", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Swamp_Town", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "802", ["TimerID"] = "802", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Wharf", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "803", ["TimerID"] = "803", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Path_Wharf_Town", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "804", ["TimerID"] = "804", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Volcano", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "805", ["TimerID"] = "805", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Snow_Town", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "806", ["TimerID"] = "806", ["MinimapMarkType"] = "6" }),
-        new("NpcTalk_Path_NE", "Type", "17176", new Dictionary<string, string> { ["TeleportId"] = "807", ["TimerID"] = "807", ["MinimapMarkType"] = "6" }),
+        TownEntrance("NpcTalk_Seabed_Town", 800, "NpcMsg_Seabed_Npc177_Sd"),
+        TownEntrance("NpcTalk_Relics_Town", 801, "NpcMsg_Relics_Town_Npc177_Sd"),
+        TownEntrance("NpcTalk_Swamp_Town", 802, "NpcMsg_Swamp_Town_Npc177_Sd"),
+        TownEntrance("NpcTalk_Wharf", 803, "NpcMsg_Wharf_Npc177_Sd"),
+        TownEntrance("NpcTalk_Path_Wharf_Town", 804, "NpcMsg_Path_Wharf_Npc177_Sd"),
+        TownEntrance("NpcTalk_Volcano", 805, "NpcMsg_Volcano_Npc177_Sd"),
+        TownEntrance("NpcTalk_Snow_Town", 806, "NpcMsg_Snow_Town_Npc177_Sd"),
+        TownEntrance("NpcTalk_Path_NE", 807, "NpcMsg_Path_NE_Npc177_Sd"),
     ];
 
-    public static IReadOnlyList<LibConfigRowPatch> Patches { get; } = [MapInfo, MonsterScenario, TimeTable, Teleport, HarconNpcs, HarconShop];
+    public static readonly IReadOnlyList<LibConfigFieldPatch> EclipseRows = TownNpcs
+        .Select(patch => new LibConfigFieldPatch(patch.Table, "Type", EclipseType, new Dictionary<string, string> { ["TeleportId"] = "0", ["TimerID"] = "0", ["MinimapMarkType"] = "0" }))
+        .ToList();
+
+    private static LibConfigRowPatch TownEntrance(string table, int timerId, string msgTable)
+    {
+        var template = HarconNpcs.Rows[0];
+        var row = template.Select(value => value == " " ? " " : "0").ToList();
+        void Set(string field, string value) => row[HarconNpcs.Fields.ToList().IndexOf(field)] = value;
+        Set("Type", SanctuaryNpcType);
+        Set("PosId", EclipsePosition);
+        Set("TeleportId", timerId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Set("MsgTable", msgTable);
+        Set("TimerID", timerId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Set("MinimapMarkType", "6");
+        return new LibConfigRowPatch(table, "TimerID", HarconNpcs.Fields, [row]);
+    }
+
+    public static IReadOnlyList<LibConfigRowPatch> Patches { get; } = [MapInfo, MonsterScenario, TimeTable, Teleport, HarconNpcs, HarconShop, .. TownNpcs];
 
     public static bool Pending(byte[] xml) =>
         Patches.Any(patch => LibConfigXmlRowEditor.MissingKeys(xml, patch).Count > 0)
-        || TimerNpcs.Any(patch => LibConfigXmlRowEditor.FieldsPending(xml, patch));
+        || EclipseRows.Any(patch => LibConfigXmlRowEditor.FieldsPending(xml, patch));
 
-    public static byte[] Merge(byte[] xml)
+    public static byte[] FreeEclipse(byte[] xml)
+    {
+        ArgumentNullException.ThrowIfNull(xml);
+        foreach (var patch in EclipseRows.Where(patch => LibConfigXmlRowEditor.FieldsDiffer(xml, patch)).ToList())
+        {
+            xml = LibConfigXmlRowEditor.SetFields(xml, patch);
+        }
+
+        return xml;
+    }
+
+    public static byte[] AddRows(byte[] xml)
     {
         ArgumentNullException.ThrowIfNull(xml);
         foreach (var patch in Patches)
@@ -124,11 +157,8 @@ public static class ShadowSanctuaryRows
             xml = LibConfigXmlRowEditor.AddMissingRows(xml, patch).Xml;
         }
 
-        foreach (var patch in TimerNpcs)
-        {
-            xml = LibConfigXmlRowEditor.SetFields(xml, patch);
-        }
-
         return xml;
     }
+
+    public static byte[] Merge(byte[] xml) => AddRows(FreeEclipse(xml));
 }

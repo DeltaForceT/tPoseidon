@@ -19,6 +19,7 @@ public sealed partial class WorldSystemTables
     private readonly Lazy<IReadOnlyList<TeleportEntry>> _teleportInfo;
     private readonly Lazy<DrillTables> _drillTables;
     private readonly Lazy<SlotExtendTables> _slotExtendTables;
+    private readonly Lazy<IReadOnlyDictionary<int, ExpMapEventEntry>> _expMapHelper;
 
     public WorldSystemTables(FastLibConfigReader reader)
     {
@@ -37,7 +38,10 @@ public sealed partial class WorldSystemTables
         _teleportInfo = new Lazy<IReadOnlyList<TeleportEntry>>(reader.LoadTeleportInfo);
         _drillTables = new Lazy<DrillTables>(reader.LoadDrillTables);
         _slotExtendTables = new Lazy<SlotExtendTables>(reader.LoadSlotExtendTables);
+        _expMapHelper = new Lazy<IReadOnlyDictionary<int, ExpMapEventEntry>>(reader.LoadExpMapHelper);
     }
+
+    public IReadOnlyDictionary<int, ExpMapEventEntry> ExpMapHelper => _expMapHelper.Value;
 
     public WorldMapTables WorldMapTables => _worldMapTables.Value;
 

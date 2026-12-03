@@ -9,11 +9,17 @@ public static class OccupationRules
     public const int FirstThirdJobType = 19;
     public const int LastThirdJobType = 27;
 
-    public static byte? TierOf(int changeType, int changeJob) => changeType switch
+    public const int JobLimit = 0x25;
+    public const int JobChangeRefusalFrames = 2;
+
+    public static bool MayChangeJob(int currentJob) => currentJob < JobLimit;
+
+    public static byte JobIndexOf(int changeJob) => changeJob switch
     {
-        >= FirstSecondJobType and <= LastSecondJobType when changeJob == changeType => SecondJobTier,
-        >= FirstThirdJobType and <= LastThirdJobType when changeJob >= FirstThirdJobType => ThirdJobTier,
-        _ => null,
+        >= 1 and <= 9 => 1,
+        >= 10 and <= LastSecondJobType => SecondJobTier,
+        >= FirstThirdJobType and < JobLimit => ThirdJobTier,
+        _ => 0,
     };
 
     public static byte HeldTierOf(Character character)

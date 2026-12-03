@@ -56,6 +56,8 @@ internal sealed class PackageBuilder
     private const string LauncherProject = "src/tPoseidon.Launcher/tPoseidon.Launcher.csproj";
     private const string InstallerProject = "src/tPoseidon.Launcher.Installer/tPoseidon.Launcher.Installer.csproj";
     private const string LauncherKitFolder = "launcher-kit";
+    private static readonly string[] KitLauncherProperties = ["ApplicationIcon="];
+    private static readonly string[] InstallerProperties = ["PublishSingleFile=true", "IncludeNativeLibrariesForSelfExtract=true", "EnableCompressionInSingleFile=true"];
     private const string WindowsPlayerLauncher = "@echo off\r\nstart \"\" \"%~dp0app\\tPoseidon.Launcher.exe\" %*\r\n";
     private const string WindowsLauncher = "@echo off\r\n\"%~dp0app\\tposeidon.exe\" %*\r\n";
     private const string UnixLauncher = "#!/bin/sh\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\nexec \"$here/app/tposeidon\" \"$@\"\n";
@@ -86,9 +88,11 @@ internal sealed class PackageBuilder
 
     public string Output => _output;
 
+    public string PackageName(string rid) => $"tposeidon-{_options.Version}-{rid}";
+
     public async Task<PackageResult> BuildAsync(string rid, CancellationToken ct)
     {
-        var name = $"tposeidon-{_options.Version}-{rid}";
+        var name = PackageName(rid);
         var stage = Path.Combine(_stageRoot, name);
         if (Directory.Exists(stage))
         {
@@ -97,21 +101,34 @@ internal sealed class PackageBuilder
 
         var app = Path.Combine(stage, "app");
         Directory.CreateDirectory(app);
-        Console.WriteLine($"{rid}: publishing {PublishedProjects.Length} projects");
-        foreach (var project in PublishedProjects)
+        var kit = Path.Combine(app, LauncherKitFolder);
+        var kitKey = LauncherCache.Key(_repoRoot, [LauncherProject, InstallerProject], LauncherKitRid, "kit", [.. KitLauncherProperties, .. InstallerProperties]);
+        var items = PublishedProjects.Select(project => new PublishItem(project, app, rid, [])).ToList();
+        var kitCached = LauncherCache.TryRestore(_cache, kitKey, kit);
+        if (!kitCached)
         {
-            Publish(project, rid, app);
+            items.Add(new PublishItem(LauncherProject, Path.Combine(kit, "launcher"), LauncherKitRid, KitLauncherProperties));
+            items.Add(new PublishItem(InstallerProject, Path.Combine(kit, "installer"), LauncherKitRid, InstallerProperties));
         }
 
+        Console.WriteLine($"{rid}: publishing {items.Count} projects{(kitCached ? " (launcher kit reused)" : "")}");
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        PackageTools.PublishAll(_repoRoot, items, _identity);
+        Console.WriteLine($"{rid}: published in {timer.Elapsed.TotalSeconds:F0}s");
         CopyMigrations(Path.Combine(_repoRoot, "scripts", "migrations"), Path.Combine(app, "migrations"));
-        PublishLauncherKit(Path.Combine(app, LauncherKitFolder));
+        if (!kitCached)
+        {
+            LauncherCache.Store(_cache, kitKey, kit);
+        }
 
         var licenseFiles = await PackageTools.LicensesAsync(_lock.Licenses, _cache, ct).ConfigureAwait(false);
 
+        timer.Restart();
         Directory.CreateDirectory(_output);
         var isWindows = rid.StartsWith("win-", StringComparison.Ordinal);
         var archivePath = Path.Combine(_output, name + (isWindows ? ".zip" : ".tar.gz"));
         IReadOnlyList<PackageEntry> entries;
+        IReadOnlyList<PackageSource> sources;
         using (var archive = new PackageArchive(archivePath, zip: isWindows, comment: $"{ReleaseManifest.Product} {_identity}"))
         {
             foreach (var file in Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -147,10 +164,13 @@ internal sealed class PackageBuilder
             }
 
             entries = archive.Entries;
+            sources = archive.Sources;
         }
 
         var archiveInfo = new FileInfo(archivePath);
-        return new PackageResult(archivePath, archiveInfo.Length, await PackageTools.HashOfAsync(archivePath, ct).ConfigureAwait(false), entries);
+        var archiveHash = await PackageTools.HashOfAsync(archivePath, ct).ConfigureAwait(false);
+        Console.WriteLine($"{rid}: package {archiveInfo.Length} bytes written in {timer.Elapsed.TotalSeconds:F0}s");
+        return new PackageResult(archivePath, archiveInfo.Length, archiveHash, entries, sources);
     }
 
     public static bool HasLauncher(string rid) => LauncherRids.Contains(rid, StringComparer.Ordinal);
@@ -171,8 +191,17 @@ internal sealed class PackageBuilder
 
         var app = Path.Combine(stage, "app");
         Directory.CreateDirectory(app);
-        Console.WriteLine($"{rid}: publishing the player launcher");
-        Publish(LauncherProject, rid, app);
+        var playerKey = LauncherCache.Key(_repoRoot, [LauncherProject], rid, "player", []);
+        if (LauncherCache.TryRestore(_cache, playerKey, app))
+        {
+            Console.WriteLine($"{rid}: player launcher reused");
+        }
+        else
+        {
+            Console.WriteLine($"{rid}: publishing the player launcher");
+            PackageTools.PublishAll(_repoRoot, [new PublishItem(LauncherProject, app, rid, [])], _identity);
+            LauncherCache.Store(_cache, playerKey, app);
+        }
 
         var licenseFiles = await PackageTools.LicensesAsync(_lock.Licenses, _cache, ct).ConfigureAwait(false);
 
@@ -204,23 +233,6 @@ internal sealed class PackageBuilder
         var archiveInfo = new FileInfo(archivePath);
         return new PackageResult(archivePath, archiveInfo.Length, await PackageTools.HashOfAsync(archivePath, ct).ConfigureAwait(false), entries);
     }
-
-    private void PublishLauncherKit(string kit)
-    {
-        var rid = LauncherKitRid;
-        Console.WriteLine($"{rid}: publishing the launcher kit for the panel");
-        PackageTools.Publish(_repoRoot, LauncherProject, rid, Path.Combine(kit, "launcher"), _identity, ["-p:ApplicationIcon="]);
-        PackageTools.Publish(
-            _repoRoot,
-            InstallerProject,
-            rid,
-            Path.Combine(kit, "installer"),
-            _identity,
-            ["-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true"]);
-    }
-
-    private void Publish(string project, string rid, string output) =>
-        PackageTools.Publish(_repoRoot, project, rid, output, _identity, []);
 
     private static void CopyMigrations(string source, string target)
     {

@@ -65,6 +65,7 @@ public sealed class MonsterEntity
 
     private DateTimeOffset _heldUntil;
     private float _slowRatio;
+    private float _speedFactor = 1f;
 
     public const float WalkSlowStep = 100f;
     public const float RunSlowStep = 160f;
@@ -75,14 +76,20 @@ public sealed class MonsterEntity
         set { lock (_lock) _slowRatio = value; }
     }
 
+    public float SpeedFactor
+    {
+        get { lock (_lock) return _speedFactor; }
+        set { lock (_lock) _speedFactor = value; }
+    }
+
     public float WalkSpeedOf(float tableWalkSpeed)
     {
-        lock (_lock) return tableWalkSpeed - WalkSlowStep * _slowRatio;
+        lock (_lock) return (tableWalkSpeed - WalkSlowStep * _slowRatio) * _speedFactor;
     }
 
     public float RunSpeedOf(float tableRunSpeed)
     {
-        lock (_lock) return tableRunSpeed - RunSlowStep * _slowRatio;
+        lock (_lock) return (tableRunSpeed - RunSlowStep * _slowRatio) * _speedFactor;
     }
 
     public bool IsHeld(DateTimeOffset now)

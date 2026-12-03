@@ -8,13 +8,15 @@ namespace tPoseidon.Core.Net.Social;
 
 public sealed record GuildBlock(ulong CharacterId, uint GuildCode, string GuildName, string MasterName, string Greeting);
 
+public sealed record GuildInfoRecord(int Point, string Name, string Created, ulong MasterId, string MasterName, uint Members, string Notice, uint Code);
+
 public sealed record GuildManagerCandidate(ulong CharacterId, string Name);
 
 public sealed record GuildManagerEntry(ulong CharacterId, string Name, ushort Right);
 
-public sealed record GuildMemberEdit(ulong CharacterId, uint GradeIndex, string Alias, byte Flags);
+public sealed record GuildMemberEdit(ulong CharacterId, uint GradeIndex, string Alias, byte Flags, ushort Status = 0, string CharacterName = "", int Contribution = 0);
 
-public sealed record GuildMemberEditResult(ulong CharacterId, uint GradeIndex, string Alias, string CharacterName, byte Flags);
+public sealed record GuildMemberEditResult(ushort Status, ulong CharacterId, uint GradeIndex, string Alias, string CharacterName, byte Flags, int Contribution, bool Rejected);
 
 public sealed record GuildNoticeRow(uint Code, string Created, string Content);
 
@@ -105,6 +107,8 @@ public static class GuildFrames
     public const ushort ForceOutResult = (ushort)Opcode.S2C_GUILD_FORCE_OUT_RESULT;
     public const ushort AnswerApplyResult = (ushort)Opcode.S2C_GUILD_ANSWER_APPLY_RESULT;
     public const ushort DissolveResult = (ushort)Opcode.S2C_GUILD_DISSOLVE_RESULT;
+    public const ushort DissolvedInfo = 0x2C31;
+    public const int DissolvedInfoLength = 0x90;
     public const ushort OwnInfoResult = (ushort)Opcode.CHAR_DATA;
     public const ushort State = (ushort)Opcode.S2C_GUILD_STATE;
     public const ushort Detail = (ushort)Opcode.S2C_GUILD_DETAIL;
@@ -150,12 +154,21 @@ public static class GuildFrames
     public const int IntroRequestLength = 0x65;
     public const int AuthRequestLength = GradeCount * GradeRightsStride;
     public const int MemberEditEntryLength = 0x48;
+    public const int MemberEditStatusOffset = 0x00;
     public const int MemberEditUidOffset = 0x08;
     public const int MemberEditGradeOffset = 0x10;
     public const int MemberEditAliasOffset = 0x14;
     public const int MemberEditAliasLength = 21;
+    public const int MemberEditContributionOffset = 0x2C;
     public const int MemberEditNameOffset = 0x30;
     public const int MemberEditFlagsOffset = 0x44;
+    public const int MemberEditRejectedOffset = 0x45;
+    public const byte MemberEditContributionChanged = 4;
+    public const int MemberEditContributionLimit = 99;
+    public const int MemberEditPointLimit = 99999;
+    public const uint MemberEditRankLimit = 2;
+    public const int MemberEditReplyRequesterOffset = 0x02;
+    public const int MemberEditReplyGuildOffset = 0x0A;
     public const int MemberEditReplyHeaderLength = 0x0F;
     public const int MemberEditCountOffset = 0x0E;
     public const byte MemberEditGradeChanged = 1;
@@ -376,7 +389,12 @@ public static class GuildFrames
         return w.ToArray();
     }
 
-    public static byte[] NewVolunteerNotice() => new byte[NewVolunteerLength];
+    public static byte[] NewVolunteerNotice(ulong applicantId)
+    {
+        var payload = new byte[NewVolunteerLength];
+        BinaryPrimitives.WriteUInt64LittleEndian(payload, applicantId);
+        return payload;
+    }
 
     public static byte[] LeaveResultFor(ulong characterId, string name, Encoding text)
     {
@@ -537,6 +555,22 @@ public static class GuildFrames
         return w.ToArray();
     }
 
+    public static byte[] DissolvedInfoFor(GuildInfoRecord info, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(text);
+        var payload = new byte[DissolvedInfoLength];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, info.Point);
+        PutText(payload, 4, GuildNameLength, info.Name, text);
+        PutText(payload, 29, DateLength, info.Created, text);
+        BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(40), info.MasterId);
+        PutText(payload, 52, CharacterNameLength, info.MasterName, text);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(72), info.Members);
+        PutText(payload, 76, GreetingLength, info.Notice, text);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(140), info.Code);
+        return payload;
+    }
+
     public static byte[] DissolveResultFor(bool failed, byte reason) => new[] { failed ? Failed : Ok, failed ? reason : (byte)0 };
 
     public static byte[] DetailFor(GuildDetailView detail, Encoding text)
@@ -610,26 +644,34 @@ public static class GuildFrames
                 BinaryPrimitives.ReadUInt64LittleEndian(entry[MemberEditUidOffset..]),
                 BinaryPrimitives.ReadUInt32LittleEndian(entry[MemberEditGradeOffset..]),
                 ReadText(entry, MemberEditAliasOffset, MemberEditAliasLength, text),
-                entry[MemberEditFlagsOffset]));
+                entry[MemberEditFlagsOffset],
+                BinaryPrimitives.ReadUInt16LittleEndian(entry[MemberEditStatusOffset..]),
+                ReadText(entry, MemberEditNameOffset, CharacterNameLength, text),
+                BinaryPrimitives.ReadInt32LittleEndian(entry[MemberEditContributionOffset..])));
         }
         return edits;
     }
 
-    public static byte[] MemberEditedFor(IReadOnlyList<GuildMemberEditResult> results, Encoding text)
+    public static byte[] MemberEditedFor(ulong requesterId, uint guildCode, IReadOnlyList<GuildMemberEditResult> results, Encoding text)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(text);
         var payload = new byte[MemberEditReplyHeaderLength + results.Count * MemberEditEntryLength];
+        BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(MemberEditReplyRequesterOffset), requesterId);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(MemberEditReplyGuildOffset), guildCode);
         payload[MemberEditCountOffset] = (byte)results.Count;
         for (var i = 0; i < results.Count; i++)
         {
             var entry = payload.AsSpan(MemberEditReplyHeaderLength + i * MemberEditEntryLength, MemberEditEntryLength);
             var result = results[i];
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[MemberEditStatusOffset..], result.Status);
             BinaryPrimitives.WriteUInt64LittleEndian(entry[MemberEditUidOffset..], result.CharacterId);
             BinaryPrimitives.WriteUInt32LittleEndian(entry[MemberEditGradeOffset..], result.GradeIndex);
             PutText(entry, MemberEditAliasOffset, MemberEditAliasLength, result.Alias, text);
+            BinaryPrimitives.WriteInt32LittleEndian(entry[MemberEditContributionOffset..], result.Contribution);
             PutText(entry, MemberEditNameOffset, CharacterNameLength, result.CharacterName, text);
             entry[MemberEditFlagsOffset] = result.Flags;
+            entry[MemberEditRejectedOffset] = result.Rejected ? (byte)1 : (byte)0;
         }
         return payload;
     }

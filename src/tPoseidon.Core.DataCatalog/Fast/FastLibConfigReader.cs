@@ -258,6 +258,7 @@ public sealed class FastLibConfigReader
         var entries = new List<NpcTalkEntry>(500);
         LoadTablesWithPrefix("NpcTalk_", (tableName, row) =>
         {
+            if (!row.ContainsKey("PosId")) return;
             var mapName = tableName.StartsWith("NpcTalk_", StringComparison.Ordinal)
                 ? tableName["NpcTalk_".Length..]
                 : tableName;
@@ -315,7 +316,8 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<NpcMsgEntry> LoadAllNpcMsgTables()
     {
         var entries = new List<NpcMsgEntry>(2000);
-        LoadTablesWithPrefix("NpcMsg_", (tableName, row) =>
+        var referenced = ReferencedMessageTables();
+        LoadTablesMatching(name => name.StartsWith("NpcMsg_", StringComparison.Ordinal) || referenced.Contains(name), (tableName, row) =>
         {
             var no = ReadInt(row, "No");
             entries.Add(new NpcMsgEntry
@@ -327,6 +329,22 @@ public sealed class FastLibConfigReader
             });
         });
         return entries;
+    }
+
+    private HashSet<string> ReferencedMessageTables()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var talk in LoadAllNpcTalkTables())
+        {
+            if (talk.MsgTable.Length > 0) names.Add(talk.MsgTable);
+        }
+
+        foreach (var quest in LoadQuestNpcMessages())
+        {
+            if (quest.NpcTable.Length > 0) names.Add(quest.NpcTable);
+        }
+
+        return names;
     }
 
     public IReadOnlyList<CharacterInfoEntry> LoadCharacterInfo()
@@ -417,7 +435,13 @@ public sealed class FastLibConfigReader
         });
         var ratios = new Dictionary<int, float>();
         LoadTable("SoulGuardianExp", row => ratios[ReadInt(row, "ExpType")] = ReadFloat(row, "Ratio"));
-        return new GuardianTables(nextExp, parameters, growth, basic, ratios);
+        var runes = new Dictionary<int, RuneSkillInfoEntry>();
+        LoadTable("RuneSkill_Info", row =>
+        {
+            var itemId = ReadInt(row, "ItemID");
+            runes[itemId] = new RuneSkillInfoEntry(itemId, ReadInt(row, "RuneSkill_ID"), ReadInt(row, "Level"), ReadInt(row, "RuneStoneType"), ReadInt(row, "RuneAbility"));
+        });
+        return new GuardianTables(nextExp, parameters, growth, basic, ratios, runes);
     }
 
     public IReadOnlyList<HonorTitleEntry> LoadHonorTitles()
@@ -456,8 +480,16 @@ public sealed class FastLibConfigReader
     {
         var boosts = new Dictionary<int, ExpBoostEntry>();
         LoadTable(ExpBoostEntry.TableName, row => boosts.TryAdd(ReadInt(row, "ItemId"), new ExpBoostEntry(
-            ReadInt(row, "ItemId"), ReadFloat(row, "ExpAdvantage"), ReadFloat(row, "TmxpAdvantage"))));
+            ReadInt(row, "ItemId"), ReadFloat(row, "ExpAdvantage"), ReadFloat(row, "ExpPenalty"), ReadFloat(row, "TmxpAdvantage"), ReadFloat(row, "TmxpPenalty"))));
         return boosts;
+    }
+
+    public IReadOnlyDictionary<int, ExpMapEventEntry> LoadExpMapHelper()
+    {
+        var events = new Dictionary<int, ExpMapEventEntry>();
+        LoadTable(ExpMapEventEntry.TableName, row => events.TryAdd(ReadInt(row, "ID"), new ExpMapEventEntry(
+            ReadInt(row, "ID"), ReadFloat(row, "Exp_Event"), ReadFloat(row, "TM_Event"))));
+        return events;
     }
 
     public BoxTables LoadBoxTables()

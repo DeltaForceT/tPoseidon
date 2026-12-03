@@ -240,6 +240,16 @@ public sealed class PostgresCashShopStore : ICashShopStore
         {
             foreach (var item in goods.Items)
             {
+                if (item.ItemClass == MyCampPurchaseRows.CampItemClass)
+                {
+                    foreach (var row in MyCampPurchaseRows.For(item, option, sellCode, CashSellType.Self))
+                    {
+                        PostgresMyCampStore.InsertPurchased(conn, tx, purchase.AccountId, row);
+                    }
+
+                    continue;
+                }
+
                 PostgresChargedItemStore.Insert(conn, tx, new ChargedItemGrant(
                     purchase.AccountId,
                     item.ItemClass,

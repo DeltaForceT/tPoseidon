@@ -3,8 +3,10 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Skills;
 
-public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits)
+public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null)
 {
+    public IReadOnlyList<SkillHit> SentHits => Sent ?? Hits;
+
     public long Sum => Hits.Where(Counts).Sum(hit => hit.Damage);
 
     public int Landed => Hits.Count(Counts);

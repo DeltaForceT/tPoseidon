@@ -11,15 +11,28 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Recommended</AnalysisMode>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.91.0-beta</Version>
+    <Version>0.91.1-beta</Version>
+    <ReleaseLine>1.0.0.0</ReleaseLine>
+    <AssemblyVersion>$(ReleaseLine)</AssemblyVersion>
+    <Deterministic>true</Deterministic>
     <Company>the tPoseidon authors</Company>
     <Copyright>Copyright (c) 2026 the tPoseidon authors</Copyright>
     <Product>tPoseidon</Product>
     <NeutralLanguage>en-US</NeutralLanguage>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(BuildTag)' != ''">
-    <AssemblyMetadata Include="BuildTag" Value="$(BuildTag)" />
-  </ItemGroup>
+  <Target Name="StampReleaseIdentity" BeforeTargets="GetAssemblyVersion;GetAssemblyAttributes">
+    <PropertyGroup Condition="('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(StampIdentity)' != 'false'">
+      <FileVersion>$(Version.Split('-')[0]).0</FileVersion>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(OutputType)' != 'Exe' and '$(OutputType)' != 'WinExe') or '$(StampIdentity)' == 'false'">
+      <FileVersion>$(ReleaseLine)</FileVersion>
+      <InformationalVersion>$(ReleaseLine)</InformationalVersion>
+      <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(BuildTag)' != '' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(StampIdentity)' != 'false'">
+      <AssemblyMetadata Include="BuildTag" Value="$(BuildTag)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

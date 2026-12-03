@@ -40,6 +40,19 @@ public static class ReleaseVerifier
         }
     }
 
+    public static void VerifyBytes(byte[] content, string fileName, IReadOnlyList<ChecksumEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(entries);
+        var expected = entries.FirstOrDefault(entry => string.Equals(entry.FileName, fileName, StringComparison.Ordinal))
+            ?? throw new HostingException($"The update was not installed: the signed checksum list does not mention {fileName}.", "Nothing was changed.", null);
+        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)).ToLowerInvariant();
+        if (!string.Equals(actual, expected.Sha256, StringComparison.Ordinal))
+        {
+            throw new HostingException($"The update was not installed: {fileName} does not match its signed checksum.", "The download is damaged or was changed. Nothing was changed.", null);
+        }
+    }
+
     private static string Reason(SignatureVerdict verdict) => verdict switch
     {
         SignatureVerdict.Missing => "the release has no signature.",

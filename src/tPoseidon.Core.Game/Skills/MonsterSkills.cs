@@ -34,6 +34,8 @@ public static class MonsterSkills
     public const int BuffCancelVictims = 6;
     public const string MaxClearColumn = "MaxClear";
     public const string SubPowerColumn = "SubAP";
+    public const string UiDelayColumn = "UIDelay";
+    public const int BuffCancelMaxList = 10;
     public const int MonDarkBarrier = 1466;
     public const int Unshield = 1081;
     public const int DarkSlow = 1322;
@@ -88,6 +90,7 @@ public static class MonsterSkills
     public const int ThunderLoss = 0x19;
 
     public const string RatioColumn = "Ratio";
+    public const string SpeedRatioColumn = "SpeedRatio";
     public const string ApplyRatioColumn = "ApplyRatio";
     public const string PowerColumn = "AP";
     public const string RadiusColumn = "Radius";
@@ -150,7 +153,30 @@ public static class MonsterSkills
     public static IReadOnlyList<T> BuffCancelTargets<T>(IEnumerable<T> inRadius, Func<T, bool> holdsBuffs) =>
         inRadius.Take(BuffCancelVictims).Where(holdsBuffs).ToList();
 
-    public static long BuffCancelDamage(long power, long step, int index) => WireLimits.Saturate(power + step * (double)index);
+    public static long BuffCancelDamage(long power, long step, int index, int bonus = 0) => WireLimits.Saturate(power + step * (double)index + bonus);
+
+    public static int BuffCancelBonusRange(int subPower, float ratio) => (int)(subPower * (double)ratio);
+
+    public static int BuffCancelIntervalMs(float uiDelaySeconds) => (int)(uiDelaySeconds * 1000.0);
+
+    public static int BuffCancelBonus(int range, Random rng)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        return range > 0 ? rng.Next(range) + 1 : 0;
+    }
+
+    public static float SpeedFactorOf(SkillEffectKind kind, tPoseidon.Core.LibConfig.SkillTableRow row) =>
+        kind.SpeedRatioColumn is { } column && row.Value(column) is { } ratio && ratio > 0f ? ratio : 1f;
+
+    public static float SpeedFactorOf(IEnumerable<SkillEffect> held)
+    {
+        var factor = 1f;
+        foreach (var effect in held)
+        {
+            if (effect.IsApplied) factor *= effect.SpeedFactor;
+        }
+        return factor;
+    }
 
     public static bool IsEmote(int actionId) =>
         actionId is EventSkills.PerryFlame or EventSkills.WhitePearl or EventSkills.WhiteSplash or EventSkills.Butterfly;

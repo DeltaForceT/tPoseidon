@@ -72,6 +72,7 @@ internal sealed class ItemComposingController
     {
         ArgumentNullException.ThrowIfNull(player);
         player.Upgrade = ItemComposingRules.WindowAfterCharacterPetClose(player.Upgrade);
+        await SendAsync(player, Opcode.S2C_REFINE_CLOSED, Array.Empty<byte>()).ConfigureAwait(false);
         await SendAsync(player, (Opcode)ItemComposingFrames.CharacterPetClosed, Array.Empty<byte>()).ConfigureAwait(false);
         Log(player, "character pet composing window closed");
     }

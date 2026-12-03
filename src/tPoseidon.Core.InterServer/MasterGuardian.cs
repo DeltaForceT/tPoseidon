@@ -66,6 +66,19 @@ public sealed class MasterGuardian
         };
     }
 
+    public async Task<EquipStatusUpgradeResult> EquipRuneAsync(ulong charUid, GuardianRuneEquip equip, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(equip);
+        var reply = await CallAsync(charUid, InterServerOpcode.IcmdGuardianRuneStoneEquip, InterServerOpcode.IcmdGuardianRuneStoneEquipAckOk,
+            InterServerOpcode.IcmdGuardianRuneStoneEquipAckCancel, GuardianMessages.EncodeRuneEquip(equip), ct).ConfigureAwait(false);
+        return reply switch
+        {
+            { Ok: true } answer => EquipStatusUpgradeMessages.DecodeResult(answer.Body),
+            { Ok: false } refused => EquipStatusUpgradeResult.Refused(EquipStatusUpgradeMessages.DecodeError(refused.Body)),
+            null => EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.StoreFailed),
+        };
+    }
+
     public async Task<EquipStatusUpgradeResult> RenameAsync(ulong charUid, GuardianRename rename, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rename);

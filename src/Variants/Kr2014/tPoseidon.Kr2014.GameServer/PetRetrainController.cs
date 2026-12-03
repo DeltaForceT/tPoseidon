@@ -67,9 +67,9 @@ internal sealed class PetRetrainController
             Log(player, $"request of {payload.Length} bytes not read");
             return;
         }
-        if (player.Upgrade != UpgradeWindow.PetRetrain || player.UpgradeBusy || player.Character is not { } character)
+        if (player.Character is not { } character)
         {
-            Log(player, "request outside the retrain window or while one is pending");
+            Log(player, "request without a character");
             return;
         }
         var bag = _items.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Inventory);
@@ -77,15 +77,16 @@ internal sealed class PetRetrainController
         var pet = InBag(request.PetWireUid);
         var material = InBag(request.MaterialWireUid);
         var lockItem = InBag(request.LockWireUid);
+        if (lockItem is not null && lockItem.ItemUid == material?.ItemUid) lockItem = null;
         var petDefinition = pet is null ? null : _catalog.GetById(pet.ItemIndex);
         var tables = _tables();
         var code = PetRetrainRules.Check(
             petDefinition,
             material is null || material.ItemUid == pet?.ItemUid ? null : new HeldItem(material.ItemIndex, material.Stack),
-            request.LockWireUid != 0,
-            lockItem is null || lockItem.ItemUid == material?.ItemUid ? null : new HeldItem(lockItem.ItemIndex, lockItem.Stack),
+            lockItem is null ? null : new HeldItem(lockItem.ItemIndex, lockItem.Stack),
             request.LockStatId,
             tables);
+        if (code == PetRetrainRules.Ok && player.UpgradeBusy) code = PetRetrainRules.StoreFailed;
         if (code != PetRetrainRules.Ok || pet is null || petDefinition is null || material is null || !tables.Materials.TryGetValue(material.ItemIndex, out var row))
         {
             await RefuseAsync(player, code, $"pet 0x{request.PetWireUid:X} material 0x{request.MaterialWireUid:X} lock 0x{request.LockWireUid:X} stat {request.LockStatId}").ConfigureAwait(false);

@@ -157,7 +157,7 @@ public sealed class GuildServer
         if (result.Error is not null || result.Room is not { } room)
         {
             _log($"[guild] game room make from 0x{member.Character.CharacterId:X} refused: 0x{result.ErrorOpcode:X4} code {result.Error}");
-            await SendAsync(member, result.ErrorOpcode, _gameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
+            await SendAsync(member, result.ErrorOpcode, GuildGameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
             return;
         }
         var side = room.Sides[0];
@@ -179,7 +179,7 @@ public sealed class GuildServer
         if (result.Error is not null || result.Room is not { } room)
         {
             _log($"[guild] game room watch {request.RoomKey} from 0x{member.Character.CharacterId:X} refused: code {result.Error}");
-            await SendAsync(member, result.ErrorOpcode, _gameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
+            await SendAsync(member, result.ErrorOpcode, GuildGameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
             return;
         }
         await SendAsync(member, GuildGameRooms.WatchOk, Array.Empty<byte>(), ct).ConfigureAwait(false);
@@ -199,7 +199,7 @@ public sealed class GuildServer
         if (result.Error is not null || result.Room is not { } room)
         {
             _log($"[guild] game room join {request.RoomKey} from 0x{member.Character.CharacterId:X} refused: 0x{result.ErrorOpcode:X4} code {result.Error}");
-            await SendAsync(member, result.ErrorOpcode, _gameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
+            await SendAsync(member, result.ErrorOpcode, GuildGameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
             return;
         }
         var side = room.Sides.Count - 1;
@@ -298,7 +298,7 @@ public sealed class GuildServer
         if (result.Error is not null || result.Room is not { } room)
         {
             _log($"[guild] game room start from 0x{member.Character.CharacterId:X} refused: code {result.Error}");
-            await SendAsync(member, result.ErrorOpcode, _gameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
+            await SendAsync(member, result.ErrorOpcode, GuildGameRooms.Refusal(result.Error ?? 0), ct).ConfigureAwait(false);
             return;
         }
         foreach (var side in room.Sides) await EnterMatchAsync(room, side, ct).ConfigureAwait(false);
@@ -424,7 +424,7 @@ public sealed class GuildServer
         _games.SendOnceAsync(side.Master.CharacterId, GuildGameOrders.OrderEnterMatch, GuildGameOrders.EnterMatch(
             new GuildEnterMatch(room.Key, side.GuildCode, room.MapChoice, room.NoLadderFlag, string.Empty, room.GameType, side.GuildName,
                 side.Members.Select(entrant => entrant.CharacterId).ToArray(), _matches.Standing(side.GuildCode)?.League ?? GuildLeagueRecord.None,
-                room.GameType == GuildGameOrders.MonsterMatchType ? room.Settings.OutCount : (byte)0, GuildLadderRules.Rating(_matches.Standing(side.GuildCode))), _text), ct);
+                room.GameType is GuildGameOrders.TeamMatchType or GuildGameOrders.MonsterMatchType ? room.Settings.OutCount : (byte)0, GuildLadderRules.Rating(_matches.Standing(side.GuildCode))), _text), ct);
 
     private GuildGameEntrant? Entrant(SocialMember member) =>
         _guilds.GameEntrant(member.Character.CharacterId, (ushort)Math.Clamp((int)member.Character.Level, 0, ushort.MaxValue));
@@ -579,6 +579,11 @@ public sealed class GuildServer
             {
                 _log($"[guild] 0x{message.Opcode:X4} to 0x{message.To:X} not delivered: {ex.Message}");
             }
+        }
+        foreach (var notice in messages.Notices)
+        {
+            var kept = Friends?.SendMessage(notice.OwnerCharacterId, notice.SenderCharacterId, notice.Kind, notice.Content) == true;
+            _log($"[guild] offline notice {notice.Content} for 0x{notice.OwnerCharacterId:X} from 0x{notice.SenderCharacterId:X}: {(kept ? "stored" : "not stored")}");
         }
         foreach (var order in messages.Orders)
         {

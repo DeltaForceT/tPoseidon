@@ -34,6 +34,8 @@ public sealed class UpdateWork
 
     public string ResultFile => Path.Combine(Folder, "result.json");
 
+    public string SettingsSnapshotFile => Path.Combine(Folder, "settings-before.json");
+
     public string LogFile => Path.Combine(Folder, "update.log");
 
     public static T? Read<T>(string file)
@@ -100,7 +102,8 @@ public sealed record PendingUpdate(
     bool ServersWereRunning,
     string? BackupFile,
     string? Relaunch,
-    IReadOnlyList<SwapEntry> Swapped);
+    IReadOnlyList<SwapEntry> Swapped,
+    string? SettingsSnapshot = null);
 
 public enum UpdateOutcome
 {

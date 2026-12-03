@@ -10,4 +10,5 @@ public static class QuestTypes
     public const byte JobChange = 7;
     public const byte Scenario = 8;
     public const byte Party = 9;
+    public const byte Mission = 10;
 }

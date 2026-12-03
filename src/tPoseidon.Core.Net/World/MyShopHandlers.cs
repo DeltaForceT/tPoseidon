@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using tPoseidon.Core.Common;
 
@@ -10,6 +11,7 @@ public static class MyShopHandlers
     public static void Register(
         OpcodeDispatcher dispatcher,
         Func<Opcode, byte[], CancellationToken, Task> send,
+        Func<bool> canEnter,
         Func<MyShopReturn?> locate,
         Func<Task> depart,
         Func<Task> restore,
@@ -20,6 +22,7 @@ public static class MyShopHandlers
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(send);
+        ArgumentNullException.ThrowIfNull(canEnter);
         ArgumentNullException.ThrowIfNull(locate);
         ArgumentNullException.ThrowIfNull(depart);
         ArgumentNullException.ThrowIfNull(restore);
@@ -30,6 +33,12 @@ public static class MyShopHandlers
 
         dispatcher.Register(Opcode.C2S_MYSHOP_OPEN, async (_, _, ct) =>
         {
+            if (!canEnter())
+            {
+                log("[myshop] open request refused; answering 0x01AE");
+                await send(Opcode.S2C_MYSHOP_REFUSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
+                return;
+            }
             log("[myshop] open request; answering 0x01AD");
             await depart().ConfigureAwait(false);
             await send(Opcode.S2C_MYSHOP_OPENED, Array.Empty<byte>(), ct).ConfigureAwait(false);
@@ -48,12 +57,27 @@ public static class MyShopHandlers
             log("[myshop] purchase storage mode left");
             return Task.CompletedTask;
         });
-        dispatcher.Register(Opcode.C2S_MYSHOP_ID_LIST, (_, _, ct) =>
-            send(Opcode.S2C_MYSHOP_ID_LIST, MyShopFrames.EmptyList(), ct));
+        async Task AnswerBoughtAsync(byte category, Opcode list, Opcode cancelled, CancellationToken ct)
+        {
+            IReadOnlyList<MyShopBought> rows;
+            try
+            {
+                rows = bought(category);
+            }
+            catch (DbException ex)
+            {
+                log($"[myshop] bought list {category} failed: {ex.Message}");
+                await send(cancelled, Array.Empty<byte>(), ct).ConfigureAwait(false);
+                return;
+            }
+
+            await send(list, MyShopFrames.BoughtList(rows, text), ct).ConfigureAwait(false);
+        }
+
         dispatcher.Register(Opcode.C2S_BOUGHT_LIST, (_, _, ct) =>
-            send(Opcode.S2C_BOUGHT_LIST, MyShopFrames.BoughtList(bought(0), text), ct));
+            AnswerBoughtAsync(0, Opcode.S2C_BOUGHT_LIST, (Opcode)CampPurchaseFrames.BoughtListCancelled, ct));
         dispatcher.Register(Opcode.C2S_BOUGHT_LIST_CAMP, (_, _, ct) =>
-            send(Opcode.S2C_BOUGHT_LIST_CAMP, MyShopFrames.BoughtList(bought(1), text), ct));
+            AnswerBoughtAsync(1, Opcode.S2C_BOUGHT_LIST_CAMP, (Opcode)CampPurchaseFrames.BoughtListCampCancelled, ct));
         dispatcher.Register(Opcode.C2S_MYSHOP_ENTER, (_, _, _) => listCampItems());
         dispatcher.Register(Opcode.C2S_MYSHOP_CLOSE, async (_, _, ct) =>
         {

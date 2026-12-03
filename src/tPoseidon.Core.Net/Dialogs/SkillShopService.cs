@@ -366,9 +366,18 @@ public sealed class SkillShopService
             await RefuseJobChangeAsync(closes: true, "no room in the bag for the equipment", ct).ConfigureAwait(false);
             return;
         }
-        if (OccupationRules.TierOf(shop.ChangeType, shop.ChangeJob) is not byte tier || _player.ChangeJob is not { } change)
+        if (!OccupationRules.MayChangeJob(currentJob))
         {
-            await RefuseJobChangeAsync(closes: true, $"no job change from type {shop.ChangeType} to job {shop.ChangeJob}", ct).ConfigureAwait(false);
+            for (var frame = 0; frame < OccupationRules.JobChangeRefusalFrames; frame++)
+            {
+                await RefuseJobChangeAsync(closes: true, $"job {currentJob} is at or above {OccupationRules.JobLimit}", ct).ConfigureAwait(false);
+            }
+            return;
+        }
+        var tier = OccupationRules.JobIndexOf(shop.ChangeJob);
+        if (_player.ChangeJob is not { } change)
+        {
+            await RefuseJobChangeAsync(closes: true, "no job change handler", ct).ConfigureAwait(false);
             return;
         }
         Console.WriteLine($"{_logTag} {_ctx.Remote}   job change at 0x{npcEntityId:X4}: type {shop.ChangeType}, job {shop.ChangeJob}, index {tier}");

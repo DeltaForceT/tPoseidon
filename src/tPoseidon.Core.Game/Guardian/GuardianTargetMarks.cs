@@ -10,10 +10,13 @@ public sealed class GuardianTargetMarks
 
     public ushort? First => _targets.Count > 0 ? _targets[0] : null;
 
-    public bool Mark(ushort entityId)
+    public const int MultiLimit = 4;
+
+    public bool Mark(ushort entityId, bool multi = false)
     {
         if (_targets.Contains(entityId)) return false;
-        _targets.Clear();
+        if (!multi) _targets.Clear();
+        else if (_targets.Count >= MultiLimit) _targets.RemoveAt(0);
         _targets.Add(entityId);
         Enabled = true;
         return true;

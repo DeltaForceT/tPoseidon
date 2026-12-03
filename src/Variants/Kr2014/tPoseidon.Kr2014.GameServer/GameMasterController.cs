@@ -1,3 +1,4 @@
+using tPoseidon.Core.Game.Items;
 using tPoseidon.Core.LibConfig;
 using tPoseidon.Core.Net.World;
 using tPoseidon.Core.Common;
@@ -47,7 +48,13 @@ internal sealed class GameMasterController : IDisposable
 
     public Func<ushort, ZoneGeometry?>? GeometryOf { get; init; }
 
-    public Func<bool, (float Exp, float Tm)>? FixedBonusRates { get; init; }
+    public Func<FixedRateRows>? FixedRates { get; init; }
+
+    public Func<int, (float Exp, float Tm)>? MapEventSlots { get; init; }
+
+    public Func<ulong, (float Exp, float Tm)>? PartySlots { get; init; }
+
+    public Func<InGameSessionState, IReadOnlyList<ExpBoostFactors?>>? WornExpBoosts { get; init; }
 
     public GameMasterController(
         SystemServerLink link,
@@ -105,7 +112,14 @@ internal sealed class GameMasterController : IDisposable
     public async Task EnteredZoneAsync(InGameSessionState player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (Rates.HasExp || player.Fortune is { ActiveExp: > 0 }) await SendRateSlotsAsync(player, CancellationToken.None).ConfigureAwait(false);
+        player.ExpPotion.Reset();
+        foreach (var worn in WornExpBoosts?.Invoke(player) ?? Array.Empty<ExpBoostFactors?>())
+        {
+            player.ExpPotion.Apply(worn);
+            await SendFramesAsync(player, RateSlotFrames.Pair(PotionOnlyState(player), expFirst: true), CancellationToken.None).ConfigureAwait(false);
+        }
+        player.ExpPotion.RefreshSlots();
+        await SendRateSlotsAsync(player, CancellationToken.None).ConfigureAwait(false);
     }
 
     private async Task ApplyAbilityAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
@@ -159,12 +173,63 @@ internal sealed class GameMasterController : IDisposable
 
     public async Task SendRateSlotsAsync(InGameSessionState player, bool expFirst, CancellationToken ct)
     {
-        var fixedRates = FixedBonusRates?.Invoke(player.Character?.IsMember == true) ?? (0f, 0f);
-        var tm = (Opcode.GAME_BATCH_CONST_377, GameBatchFloatArrayPacket.ForRateSlotsKr2014(fixedRates.Tm, Rates.TmSlotRate, player.GuildBonusRatio).EncodePayload());
-        var exp = (Opcode.GAME_BATCH_CONST_376, GameBatchFloatArrayPacket.ForRateSlotsKr2014(fixedRates.Exp, Rates.ExpSlotRate, player.GuildBonusRatio, tPoseidon.Core.Game.Fortune.FortuneRules.ExpRate(player.Fortune?.ActiveExp ?? 0)).EncodePayload());
+        await SendFramesAsync(player, RateSlotFrames.Pair(StateOf(player), expFirst), ct).ConfigureAwait(false);
+    }
+
+    public async Task SendPartySlotsAsync(IReadOnlyList<ulong> characterIds)
+    {
+        ArgumentNullException.ThrowIfNull(characterIds);
+        foreach (var characterId in characterIds)
+        {
+            if (_playerById(characterId) is { Character: not null } member) await SendRateSlotsAsync(member, expFirst: false, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    public Task ApplyExpBoostAsync(InGameSessionState player, ExpBoostFactors? row, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.ExpPotion.Apply(row);
+        return SendFramesAsync(player, RateSlotFrames.Pair(StateOf(player), expFirst: true), ct);
+    }
+
+    public Task ReleaseExpBoostAsync(InGameSessionState player, bool rowFound, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.ExpPotion.Release(rowFound);
+        return SendFramesAsync(player, RateSlotFrames.Pair(StateOf(player), expFirst: true), ct);
+    }
+
+    private static RateSlotState PotionOnlyState(InGameSessionState player)
+    {
+        var potion = player.ExpPotion.Slots;
+        return new RateSlotState(0f, 0f, 0f, default, false, potion.ExpSlot, potion.TmSlot, 0f, 0f, 0f, 0f, 0f);
+    }
+
+    private RateSlotState StateOf(InGameSessionState player)
+    {
+        var mapRates = MapEventSlots?.Invoke(player.MapId) ?? (0f, 0f);
+        (float Exp, float Tm) partyRates = player.Character is { } character && PartySlots is { } partySlots ? partySlots(character.CharacterId) : (0f, 0f);
+        var potion = player.ExpPotion.Slots;
+        return new RateSlotState(
+            partyRates.Exp,
+            partyRates.Tm,
+            player.GuildBonusRatio,
+            FixedRates?.Invoke() ?? default,
+            player.Character?.IsMember == true,
+            potion.ExpSlot,
+            potion.TmSlot,
+            Rates.ExpSlotRate,
+            Rates.TmSlotRate,
+            tPoseidon.Core.Game.Fortune.FortuneRules.ExpRate(player.Fortune?.ActiveExp ?? 0),
+            mapRates.Exp,
+            mapRates.Tm);
+    }
+
+    private async Task SendFramesAsync(InGameSessionState player, IReadOnlyList<(Opcode Opcode, byte[] Payload)> frames, CancellationToken ct)
+    {
         try
         {
-            foreach (var (opcode, payload) in expFirst ? new[] { exp, tm } : new[] { tm, exp })
+            foreach (var (opcode, payload) in frames)
             {
                 await player.SendFrameAsync(opcode, payload, (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
             }

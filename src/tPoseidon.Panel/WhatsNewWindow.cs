@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 
 namespace tPoseidon.Panel;
 
@@ -63,6 +64,7 @@ public sealed class WhatsNewWindow : Window
 
         ApplySize();
         _host.Margin = new Thickness(InsetSide, InsetEnd, InsetSide, InsetEnd);
+        _host.HorizontalAlignment = HorizontalAlignment.Left;
         _host.Children.Add(_stage);
         var root = new Grid();
         root.Children.Add(_scroll);
@@ -73,6 +75,13 @@ public sealed class WhatsNewWindow : Window
         KeyDown += OnKeyDown;
         Opened += (_, _) => OnShown();
         Closing += OnClosingRequested;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ClientSizeProperty)
+            {
+                Remeasure();
+            }
+        };
         ApplyPose();
     }
 
@@ -89,6 +98,8 @@ public sealed class WhatsNewWindow : Window
     public bool Reduced => _motion.Reduced || _systemReduced;
 
     public static double WindowWidth(WhatsNewMode mode) => (mode == WhatsNewMode.Latest ? LatestWidth : HistoryWidth) + 2 * ParchmentMetrics.HorizontalMargin;
+
+    public static double StageWidth(WhatsNewMode mode) => WindowWidth(mode) - (2 * InsetSide);
 
     public void Seek(double openness)
     {
@@ -237,6 +248,7 @@ public sealed class WhatsNewWindow : Window
     {
         Width = WindowWidth(_mode);
         Height = SheetHeight + 2 * ParchmentMetrics.VerticalMargin;
+        _host.Width = StageWidth(_mode);
     }
 
     private void OnShown()
@@ -374,6 +386,7 @@ public sealed class WhatsNewWindow : Window
         }
 
         Width = WindowWidth(mode);
+        _host.Width = StageWidth(mode);
     }
 
     private void Rebuild()
@@ -382,6 +395,16 @@ public sealed class WhatsNewWindow : Window
         _stage.RowDefinitions.Clear();
         _stage.ColumnDefinitions.Clear();
         BuildStage();
+        Remeasure();
+    }
+
+    private void Remeasure()
+    {
+        _host.InvalidateMeasure();
+        foreach (var layoutable in _host.GetVisualDescendants().OfType<Layoutable>())
+        {
+            layoutable.InvalidateMeasure();
+        }
     }
 
     private void BuildStage()

@@ -1,3 +1,6 @@
+using tPoseidon.Core.Common;
+using tPoseidon.Core.Data;
+using tPoseidon.Core.Game.Quests;
 using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Missions;
@@ -9,8 +12,13 @@ public enum MissionPhase
     Exiting,
 }
 
+public readonly record struct MissionFrame(Opcode Opcode, byte[] Payload);
+
 public static class MissionRules
 {
+    public const int DailyLimitType = 2;
+    public const int LevelBlockArg = 2;
+    public const int LimitBlockArg = 3;
     public const byte CannotProceed = 1;
     public const byte Succeeded = 1;
     public const byte Failed = 0;
@@ -20,6 +28,65 @@ public static class MissionRules
     {
         ArgumentNullException.ThrowIfNull(mission);
         return level >= mission.MinLevel && level <= mission.MaxLevel;
+    }
+
+    public static bool HasDailyLimit(MissionInfoEntry mission)
+    {
+        ArgumentNullException.ThrowIfNull(mission);
+        return mission.MissionType == DailyLimitType && mission.TypeLimitValue > 0;
+    }
+
+    public static int CheckBlock(IReadOnlyList<ushort> args, bool inBand, bool limitReached)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (!inBand) return args.Count > LevelBlockArg ? args[LevelBlockArg] : NpcScript.Refused;
+        if (limitReached) return args.Count > LimitBlockArg ? args[LimitBlockArg] : NpcScript.Refused;
+        return NpcScript.Silent;
+    }
+
+    public static IReadOnlyList<MissionFrame> EarlyLeaveFrames(MissionRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var frames = new List<MissionFrame>(2);
+        if (run.Result is null) frames.Add(new MissionFrame(Opcode.S2C_MISSION_RESULT, new[] { Failed }));
+        frames.Add(new MissionFrame(Opcode.S2C_MISSION_UI_OFF, Array.Empty<byte>()));
+        return frames;
+    }
+}
+
+public static class MissionDailyLimit
+{
+    private const int CountCap = 99;
+
+    public static bool Reached(IQuestHistoryStore history, ulong characterId, MissionInfoEntry mission, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(mission);
+        if (!MissionRules.HasDailyLimit(mission)) return false;
+        if (!history.CompletedToday(characterId, QuestTypes.Mission, mission.Id, 0, nowUtc)) return false;
+        var row = history.Find(characterId, QuestTypes.Mission, mission.Id, 0);
+        return row is not null && row.CompletionCount >= mission.TypeLimitValue;
+    }
+
+    public static void Record(IQuestHistoryStore history, ulong characterId, MissionInfoEntry mission, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(mission);
+        if (!MissionRules.HasDailyLimit(mission)) return;
+        var sameDay = history.CompletedToday(characterId, QuestTypes.Mission, mission.Id, 0, nowUtc);
+        var existing = history.Find(characterId, QuestTypes.Mission, mission.Id, 0);
+        var count = sameDay && existing is not null ? Math.Min(existing.CompletionCount + 1, CountCap) : 1;
+        var row = new QuestHistory
+        {
+            CharacterId = characterId,
+            QuestType = QuestTypes.Mission,
+            QuestId = mission.Id,
+            CompletionCount = (byte)count,
+            MonsterId = 0,
+            CompletedAt = new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)),
+        };
+        if (existing is null) history.Insert(row);
+        else history.Update(row);
     }
 }
 
