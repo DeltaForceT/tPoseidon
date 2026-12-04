@@ -16,6 +16,7 @@ internal sealed class MyCampController : IDisposable
     private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
     private readonly Func<InGameSessionState, Opcode, byte[], Task> _sendToOthersOnMap;
     private readonly Func<InGameSessionState, Task> _showPlayers;
+    private readonly Func<InGameSessionState, Task> _showGuest;
     private readonly Func<InGameSessionState, Task> _restoreView;
     private readonly Func<ushort> _newEntityId;
     private readonly Func<ushort, int> _seatFlags;
@@ -33,7 +34,7 @@ internal sealed class MyCampController : IDisposable
         IMyCampStore store, Func<ushort, int> zoneType, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<ushort, Opcode, byte[], Task> sendToMap,
         Func<InGameSessionState, Opcode, byte[], Task> sendToOthersOnMap, Func<InGameSessionState, Task> showPlayers,
-        Func<InGameSessionState, Task> restoreView, Func<ushort> newEntityId, Func<ushort, int> seatFlags, Encoding text, string logTag)
+        Func<InGameSessionState, Task> showGuest, Func<InGameSessionState, Task> restoreView, Func<ushort> newEntityId, Func<ushort, int> seatFlags, Encoding text, string logTag)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _zoneType = zoneType ?? throw new ArgumentNullException(nameof(zoneType));
@@ -42,6 +43,7 @@ internal sealed class MyCampController : IDisposable
         _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
         _sendToOthersOnMap = sendToOthersOnMap ?? throw new ArgumentNullException(nameof(sendToOthersOnMap));
         _showPlayers = showPlayers ?? throw new ArgumentNullException(nameof(showPlayers));
+        _showGuest = showGuest ?? throw new ArgumentNullException(nameof(showGuest));
         _restoreView = restoreView ?? throw new ArgumentNullException(nameof(restoreView));
         _newEntityId = newEntityId ?? throw new ArgumentNullException(nameof(newEntityId));
         _seatFlags = seatFlags ?? throw new ArgumentNullException(nameof(seatFlags));
@@ -115,6 +117,7 @@ internal sealed class MyCampController : IDisposable
         st.PlayerX = (ushort)BitConverter.ToInt16(payload.Span[2..4]);
         st.PlayerY = (ushort)BitConverter.ToInt16(payload.Span[4..6]);
         shell.Ready = true;
+        await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_OWNER_READY, Array.Empty<byte>()).ConfigureAwait(false);
         await _showPlayers(st).ConfigureAwait(false);
     });
@@ -207,14 +210,14 @@ internal sealed class MyCampController : IDisposable
         st.PlayerX = MyCampRules.OwnerX;
         st.PlayerY = MyCampRules.OwnerY;
         await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_ENTER, MyCampFrames.GuestEnter(shell, st.PlayerX, st.PlayerY, _text)).ConfigureAwait(false);
-        await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(shell)).ConfigureAwait(false);
         Log(st, $"enters the camp of {shell.OwnerName} ({shell.Guests.Count} guests)");
     });
 
     public Task GuestLoadedAsync(InGameSessionState st) => Locked(async () =>
     {
         if (st.Character is not { } character || GuestShell(character.CharacterId) is not { } shell || st.MapId != shell.ShellZone || shell.Mode == MyCampRules.Decorate) return;
-        await _showPlayers(st).ConfigureAwait(false);
+        await _showGuest(st).ConfigureAwait(false);
+        await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(shell)).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_LOADED, Array.Empty<byte>()).ConfigureAwait(false);
     });
 
@@ -349,7 +352,7 @@ internal sealed class MyCampController : IDisposable
             shell.SetChat(chat.Title, chat.MaxGuests, chat.HasPassword, chat.Password);
             Save(shell);
             await SendAsync(st, Opcode.S2C_MYCAMP_MODE, new[] { shell.Mode }).ConfigureAwait(false);
-            await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_HOUSE_UPDATE, MyCampFrames.HouseUpdate(shell, MyCampRules.HouseFlagState | MyCampRules.HouseFlagChat, _text)).ConfigureAwait(false);
+            await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
         }
         else
         {
@@ -358,11 +361,18 @@ internal sealed class MyCampController : IDisposable
                 if (Session(guest) is { } guestSt) await GuestOutAsync(guestSt, shell, MyCampRules.KickReasonModeChange).ConfigureAwait(false);
             }
             shell.LoadLayout(Records(shell, guest: false));
-            await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_HOUSE_UPDATE, MyCampFrames.HouseUpdate(shell, MyCampRules.HouseFlagState, _text)).ConfigureAwait(false);
+            await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
             await StartTransferAsync(st, character.CharacterId, shell.Layout.Values.ToArray(), MyCampTransferKind.ModeChange).ConfigureAwait(false);
         }
         Log(st, $"camp mode {shell.Mode}");
     });
+
+    private async Task BroadcastHouseStateAsync(MyCampShell shell)
+    {
+        var flags = shell.SetHouseMode(shell.Mode);
+        if (flags == 0) return;
+        await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_HOUSE_UPDATE, MyCampFrames.HouseUpdate(shell, flags, _text)).ConfigureAwait(false);
+    }
 
     public Task ChatInfoAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {

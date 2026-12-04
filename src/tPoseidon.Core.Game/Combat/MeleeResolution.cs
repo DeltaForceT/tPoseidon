@@ -37,9 +37,13 @@ public static class MeleeResolution
         long targetHp,
         Random rng,
         int criticalBonus = 0,
-        bool targetCannotEvade = false)
+        bool targetCannotEvade = false,
+        bool criticalsCancelled = false)
     {
         ArgumentNullException.ThrowIfNull(rng);
+
+        var held = armed;
+        if (criticalsCancelled) armed = NotArmed;
 
         var hit = rng.Next(PerMille) < 10 * Math.Min(99.0, 80.0 + 0.4 * (attackerAc - 50));
         var evade = rng.Next(PerMille) < 10 * Math.Min(20.0, 0.2 * targetHv) && !targetCannotEvade;
@@ -57,19 +61,23 @@ public static class MeleeResolution
         {
             var rearmed = rng.Next(PerCent) < Math.Min(90, attackerLk + 50);
             var armedNext = !rearmed
-                ? NotArmed
+                ? held
                 : attackerAc > targetHv + 60 ? ResultStrongCritical : ResultCritical;
             return new MeleeOutcome(0, ResultMiss, armedNext);
         }
         if (evade)
         {
-            return new MeleeOutcome(0, ResultMiss, NotArmed);
+            return new MeleeOutcome(0, ResultMiss, held);
         }
         if (block)
         {
-            return new MeleeOutcome(0, ResultBlock, NotArmed);
+            return new MeleeOutcome(0, ResultBlock, held);
         }
 
+        if (criticalsCancelled)
+        {
+            return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp, held);
+        }
         if (rng.Next(PerCent) >= Math.Min(90, attackerLk + 30 + criticalBonus))
         {
             return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp);
@@ -94,7 +102,8 @@ public static class MeleeResolution
         long targetHp,
         bool targetProtected,
         Random rng,
-        bool targetDefenceParalysed = false)
+        bool targetDefenceParalysed = false,
+        bool criticalsCancelled = false)
     {
         ArgumentNullException.ThrowIfNull(rng);
 
@@ -134,7 +143,7 @@ public static class MeleeResolution
         {
             return new MeleeOutcome(0, ResultBlock, NotArmed);
         }
-        if (rng.Next(PerCent) >= Math.Min(HighestChance, attackerLk + 30))
+        if (criticalsCancelled || rng.Next(PerCent) >= Math.Min(HighestChance, attackerLk + 30))
         {
             return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp);
         }
@@ -151,6 +160,6 @@ public static class MeleeResolution
 
     public static long StrongCritical(long ap, long dp) => WireLimits.Saturate(Critical(ap, dp) * StrongCriticalFactor);
 
-    private static MeleeOutcome Finish(long damage, byte kind, long targetHp)
-        => new(damage, damage >= targetHp ? (byte)(kind | ResultFinishingFlag) : kind, NotArmed);
+    private static MeleeOutcome Finish(long damage, byte kind, long targetHp, byte armedNext = NotArmed)
+        => new(damage, damage >= targetHp ? (byte)(kind | ResultFinishingFlag) : kind, armedNext);
 }

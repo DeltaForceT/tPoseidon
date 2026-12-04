@@ -492,7 +492,9 @@ public sealed class MonsterEntity
             if (DeadLocked) return;
             if (Boss is { } boss)
             {
-                ApplyBossDamage(boss, _hp + boss.BarsLeft * MaxHp);
+                var barsBefore = boss.BarsLeft;
+                ApplyBossDamage(boss, _hp + barsBefore * MaxHp);
+                boss.SettleBarLoss(this, barsBefore);
                 return;
             }
             _hp = 0;
@@ -505,12 +507,16 @@ public sealed class MonsterEntity
         if (amount <= 0) return 0;
         if (DamageLimit is { } limit) amount = Math.Min(amount, limit());
         long actual;
+        BossLife? struck = null;
+        var barsBefore = 0;
         lock (_lock)
         {
             if (DeadLocked) return 0;
             if (Boss is { } boss)
             {
                 if (boss.Guarded) return 0;
+                struck = boss;
+                barsBefore = boss.BarsLeft;
                 actual = ApplyBossDamage(boss, amount);
             }
             else
@@ -525,6 +531,10 @@ public sealed class MonsterEntity
             }
         }
         DamageObserver?.Damaged(this, actual);
+        if (struck is not null)
+        {
+            lock (_lock) struck.SettleBarLoss(this, barsBefore);
+        }
         return actual;
     }
 
@@ -575,17 +585,15 @@ public sealed class MonsterEntity
             bars = 0;
             if (_hp <= 0 || heal <= 0) return false;
             _hp += heal;
-            if (_hp >= MaxHp)
+            while (_hp >= MaxHp)
             {
-                if (Boss is { BarsLeft: > 0 } boss)
-                {
-                    _hp -= MaxHp;
-                    boss.GainBar();
-                }
-                else
+                if (Boss is not { BarsLeft: > 0 } boss || boss.BarsLeft >= boss.Profile.LifeCount)
                 {
                     _hp = MaxHp;
+                    break;
                 }
+                _hp -= MaxHp;
+                boss.GainBar();
             }
             hp = _hp;
             bars = HpBarsField;

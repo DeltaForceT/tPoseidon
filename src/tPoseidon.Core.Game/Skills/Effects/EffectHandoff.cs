@@ -11,13 +11,12 @@ public sealed class EffectHandoff
         var kind = effect.Kind;
         return effect.IsApplied
             && !kind.OnTarget
-            && (kind.ChangesStat || kind.IsWarpSelfBuff)
-            && kind.Periodic == SkillPeriodicHit.None
+            && (kind.ChangesStat || kind.IsWarpSelfBuff || kind.CarriesAtWarp)
+            && kind.Periodic is SkillPeriodicHit.None or SkillPeriodicHit.AuraScan
             && kind.Morph == MorphRule.None
             && !kind.HidesOwner
             && !kind.IsAuraChild
             && effect.EsClass >= 0
-            && effect.FixedDeltas.Count == 0
             && effect.RemainingMs > 0;
     }
 
@@ -79,6 +78,7 @@ public sealed class EffectHandoff
                 DurationMs = remaining,
                 Mode = effect.Mode,
                 ResistDeltas = effect.ResistDeltas,
+                FixedDeltas = effect.FixedDeltas,
             });
         }
         return restored;

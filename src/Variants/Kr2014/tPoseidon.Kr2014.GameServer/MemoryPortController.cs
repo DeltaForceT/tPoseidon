@@ -17,6 +17,7 @@ internal sealed class MemoryPortController
     private readonly Func<IReadOnlyDictionary<int, MemoryPortEntry>> _rows;
     private readonly Func<ushort, int> _mapOption;
     private readonly Func<InGameSessionState, (int X, int Y)> _position;
+    private readonly Func<InGameSessionState, int> _condition;
     private readonly Encoding _text;
     private readonly string _logTag;
     private readonly Random _rng = new();
@@ -29,6 +30,7 @@ internal sealed class MemoryPortController
         Func<IReadOnlyDictionary<int, MemoryPortEntry>> rows,
         Func<ushort, int> mapOption,
         Func<InGameSessionState, (int X, int Y)> position,
+        Func<InGameSessionState, int> condition,
         Encoding text,
         string logTag)
     {
@@ -38,6 +40,7 @@ internal sealed class MemoryPortController
         _rows = rows ?? throw new ArgumentNullException(nameof(rows));
         _mapOption = mapOption ?? throw new ArgumentNullException(nameof(mapOption));
         _position = position ?? throw new ArgumentNullException(nameof(position));
+        _condition = condition ?? throw new ArgumentNullException(nameof(condition));
         _text = text ?? throw new ArgumentNullException(nameof(text));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
@@ -126,6 +129,13 @@ internal sealed class MemoryPortController
         var uid = BagItemIds.Stored(use.WireItemUid);
         if (BagItem(character.CharacterId, uid) is not { } item || _catalog.GetById(item.ItemIndex) is not { } definition) return false;
         if (ItemUseRules.HelperOf(definition.Type) != ItemUseHelper.Use || !MemoryPortRules.IsMemoryPort(definition.Effect, definition.Options)) return false;
+        var condition = _condition(player);
+        if (ItemUseRules.RefusedByCondition(condition, definition.Type, ItemUseEntry.WithData))
+        {
+            Log(player, $"item {item.ItemIndex}: a condition (0x{condition:X}) forbids using items");
+            await SendAsync(player, Opcode.S2C_ITEM_USE_REFUSED, Array.Empty<byte>()).ConfigureAwait(false);
+            return true;
+        }
         if (ItemUseRules.Check(definition, stats.Level, tPoseidon.Core.Game.Characters.LookChangeRules.BodyTypeOf(character)) is { } refusal)
         {
             Log(player, $"item {item.ItemIndex}: {refusal}");

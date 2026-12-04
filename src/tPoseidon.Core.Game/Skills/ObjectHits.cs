@@ -23,6 +23,7 @@ public static class ObjectHits
     public const int CardThrow = 1150;
     public const int MultiGellder = 1165;
     public const int Kamikaze = 1479;
+    public const int KamikazeBan = 1480;
     public const int ElectroShock = 1183;
     public const int ElectroShockSkill = 2113;
 
@@ -36,6 +37,8 @@ public static class ObjectHits
     public const string SecondsColumn = "Seconds";
     public const string HpRemainColumn = "HpRemainRatio";
     public const string AfterBoomColumn = "AfterBoomTime";
+    public const string PotionBanColumn = "PotionBanTime";
+    public const int ItemBanCondition = Items.ItemUseRules.ItemBanCondition;
 
     public const float SharpBrandishCone = 10f;
     public const int SharpBrandishLimit = 7;
@@ -140,6 +143,9 @@ public static class ObjectHits
         return (lost, WireLimits.Saturate(lost * (double)ratio));
     }
 
+    public static bool FlightCancelled(int actionId, bool casterStunned, float startSpeed, float currentSpeed) =>
+        (actionId == PowerFlashAttack && casterStunned) || startSpeed != currentSpeed;
+
     public static float FlightSpeed(int actionId) => actionId == PowerFlashAttack ? PowerFlashSpeed : FlashSpeed;
 
     public static bool Lands(int attackerLk, int targetLk, float coefficient, int roll)
@@ -153,8 +159,15 @@ public static class ObjectHits
     public static SkillEffectKind LifeOf(int actionId, SkillPeriodicHit periodic) =>
         new(actionId, SkillEffectKinds.NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
-            Periodic = periodic, GrantsTm = false,
+            Periodic = periodic, GrantsTm = false, PlayerCondition = ConditionOf(actionId),
         };
+
+    public static int ConditionOf(int actionId) => actionId switch
+    {
+        Kamikaze => MonsterSkills.SkillBlockingCondition,
+        KamikazeBan => ItemBanCondition,
+        _ => 0,
+    };
 
     public static IReadOnlyList<ushort> SharpBrandishVictims(
         ushort casterEntityId, (int X, int Y) casterAt, AreaCandidate target, int radius, IEnumerable<AreaCandidate> candidates)

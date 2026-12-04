@@ -64,6 +64,7 @@ public static class FormSkills
 
     public const int MorphTrailingMs = 3000;
     public const int MorphDrainMs = 2000;
+    public const int MorphProtectionMs = 3000;
     public const int SoldierStrikeMs = 2000;
     public const int SoldierLifeMs = 3000;
     public const ushort SoldierWithoutCards = 3;
@@ -84,6 +85,8 @@ public static class FormSkills
         [WildChange] = MorphRule.WildChange,
         [BeastDo] = MorphRule.Beast,
     };
+
+    public static DateTimeOffset MorphProtectionUntil(DateTimeOffset now) => now.AddMilliseconds(MorphProtectionMs);
 
     public static MorphRule MorphOf(int actionId) => Morphs.TryGetValue(actionId, out var rule) ? rule : MorphRule.None;
 

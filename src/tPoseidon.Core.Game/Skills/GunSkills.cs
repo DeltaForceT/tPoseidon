@@ -54,7 +54,7 @@ public static class GunSkills
         if (rng.Next(Percent) >= hitChance) return new SkillHit(0, GunType, SkillDamage.KindMiss, SkillActions.GunElement, 0);
         var criticalChance = Math.Clamp(
             WireLimits.Saturate((attacker.Ac + attacker.Lk * CriticalShare - (target.Hv + target.Lk)) / CriticalDivisor), LowestCritical, HighestCritical);
-        var critical = rng.Next(Percent) < criticalChance;
+        var critical = rng.Next(Percent) < criticalChance && !Combat.CriticalShield.Cancels(target.CriticalShield, attacker.Level, target.Level);
         var avoid = Math.Max(0, target.Hv) * (targetIsPlayer ? PlayerAvoidWeight : MonsterAvoidWeight);
         var raw = (attacker.Ac - AccuracyFloor) * AccuracyWeight + weaponPower + PowerFloor;
         var damage = critical

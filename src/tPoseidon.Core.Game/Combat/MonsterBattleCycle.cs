@@ -84,7 +84,8 @@ public readonly record struct MonsterBattleTarget(
     long MaxHp = 0,
     int Job = 0,
     bool DefenceParalysed = false,
-    bool Monster = false);
+    bool Monster = false,
+    bool CriticalShield = false);
 
 public sealed class MonsterBattleCycle
 {
@@ -424,7 +425,8 @@ public sealed class MonsterBattleCycle
         IReadOnlyDictionary<ushort, MonsterBattleTarget> targets,
         DateTimeOffset now,
         Func<MonsterEntity, ushort, bool>? mayHold = null,
-        ushort instanceKey = 0)
+        ushort instanceKey = 0,
+        Func<MonsterEntity, bool>? attackBlocked = null)
     {
         ArgumentNullException.ThrowIfNull(monsters);
         ArgumentNullException.ThrowIfNull(targets);
@@ -534,7 +536,7 @@ public sealed class MonsterBattleCycle
                 {
                     fight.OrdersSinceInRange = 0;
                     fight.ChaseBudgetMs = ChaseTimeMs(definition);
-                    Swing(monster, fight, definition, reach, target, hpLeftByTarget, now, events);
+                    Swing(monster, fight, definition, reach, target, hpLeftByTarget, now, events, attackBlocked?.Invoke(monster) ?? false);
                     continue;
                 }
 
@@ -603,7 +605,8 @@ public sealed class MonsterBattleCycle
         MonsterBattleTarget target,
         Dictionary<ushort, long> hpLeftByTarget,
         DateTimeOffset now,
-        List<MonsterBattleEvent> events)
+        List<MonsterBattleEvent> events,
+        bool attackBlocked)
     {
         fight.BackedOffSinceSwing = false;
         if (!hpLeftByTarget.TryGetValue(fight.TargetEntityId, out var targetHp)) targetHp = target.Hp;
@@ -634,7 +637,7 @@ public sealed class MonsterBattleCycle
             if (skillOnly) fight.NextSwingAt = now;
             return;
         }
-        if (skillOnly)
+        if (skillOnly || attackBlocked)
         {
             fight.Settled = true;
             return;
@@ -659,7 +662,8 @@ public sealed class MonsterBattleCycle
                 hpLeft,
                 target.Protected,
                 _rng,
-                target.DefenceParalysed);
+                target.DefenceParalysed,
+                Combat.CriticalShield.Cancels(target.CriticalShield, definition.Level, target.Level));
             rolls.Add(new MonsterSwingHit(rolled.Damage, rolled.Result));
             totalDamage += rolled.Damage;
             hpLeft = rolled.Damage >= hpLeft ? 0 : hpLeft - rolled.Damage;

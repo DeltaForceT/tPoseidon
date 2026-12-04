@@ -42,6 +42,9 @@ public static class MonsterSkills
     public const int Poison = 1464;
     public const int PoisonDo = 1465;
     public const int FreeMotionScroll = 1398;
+
+    public static bool HoldsFreeMotion(IEnumerable<tPoseidon.Core.Game.Skills.Effects.SkillEffect> held) =>
+        held.Any(effect => effect.IsApplied && effect.Kind.ActionId == FreeMotionScroll);
     public const int WarpDefenseScroll = 1397;
     public const int MagicStorm = 1134;
     public const int EarthDivide = 1230;
@@ -65,6 +68,8 @@ public static class MonsterSkills
     public const int MovementBlockingCondition = 1;
     public const int SkillBlockingCondition = 8;
     public const int ItemBlockingCondition = 4;
+    public const int NormalAttackBlockingCondition = 2;
+    public const int FearCondition = 0x1002;
     private const int ChargingDistanceBase = 40;
     private const double ChargingDivisor = 800.0;
 
@@ -189,6 +194,8 @@ public static class MonsterSkills
     public static bool BlocksMovement(int condition) => (condition & MovementBlockingCondition) != 0;
 
     public static bool BlocksItems(int condition) => (condition & ItemBlockingCondition) != 0;
+
+    public static bool BlocksNormalAttack(int condition) => (condition & NormalAttackBlockingCondition) != 0;
 
     public static int DotElementOf(int actionId) => actionId == CruelFlame ? SkillActions.DarkElement : SkillActions.WindElement;
 

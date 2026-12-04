@@ -48,12 +48,19 @@ public sealed class SkillEffect
     public int PeriodCount { get; set; }
     public bool EndRequested { get; private set; }
     public bool ConditionSuppressed { get; set; }
+    public bool Pending { get; set; }
+    public float StartSpeed { get; set; }
 
     public void EndNow() => EndRequested = true;
 
     public void CasterChecked(bool casterAlive)
     {
         if (Kind.EndsWithCaster && !HeldByAnother && !casterAlive) EndRequested = true;
+    }
+
+    public void OwnerMotionChecked(bool ownerMoving)
+    {
+        if (Kind.EndsWhenOwnerMoves && IsApplied && ownerMoving) EndRequested = true;
     }
 
     public bool EndsWithKill => !Kind.EndsWithOwner;

@@ -24,8 +24,27 @@ public enum ItemUseRefusal
     PotionNotNeeded,
 }
 
+public enum ItemUseEntry
+{
+    Plain,
+    OnTarget,
+    WithData,
+}
+
 public static class ItemUseRules
 {
+    public const int NoItemUseCondition = 4;
+    public const int NonPotionBlockingCondition = 0x400;
+    public const int ItemBanCondition = 0x80000;
+
+    public static bool RefusedByCondition(int condition, int itemType, ItemUseEntry entry)
+    {
+        if ((condition & NoItemUseCondition) != 0) return true;
+        if (entry == ItemUseEntry.OnTarget) return false;
+        if ((condition & NonPotionBlockingCondition) != 0 && itemType != ItemParamEntry.PotionType) return true;
+        return entry == ItemUseEntry.Plain && (condition & ItemBanCondition) != 0;
+    }
+
     public const int MoneyType = 1;
     public const int CardType = 11;
     public const int MiscType = 14;

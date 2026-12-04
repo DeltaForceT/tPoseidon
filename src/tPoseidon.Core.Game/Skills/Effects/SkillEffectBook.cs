@@ -59,7 +59,7 @@ public sealed class SkillEffectBook
                 return new SkillEffectRegistration(removed);
             }
             var group = GroupOf(effect.EsClass);
-            var sameAction = _effects.FirstOrDefault(held => GroupOf(held.EsClass) == group && held.Kind.ActionId == effect.Kind.ActionId);
+            var sameAction = _effects.FirstOrDefault(held => GroupOf(held.EsClass) == group && Replaces(held, effect, group));
             if (sameAction is not null)
             {
                 _effects.Remove(sameAction);
@@ -106,7 +106,7 @@ public sealed class SkillEffectBook
         var accumulated = new float[SkillEffectKinds.StatCount];
         foreach (var effect in Snapshot())
         {
-            if (!effect.IsApplied) continue;
+            if (!effect.IsApplied || effect.Pending) continue;
             foreach (var (morphStat, morphDelta) in effect.FixedDeltas) accumulated[morphStat] += morphDelta;
             if (!effect.Kind.ChangesStat) continue;
             var stat = effect.Kind.Stat;
@@ -203,6 +203,17 @@ public sealed class SkillEffectBook
             }
             case SkillEffectRule.CasterLuckDown:
             {
+                if (stat == SkillEffectKinds.StatLk)
+                {
+                    var luckLoss = (float)caster.Lk * (float)ratio;
+                    if (luckLoss <= 0f) luckLoss = 1f;
+                    return accumulated - luckLoss;
+                }
+                if (stat == SkillEffectKinds.StatDp)
+                {
+                    var defenceLoss = (float)(int)(caster.Lk << 4) * (float)ratio;
+                    return defenceLoss > 0f ? accumulated - defenceLoss : accumulated;
+                }
                 var loss = (double)(float)(caster.Lk * ratio);
                 if (stat == SkillEffectKinds.StatHv && !ownerIsPlayer) loss *= SkillEffectKinds.MonsterAvoidShare;
                 return loss > 0.0 ? (float)(accumulated - loss) : accumulated;
@@ -244,5 +255,10 @@ public sealed class SkillEffectBook
 
     private int CapacityOf(int group) => _capacities.TryGetValue(group, out var capacity) ? capacity : 0;
 
-    private static int GroupOf(sbyte esClass) => esClass is 5 or 6 ? 4 : esClass;
+    public const int ScrollGroup = 4;
+
+    private static int GroupOf(sbyte esClass) => esClass is 5 or 6 ? ScrollGroup : esClass;
+
+    private static bool Replaces(SkillEffect held, SkillEffect incoming, int group) =>
+        group == ScrollGroup ? held.SkillId == incoming.SkillId : held.Kind.ActionId == incoming.Kind.ActionId;
 }

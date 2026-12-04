@@ -101,7 +101,7 @@ public static class MyCampFrames
         w.WriteByte(shell.MaxGuests);
         w.WriteByte((byte)shell.Guests.Count);
         w.WriteUInt64(ownerUid);
-        w.WriteByte(shell.Mode);
+        w.WriteByte(shell.HouseState);
         w.WriteUInt16(shell.HouseX);
         w.WriteUInt16(shell.HouseY);
         w.WriteNulTerminated(shell.Title, text);
@@ -115,7 +115,7 @@ public static class MyCampFrames
         var w = new PacketWriter(48);
         w.WriteUInt16(shell.HouseId);
         w.WriteByte(flags);
-        if ((flags & MyCampRules.HouseFlagState) != 0) w.WriteByte(shell.Mode);
+        if ((flags & MyCampRules.HouseFlagState) != 0) w.WriteByte(shell.HouseState);
         if ((flags & MyCampRules.HouseFlagChat) != 0)
         {
             w.WriteByte(shell.HasPassword ? (byte)1 : (byte)0);

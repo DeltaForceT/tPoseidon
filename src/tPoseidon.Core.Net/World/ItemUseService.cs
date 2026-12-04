@@ -37,6 +37,7 @@ public sealed record ItemUsePlayer
     public Func<int, int?>? KeyRate { get; init; }
     public Func<int>? ZoneType { get; init; }
     public Func<bool>? StateWordSet { get; init; }
+    public Func<int>? Condition { get; init; }
     public Func<int, ActiveImprint?>? Imprint { get; init; }
     public Func<int, RuneSkillInfoEntry?>? RuneInfo { get; init; }
     public Func<RuneEquipRequest, CancellationToken, Task<RuneEquipOutcome>>? EquipRune { get; init; }
@@ -115,6 +116,7 @@ public sealed partial class ItemUseService
             await RefuseAsync($"0x{BagItemIds.Stored(wireUid):X} is not in the bag", ct).ConfigureAwait(false);
             return;
         }
+        if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.Plain, ct).ConfigureAwait(false)) return;
         await UseHeldAsync(held.Item, held.Definition, stats, wireUid, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
     }
 
@@ -128,6 +130,7 @@ public sealed partial class ItemUseService
             await RefuseAsync($"0x{BagItemIds.Stored(use.WireItemUid):X} is not in the bag", ct).ConfigureAwait(false);
             return;
         }
+        if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.WithData, ct).ConfigureAwait(false)) return;
         await UseHeldAsync(held.Item, held.Definition, stats, use.WireItemUid, use.Data, ct).ConfigureAwait(false);
     }
 
@@ -147,6 +150,7 @@ public sealed partial class ItemUseService
             await RefuseAsync($"0x{BagItemIds.Stored(wireUid):X} is not in the bag", ct).ConfigureAwait(false);
             return;
         }
+        if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.OnTarget, ct).ConfigureAwait(false)) return;
         if (stats.CurrentMp < held.Definition.MpCon || stats.CurrentHp < held.Definition.HpCon)
         {
             await RefuseAsync($"item {held.Item.ItemIndex} on 0x{targetId:X4}: needs MP {held.Definition.MpCon} / HP {held.Definition.HpCon} (has {stats.CurrentMp} / {stats.CurrentHp})", ct).ConfigureAwait(false);
@@ -496,6 +500,14 @@ public sealed partial class ItemUseService
         if (item.Stack > 1) return _items.AdjustStack(item.ItemUid, -1);
         _items.Delete(item.ItemUid);
         return 0;
+    }
+
+    private async Task<bool> RefusedByConditionAsync(ItemParamEntry definition, ItemUseEntry entry, CancellationToken ct)
+    {
+        var condition = _player.Condition?.Invoke() ?? 0;
+        if (!ItemUseRules.RefusedByCondition(condition, definition.Type, entry)) return false;
+        await RefuseAsync($"item {definition.Id}: a condition (0x{condition:X}) forbids using items", ct).ConfigureAwait(false);
+        return true;
     }
 
     private async Task RefuseAsync(string reason, CancellationToken ct)

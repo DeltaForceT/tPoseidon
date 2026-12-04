@@ -9,6 +9,7 @@ public static class SkillEffectFrames
     public const int EndingSize = 2;
     public const int EndedSize = 4;
     private const byte OneStat = 1;
+    private const byte MarkerByte = 1;
     private const byte VisibleFlag = 0;
     private const byte FailedFlag = 1;
     private const int LongestTailSize = SkillFrames.ModeRadiusPointDurationTailSize;
@@ -22,6 +23,9 @@ public static class SkillEffectFrames
         var tail = new PacketWriter(LongestTailSize);
         switch (effect.Kind.Tail)
         {
+            case SkillEffectTail.Marker:
+                tail.WriteByte(MarkerByte);
+                break;
             case SkillEffectTail.SecondsThenMode:
                 tail.WriteUInt16(unchecked((ushort)(effect.DurationMs / SkillEffect.MillisecondsPerSecond)));
                 break;

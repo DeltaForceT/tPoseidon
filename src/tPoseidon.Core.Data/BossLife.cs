@@ -63,9 +63,15 @@ public sealed class BossLife
             }
             hp += maxHp;
             _barsLeft--;
-            GrowResist(owner);
-            _guardMs = BarLossGuardMs;
         }
+    }
+
+    internal void SettleBarLoss(MonsterEntity owner, int barsBefore)
+    {
+        if (_barsLeft != barsBefore - 1) return;
+        if (_profile.ResistGrowthMin == 0 && _profile.ResistGrowthMax == 0) return;
+        GrowResist(owner);
+        _guardMs = BarLossGuardMs;
     }
 
     internal void GainBar() => Volatile.Write(ref _barsLeft, _barsLeft + 1);
@@ -191,7 +197,6 @@ public sealed class BossLife
 
     private void GrowResist(MonsterEntity owner)
     {
-        if (_profile.ResistGrowthMin == 0 && _profile.ResistGrowthMax == 0) return;
         var leading = 0;
         var snapshot = (long[])_damageByElement.Clone();
         Array.Clear(_damageByElement);

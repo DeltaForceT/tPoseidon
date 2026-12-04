@@ -14,7 +14,8 @@ public readonly record struct PlayerMeleeAttacker(
     long Lk,
     DateTimeOffset NextSwingAt,
     int CriticalBonus = 0,
-    IReadOnlyList<int>? ElementAttack = null);
+    IReadOnlyList<int>? ElementAttack = null,
+    int Level = 0);
 
 public sealed class PlayerMeleeTicker
 {
@@ -36,7 +37,8 @@ public sealed class PlayerMeleeTicker
 
     public IReadOnlyList<PlayerStrike> Tick(
         IReadOnlyList<PlayerMeleeAttacker> attackers, DateTimeOffset now, Func<ushort, bool>? halvesHits = null, Func<ushort, bool>? cannotEvade = null,
-        Func<MonsterEntity, ushort, Skills.Effects.IncomingHit, Skills.Effects.IncomingHit>? intercept = null)
+        Func<MonsterEntity, ushort, Skills.Effects.IncomingHit, Skills.Effects.IncomingHit>? intercept = null,
+        Func<ushort, bool>? holdsCriticalShield = null)
     {
         ArgumentNullException.ThrowIfNull(attackers);
         if (attackers.Count == 0) return Array.Empty<PlayerStrike>();
@@ -50,6 +52,7 @@ public sealed class PlayerMeleeTicker
             var definition = _catalog.GetById(monster.MonsterParamId);
 
             _armedByAttacker.TryGetValue(attacker.EntityId, out var armed);
+            var criticalsCancelled = CriticalShield.Cancels(holdsCriticalShield?.Invoke(monster.EntityId) == true, attacker.Level, monster.Level);
             var outcome = MeleeResolution.PlayerAgainstMonster(
                 attacker.Ap,
                 attacker.Ac,
@@ -61,12 +64,13 @@ public sealed class PlayerMeleeTicker
                 monster.CurrentHp,
                 _rng,
                 attacker.CriticalBonus,
-                cannotEvade?.Invoke(monster.EntityId) == true);
+                cannotEvade?.Invoke(monster.EntityId) == true,
+                criticalsCancelled);
             _armedByAttacker[attacker.EntityId] = outcome.ArmedNext;
             if (monster.Guarded) outcome = outcome with { Damage = 0, Result = MeleeResolution.ResultBlock };
             var elementMask = 0;
             long absorbed = 0;
-            if (outcome.Damage > 0 && definition is not null && armed != MeleeResolution.ResultCritical)
+            if (outcome.Damage > 0 && definition is not null && (criticalsCancelled || armed != MeleeResolution.ResultCritical))
             {
                 var elemental = ElementalAttack.Apply(
                     outcome.Damage,

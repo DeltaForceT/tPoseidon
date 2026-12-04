@@ -22,6 +22,7 @@ public sealed class PetActor
     public DateTimeOffset NextFollowAt { get; set; }
     public DateTimeOffset NextEmoteAt { get; set; }
     public byte SpeedQuarter { get; set; }
+    public bool Hidden { get; set; }
 
     public void PlaceAt(int x, int y, DateTimeOffset now)
     {

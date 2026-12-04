@@ -9,6 +9,7 @@ public sealed class NaturalRecovery
     public const int PeriodMs = 2000;
     public const int PauseAfterDamageMs = 6000;
     public const int ReportsWhileFull = 3;
+    public const int BlockedCondition = 0x40000;
 
     public const byte StandAction = 0x00;
     public const byte SitAction = 0x02;

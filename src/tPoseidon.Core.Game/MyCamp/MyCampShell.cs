@@ -48,6 +48,10 @@ public static class MyCampRules
     public const byte HouseFlagChat = 2;
     public const byte HouseFlagModel = 4;
 
+    public const byte HouseStatePreparing = 0;
+    public const byte HouseStateDecorating = 1;
+    public const byte HouseStateOpen = 2;
+
     public static bool OpenZone(int zoneType) => zoneType is 1 or 2 or 10;
 
     public static bool BlockedTile(byte floor) => floor is 1 or 2 or 3;
@@ -151,6 +155,7 @@ public sealed class MyCampShell
     public ushort HouseY { get; }
     public DateTime OpenedAt { get; }
     public byte Mode { get; set; }
+    public byte HouseState { get; private set; } = MyCampRules.HouseStatePreparing;
     public string Title { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public bool HasPassword { get; set; }
@@ -169,6 +174,21 @@ public sealed class MyCampShell
         MaxGuests = (byte)Math.Clamp((int)maxGuests, 0, MyCampRules.MaxGuests);
         HasPassword = hasPassword;
         Password = hasPassword ? password ?? string.Empty : string.Empty;
+    }
+
+    public byte SetHouseMode(byte mode)
+    {
+        switch (mode)
+        {
+            case MyCampRules.Decorate or MyCampRules.Shop when HouseState != MyCampRules.HouseStateDecorating:
+                HouseState = MyCampRules.HouseStateDecorating;
+                return MyCampRules.HouseFlagState;
+            case MyCampRules.Chat:
+                HouseState = MyCampRules.HouseStateOpen;
+                return MyCampRules.HouseFlagState | MyCampRules.HouseFlagChat;
+            default:
+                return 0;
+        }
     }
 
     public byte? EnterRefusal(ulong guestId, string password, bool skipPassword, DateTimeOffset now)

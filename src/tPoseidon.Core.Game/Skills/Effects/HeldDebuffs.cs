@@ -10,9 +10,17 @@ public static class HeldDebuffs
         ClassesClearedOnDeath.Contains(effect.EsClass);
 
     public static int ConditionOf(IEnumerable<SkillEffect> held) =>
-        held.Where(effect => effect.IsApplied && !effect.EndRequested && !effect.ConditionSuppressed && effect.ElapsedMs >= effect.Kind.HoldDelayMs
-                && (effect.Kind.Periodic != SkillPeriodicHit.DelayedHold || effect.PeriodCount > 0))
+        held.Where(effect => (effect.IsApplied || effect.Kind.HoldsInAnyMode) && !effect.EndRequested && !effect.ConditionSuppressed && effect.ElapsedMs >= effect.Kind.HoldDelayMs
+                && (effect.Kind.Periodic != SkillPeriodicHit.DelayedHold || effect.PeriodCount > 0)
+                && !(effect.Kind.ReleasesHoldAtStrike && effect.PeriodCount > 0))
             .Aggregate(0, (mask, effect) => mask | effect.Kind.PlayerCondition);
+
+    public static bool HoldEndsAtStrike(SkillEffect struck, IEnumerable<SkillEffect> book) =>
+        struck.Kind.ReleasesHoldAtStrike && !book.Any(held => held != struck && held.IsApplied && held.Kind.Holds);
+
+    public static Items.SpeedBonus SpeedLossOf(IEnumerable<SkillEffect> held) =>
+        held.Where(effect => effect.IsApplied && effect.Kind.LowersMoveSpeeds)
+            .Aggregate(Items.SpeedBonus.None, (loss, effect) => loss + Items.SpeedBonus.Slowed(effect.Action?.Amount(effect.Kind.SlowColumn ?? string.Empty) ?? 0));
 
     public static bool HoldsFreeMotion(IEnumerable<SkillEffect> holder) =>
         holder.Any(effect => effect.IsApplied && effect.Kind.ActionId == MonsterSkills.FreeMotionScroll);

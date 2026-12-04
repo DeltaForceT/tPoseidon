@@ -53,4 +53,7 @@ public static class ElementSlots
     public static int Shown(int equipment, int bonus) => equipment + bonus;
 
     public static int Boost(int total, float ratio) => (int)(total * (double)ratio / 100.0);
+
+    public static IReadOnlyList<(byte Kind, int Delta)> BoostDeltas(IEnumerable<int> slots, Func<int, int> totalOf, float ratio) =>
+        slots.Select(slot => ((byte)slot, Boost(totalOf(slot), ratio))).ToList();
 }

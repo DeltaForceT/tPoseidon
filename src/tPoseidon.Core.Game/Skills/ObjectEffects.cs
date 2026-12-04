@@ -12,6 +12,7 @@ public static class ObjectEffects
     public const int FullHouseHit = 1281;
     public const int Fluorescene = 1287;
     public const int FluoresceneDo = 1288;
+    public const int FluoresceneCondition = 0x20000;
     public const int IceCrystal = 1315;
     public const int ElectricField = 1316;
     public const int ElectricFieldHit = 1317;
@@ -115,4 +116,7 @@ public static class ObjectEffects
 
     public static bool StunsAfterFullHouse(int hitKind) =>
         (hitKind & SkillDamage.KindMask) is not (SkillDamage.KindMiss or Effects.IncomingHits.KindGuarded or Effects.IncomingHits.KindBlockedByGuard or Effects.IncomingHits.KindAbsorbed);
+
+    public static bool StunsPlayerAfterFullHouse(int hitKind, IEnumerable<Effects.SkillEffect> victim) =>
+        StunsAfterFullHouse(hitKind) && !Effects.HeldDebuffs.HoldsFreeMotion(victim);
 }

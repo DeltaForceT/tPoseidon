@@ -190,6 +190,8 @@ public sealed class SystemServerLink
             case GuildMaintainFrames.OrderAskGelder:
             case GuildMaintainFrames.OrderSetGelder:
             case CardBattleFrames.OrderStatusUpdate:
+            case CardBattleFrames.OrderCheck:
+            case CardBattleFrames.OrderClearState:
             case WeddingHallFrames.OrderWarpMaster:
             case WeddingHallFrames.OrderJoinMember:
             case WeddingHallFrames.OrderWarpMember:

@@ -1,6 +1,6 @@
 namespace tPoseidon.Core.Game.Skills;
 
-public sealed record SkillRider(int PassiveSkill, int EffectAction, bool NeedsLevel);
+public sealed record SkillRider(int PassiveSkill, int EffectAction, bool NeedsLevel, bool OnPlayers = true);
 
 public static class SkillRiders
 {
@@ -33,6 +33,7 @@ public static class SkillRiders
 
     public const string StunRatioColumn = "StunRatio";
     public const string PowerColumn = "AP";
+    public const int UnableRecoveryCondition = Stats.NaturalRecovery.BlockedCondition | Items.ItemUseRules.ItemBanCondition;
     public const int BurnMagicLoss = 0x31;
     public const int CounterPunchFloor = 39;
     public const int WholeBurnMonsterType = 0xD;
@@ -42,13 +43,15 @@ public static class SkillRiders
     {
         [Shockwave] = new[] { new SkillRider(Faint, PowerStun, NeedsLevel: false), new SkillRider(GuardBreak, DefenseParalysis, NeedsLevel: false) },
         [DripBomb] = new[] { new SkillRider(WaterWeb, WaterNet, NeedsLevel: true) },
-        [Hellfire] = new[] { new SkillRider(WickedFlame, CruelFlame, NeedsLevel: true) },
+        [Hellfire] = new[] { new SkillRider(WickedFlame, CruelFlame, NeedsLevel: true, OnPlayers: false) },
         [Scythe] = new[] { new SkillRider(Fear, FearOnMonster, NeedsLevel: true) },
         [GravityCrush] = new[] { new SkillRider(WitheringDisease, UnableRecovery, NeedsLevel: false) },
-        [QuakeHammer] = new[] { new SkillRider(QuakeHammerSkill, QuakeParalysis, NeedsLevel: true) },
+        [QuakeHammer] = new[] { new SkillRider(QuakeHammerSkill, QuakeParalysis, NeedsLevel: true, OnPlayers: false) },
     };
 
     public static IReadOnlyList<SkillRider> Of(int actionId) => Riders.TryGetValue(actionId, out var riders) ? riders : Array.Empty<SkillRider>();
+
+    public static IEnumerable<SkillRider> OfPlayers(int actionId) => Of(actionId).Where(rider => rider.OnPlayers);
 
     public static bool Gates(SkillHit hit, long victimHp) =>
         victimHp > 0 && (hit.Kind & SkillDamage.KindMask) is not (SkillDamage.KindMiss or 2 or 6 or 8);

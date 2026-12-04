@@ -30,6 +30,20 @@ public static class UtilitySkills
     public const uint HiddenMask = 1;
     public const uint VisibleMask = 0;
 
+    public static bool IsHidden(IEnumerable<Effects.SkillEffect> held) =>
+        held.Any(effect => effect.IsApplied && !effect.EndRequested && effect.Kind.HidesOwner);
+
+    public static IReadOnlyList<Effects.SkillEffect> EndedByAttack(IEnumerable<Effects.SkillEffect> held) =>
+        held.Where(effect => effect.IsApplied && effect.Kind.HidesOwner).ToList();
+
+    public static IReadOnlyList<ushort> VisibilityAudience(ushort owner, ushort? pet, ushort? guardian)
+    {
+        var entities = new List<ushort> { owner };
+        if (pet is { } petEntity) entities.Add(petEntity);
+        if (guardian is { } guardianEntity) entities.Add(guardianEntity);
+        return entities;
+    }
+
     private const int TrapStep = 8;
     private const int MasterDigStep = 16;
     private const double MillisecondsPerSecond = 1000.0;

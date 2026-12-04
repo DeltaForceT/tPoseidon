@@ -2,6 +2,36 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.2-beta
+
+A fix release: your reports (card battle, camp visitors, MyShop visibility, Whirlwind, M Bloodsucker, items while stunned, auto-attack after a knockback) and the rest of the rule-by-rule skills check against the KR Server. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.
+
+### Fixed
+
+#### Your reports
+
+- The client of the player who asked for a card battle crashed when the other player accepted (issue 365, kurotabi-dev): the game server now handles the system server's card battle check and clear-state orders.
+- Camp: a camp house shows its house state, and guests entering a camp are shown to the camp and to themselves (issue 208).
+- A character inside MyShop stayed visible to players who arrived later or came into view (issue 466, kurotabi-dev): a player in MyShop is out of the field for late arrivals and sector updates.
+- Whirlwind and Hinder Snare kept running when their owner moved by any means other than the move packet (issue 457, kurotabi-dev): they end on every walk, including chases, pickups, portals and party follow.
+- M Bloodsucker healed the wrong amount and never healed back across a gauge bar (issue 382, kurotabi-dev): a hit of several bars heals back bar by bar, and resist growth and the guard follow the bars lost after the heal, as on the KR Server.
+- Potions and other items could be used while stunned or under Skunk Bag or Deadly Funk (issue 467, kurotabi-dev): the item-blocking conditions refuse every item use, the memory port included.
+- A monster knockback (M Impelling Rage) ended a player's auto-attack (issue 468, kurotabi-dev): a knockback only stops you moving for its 500 ms, then you walk back in and keep attacking. Stuns pause your swings without dropping the target, and Fear and Hinder Snare let you keep chasing while you cannot swing, as on the KR Server.
+
+#### Skills (rule-by-rule check)
+
+- Fear stops the normal attack of monsters and players.
+- Debuffs turn an idle monster on its caster: Magic Meltdown, Rust, Sticky Foot, Sticky Icky, Water Web, Icey Shackles, Electro Shock, Faint, Guard Break, the five stat debuffs and Harden.
+- The free motion scroll protects its holder from Bind, Electro Shock, the Faint rider and the Full House stun.
+- The rider debuffs of Shockwave, Drip Bomb, Scythe and Gravity Crush reach players. Deadly Fen and Dark Slow lower a player victim's walk, run and chase speed.
+- Withering Disease on a player stops natural recovery and bans item use.
+- Secret Scrolls, GM Support and the party auras survive a warp. Scroll groups 4, 5 and 6 replace a held effect only of the same skill.
+- Leg Training protects every party member within its radius. Sticky Icky's defence and luck loss and its victim count follow the KR Server.
+- Release Bind rolls once and removes every listed effect. Suffocate ends its victim's Hiding. Dodge Master with Super Hips starts a critical shield.
+- The Elemental Area lowers a monster's resist by one and a player's by a share of their equipment element. Ground hits hold their victims until the delayed hit lands.
+- Knockback walks, the stationary-monster push, the charge freeze, Flash cut flight, Lock-on threat, transformation protection, Hiding and Self-Destruct follow the KR Server.
+- Spirit Boost, Darkness Assimilation and the AP Scroll send the KR frame layout, and a replaced buff ends with the right total.
+
 ## 0.91.1-beta
 
 This release brings updates that download only the files that changed, a round of fixes from your reports (guild member grades and the apply button, Antares missions, M Guard and M Dark Barrier, buffs across map changes, the Guardian Secret Resonance points and runes, the Abyss Key and Mind's Eye quest NPCs) and the first results of a rule-by-rule check of the game server against the KR Server: skills, the EXP potion, guilds, the guild game, camp shop, composing and pets. Most reports come from kurotabi-dev, and the quest NPC and Guardian reports from LHH295. Thank you both. **This release changes the database** (migration 099 lets the quest history store mission entries, quest type 10, for the daily mission limit); back up your database before you update.

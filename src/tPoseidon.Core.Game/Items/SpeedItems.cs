@@ -30,6 +30,16 @@ public readonly record struct SpeedBonus(float Walk, float Run, float Chase)
         return new SpeedBonus(baseSpeeds.WalkSpeed * MembershipRatio, baseSpeeds.RunSpeed * MembershipRatio, baseSpeeds.ChaseSpeed * MembershipRatio);
     }
 
+    public const float SlowWalkStep = 100f;
+    public const float SlowRunStep = 160f;
+    public const float SlowChaseStep = 130f;
+
+    public static SpeedBonus Slowed(int percent)
+    {
+        var ratio = percent / 100.0;
+        return new SpeedBonus(-(float)(ratio * SlowWalkStep), -(float)(ratio * SlowRunStep), -(float)(ratio * SlowChaseStep));
+    }
+
     public static SpeedBonus Flat(float amount) => amount > 0f ? new SpeedBonus(amount, amount, amount) : None;
 
     public static SpeedBonus operator +(SpeedBonus left, SpeedBonus right) =>

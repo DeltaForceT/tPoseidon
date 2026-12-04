@@ -39,7 +39,7 @@ tPoseidon is in beta. These are the rules that matter. The full text is in [BETA
 
 ## Where it stands
 
-**Latest release: [0.91.1-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.91.1-beta)** (2026-12-03): updates now download only the changed files, and a round of fixes from your reports and from a rule-by-rule check against the KR Server: guild member grades, Antares missions, M Guard and M Dark Barrier, buffs across map changes, the Guardian Secret Resonance, quest NPCs, skills and the EXP potion. This release changes the database, so back up first. Every change is in the [CHANGELOG](CHANGELOG.md).
+**Latest release: [0.91.2-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.91.2-beta)** (2026-12-04): fixes from your reports (card battle, camp visitors, MyShop visibility, Whirlwind, M Bloodsucker, items while stunned, auto-attack after a knockback) and the rest of the skills checked rule by rule against the KR Server. No database change. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 You can make a character and play through a good part of the game, but you will hit bugs and missing systems. [docs/beta/SYSTEMS.md](docs/beta/SYSTEMS.md) lists what works, what is built but needs testing, and what isn't built yet. Read it before you start. When something breaks, [How to report a bug](docs/beta/how-to-report-a-bug.md) explains what I need from you.
 
