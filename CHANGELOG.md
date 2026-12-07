@@ -2,6 +2,47 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.3-beta
+
+A fix release: your reports (guild member grades, Bunker range walking, mission drops, the monster status bar inspect, M Guard and M Dark Barrier) and the first two systems of the full check against the KR Server, combat and monsters, and events. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.
+
+Next round of the full check: party (party quest, party board, follow) and pets and guardians.
+
+### Fixed
+
+#### Your reports
+
+- Guild member grade (SubMaster, Secretary) and alias edits in member management were ignored and reverted (issue 463, kurotabi-dev).
+- Bunker did not stop skill, gun or pickup walks that start out of range (issue 469, kurotabi-dev): every walk start is refused while Bunker holds you, as on the KR Server.
+- Ground drops from an Antares mission stayed on the map for the next run (issue 470, kurotabi-dev): a run that sends its players out leaves a clean floor for the next run, missions clear their floor when a run starts and Harcon clears an empty play map at stage begin. Maps that stay open keep the normal drop timers.
+- Right-clicking another monster to see its status bar switched your auto-attack target to it (issue 472, kurotabi-dev): the inspect only answers with the monster's status.
+- M Guard and M Dark Barrier: the guard state is now shown to the client the way the KR Server sends it (issue 447, kurotabi-dev).
+- Drops are protected for their owner for 60 seconds, as in the KR Server update.
+
+#### Combat and monsters (full check)
+
+- Monsters on a map with no players recover HP and MP, wander and end fights whose target left, as on the KR Server; a hurt monster no longer stays hurt on an empty map.
+- A monster fighting someone keeps its target when its owner hits it, so tanking works.
+- Penguins and the other run-away monsters flee, vanish and reappear like the original, and their drops go to the top damage dealer.
+- Boss, doppelganger and nonresident boss drops are free for everyone at once and get no Fortune or imprint extra draw.
+- The boss kill notice, history and soul seed go to the killer among the top 10 dealers, for seal bosses only. Boss, doppelganger and run-away kills no longer count as soul seed monster kills.
+- Monsters speak again: on a critical hit taken, when they enter a fight and at the attacker limit, from the MonSpeech tables.
+- An armed critical still has to pass the hit, evade and block rolls, and a target whose defence is paralysed is always hit.
+- Hit, evade, block, damage, random item stats, pet retrain, drop, gelder and money rolls use the KR Server's random draw and rounding.
+- A monster that cannot reach a player remembers the player, not the spot.
+- The drop table fallback counts the configured drop count only.
+- The monster status bar and the party health query answer for monster corpses and players too.
+
+#### Events (full check)
+
+- Harcon Defence: a normal attack never hurts the Harcon you defend, and a lost run frees its scenario slot.
+- Drilling: a dig or auto dig is refused while stunned, bound or under the other blocking conditions, and starting a dig ends your head message, card title and microphone bubble. A drill swap resets the crazy gauge only for another drill with a gauge.
+- Killed monsters roll the event drop items (DropItemEventParam), and the drill, pet dig and monster event rolls use the KR draw.
+- Treasure spots come back closed after a map change, and spots are placed on the KR point type.
+- Trick Fortune awards fire the soul seed events once per raised stat, and the Fortune and basic card draws follow the KR Server.
+- Fiesta: a closed zone no longer evicts game masters, the end of a slot empties its zones and the return zone is recorded as on the KR Server.
+- Angel: closing the portal and dismissing the angel keep the right record, and maps that forbid summons refuse the angel position order.
+
 ## 0.91.2-beta
 
 A fix release: your reports (card battle, camp visitors, MyShop visibility, Whirlwind, M Bloodsucker, items while stunned, auto-attack after a knockback) and the rest of the rule-by-rule skills check against the KR Server. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.

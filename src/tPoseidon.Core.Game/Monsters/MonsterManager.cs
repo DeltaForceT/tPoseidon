@@ -57,6 +57,9 @@ public sealed class MonsterManager : IMonsterEntityProvider
 
     public MonsterParamEntry? Param(int monsterParamId) => _catalog.GetById(monsterParamId);
 
+    public IReadOnlyCollection<(ushort MapId, ushort InstanceKey)> LiveScenes() =>
+        _byEntityId.Values.Where(static monster => !monster.IsDead).Select(static monster => (monster.MapId, monster.InstanceKey)).Distinct().ToArray();
+
     public MonsterEntity? Get(ushort entityId) =>
         _byEntityId.TryGetValue(entityId, out var m) ? m : null;
 

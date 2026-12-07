@@ -36,7 +36,7 @@ public sealed class PlayerMeleeTicker
     public const double HardenedShare = 0.5;
 
     public IReadOnlyList<PlayerStrike> Tick(
-        IReadOnlyList<PlayerMeleeAttacker> attackers, DateTimeOffset now, Func<ushort, bool>? halvesHits = null, Func<ushort, bool>? cannotEvade = null,
+        IReadOnlyList<PlayerMeleeAttacker> attackers, DateTimeOffset now, Func<ushort, bool>? halvesHits = null, Func<ushort, bool>? defenceParalysed = null,
         Func<MonsterEntity, ushort, Skills.Effects.IncomingHit, Skills.Effects.IncomingHit>? intercept = null,
         Func<ushort, bool>? holdsCriticalShield = null)
     {
@@ -50,6 +50,7 @@ public sealed class PlayerMeleeTicker
             var monster = _monsters.Get(attacker.TargetEntityId);
             if (monster is null || monster.IsDead) continue;
             var definition = _catalog.GetById(monster.MonsterParamId);
+            if (Skills.SkillActions.RefusesNormalAttack(monster, definition)) continue;
 
             _armedByAttacker.TryGetValue(attacker.EntityId, out var armed);
             var criticalsCancelled = CriticalShield.Cancels(holdsCriticalShield?.Invoke(monster.EntityId) == true, attacker.Level, monster.Level);
@@ -64,7 +65,7 @@ public sealed class PlayerMeleeTicker
                 monster.CurrentHp,
                 _rng,
                 attacker.CriticalBonus,
-                cannotEvade?.Invoke(monster.EntityId) == true,
+                defenceParalysed?.Invoke(monster.EntityId) == true,
                 criticalsCancelled);
             _armedByAttacker[attacker.EntityId] = outcome.ArmedNext;
             if (monster.Guarded) outcome = outcome with { Damage = 0, Result = MeleeResolution.ResultBlock };

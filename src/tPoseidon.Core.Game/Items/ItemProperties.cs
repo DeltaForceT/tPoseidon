@@ -31,7 +31,7 @@ public sealed class ItemPropertyRules
         ArgumentNullException.ThrowIfNull(rng);
         if (!_tables.RandomStats.TryGetValue(itemId, out var row) || row.MixSlot is not { } range || !_curves.TryGetValue(range.Curve, out var curve)) return current;
         var low = Math.Max(range.Min, current);
-        return low + (int)Math.Truncate((range.Max - low) / 100.0 * curve[rng.Next(CurveRolls)]);
+        return low + (int)Math.Truncate((range.Max - low) / 100.0 * curve[KrRand.Below(rng, CurveRolls)]);
     }
 
     public int StatSum(ItemParamEntry definition, IReadOnlyList<ItemProperty> stored, int propertyId)
@@ -54,7 +54,7 @@ public sealed class ItemPropertyRules
     public int? CurveBin(string curveName, Random rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        return _curves.TryGetValue(curveName, out var curve) ? curve[rng.Next(CurveRolls)] : null;
+        return _curves.TryGetValue(curveName, out var curve) ? curve[KrRand.Below(rng, CurveRolls)] : null;
     }
 
     public static bool HasAttribute(int index) => index is >= 0 and <= 7 or >= 10 and <= 21;
@@ -94,7 +94,7 @@ public sealed class ItemPropertyRules
         for (var j = 0; j < row.Stats.Count; j++)
         {
             if (row.Stats[j] is not { } range || !_curves.TryGetValue(range.Curve, out var curve)) continue;
-            var value = (short)Values(range.Min, range.Max)[curve[rng.Next(CurveRolls)]];
+            var value = (short)Values(range.Min, range.Max)[curve[KrRand.Below(rng, CurveRolls)]];
             var id = FirstStatId + j;
             var at = list.FindIndex(property => property.Type == ItemPropertyTypes.Stat && property.Id == id);
             if (at >= 0) list[at] = list[at] with { Value = value };
@@ -120,7 +120,7 @@ public sealed class ItemPropertyRules
                 {
                     if (held.Type == ItemPropertyTypes.Stat && held.Id == id && held.Value > low) low = held.Value;
                 }
-                list.Add(new ItemProperty(ItemPropertyTypes.Stat, id, (short)Values(low, range.Max)[curve[rng.Next(CurveRolls)]], 0));
+                list.Add(new ItemProperty(ItemPropertyTypes.Stat, id, (short)Values(low, range.Max)[curve[KrRand.Below(rng, CurveRolls)]], 0));
             }
         }
         foreach (var fallback in Defaults(result))

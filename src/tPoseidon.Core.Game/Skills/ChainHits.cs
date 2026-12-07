@@ -20,6 +20,8 @@ public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits, 
 
     public int Landed => Hits.Count(Counts);
 
+    public ushort? GuardLeft => Effects.MultiHitEvents.GuardLeftOf(Hits);
+
     private static bool Counts(SkillHit hit) => hit.Damage > 0 && hit.Kind != SkillDamage.KindMiss;
 }
 

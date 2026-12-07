@@ -55,6 +55,8 @@ public sealed partial class MonsterTables
 
     public IReadOnlyDictionary<string, IReadOnlyDictionary<int, int>> MonsterProtections(IEnumerable<string> tableNames) => _reader.LoadMonsterProtections(tableNames);
 
+    public IReadOnlyDictionary<string, MonsterSpeechTable> MonsterSpeeches(IEnumerable<string> tableNames) => _reader.LoadMonsterSpeeches(tableNames);
+
     public IReadOnlyList<MonsterDebuffResistEntry> MonsterDebuffResists => _monsterDebuffResists.Value;
 
     public IReadOnlyList<MonsterTacticEntry> MonsterTactics => _monsterTactics.Value;

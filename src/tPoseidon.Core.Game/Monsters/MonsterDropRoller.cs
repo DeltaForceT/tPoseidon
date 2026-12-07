@@ -29,16 +29,18 @@ public sealed class MonsterDropRoller
 
     public int TableCount => _tables.Count;
 
-    public IReadOnlyList<RolledDrop> Roll(int dropIndex, int rolls, Func<int, bool> dropsOneOnly, Random rng)
+    public IReadOnlyList<RolledDrop> Roll(int dropIndex, int configuredRolls, int extraRolls, Func<int, bool> dropsOneOnly, Random rng)
     {
         ArgumentNullException.ThrowIfNull(dropsOneOnly);
         ArgumentNullException.ThrowIfNull(rng);
         var drops = new List<RolledDrop>();
         if (!_rows.TryGetValue(dropIndex, out var row)) return drops;
 
-        for (var roll = 0; roll < rolls; roll++)
+        var extra = Math.Max(0, extraRolls);
+        if (configuredRolls + extra > MostDrops - 1) extra = 0;
+        for (var roll = 0; roll < configuredRolls + extra; roll++)
         {
-            var value = rng.Next(RollRange);
+            var value = KrRand.Scaled(rng, 0, RollRange);
             var hit = false;
             foreach (var slot in row.Items)
             {
@@ -51,19 +53,19 @@ public sealed class MonsterDropRoller
                 }
             }
             if (drops.Count >= MostDrops) return drops;
-            if (!hit) RollTables(row, value, rolls, drops, dropsOneOnly, rng);
+            if (!hit) RollTables(row, value, configuredRolls, drops, dropsOneOnly, rng);
         }
         return drops;
     }
 
-    public static int? MoneyAmount(double gelderRate, int minimum, int maximum, Random rng)
+    public static int? MoneyAmount(double gelderRate, int minimum, int maximum, bool moduloDraw, Random rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        var value = rng.Next(RollRange);
+        var value = moduloDraw ? KrRand.Below(rng, RollRange) : KrRand.Scaled(rng, 0, RollRange);
         if ((int)((double)(float)gelderRate * RollRange) <= value) return null;
         if (minimum == 0 && maximum == 0) return null;
         if (maximum < minimum) (minimum, maximum) = (maximum, minimum);
-        return maximum == minimum ? minimum : minimum + rng.Next(maximum - minimum);
+        return maximum == minimum ? minimum : minimum + KrRand.Below(rng, maximum - minimum);
     }
 
     public static IReadOnlyList<RolledDrop> SplitMoney(int amount)
@@ -118,7 +120,7 @@ public sealed class MonsterDropRoller
         var passes = rolls - drops.Count;
         for (var pass = 0; pass < passes; pass++)
         {
-            var value = rng.Next(table.Total);
+            var value = KrRand.Below(rng, table.Total);
             foreach (var slot in table.Items)
             {
                 if (slot.Upper == 0) break;

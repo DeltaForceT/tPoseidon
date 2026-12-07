@@ -11,6 +11,8 @@ public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits, IReadOnlyLis
 
     public int Landed => Hits.Count(Counts);
 
+    public ushort? GuardLeft => Effects.MultiHitEvents.GuardLeftOf(Hits);
+
     private static bool Counts(SkillHit hit) => hit.Damage > 0 && hit.Kind != SkillDamage.KindMiss;
 }
 

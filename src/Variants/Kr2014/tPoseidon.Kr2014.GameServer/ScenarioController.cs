@@ -9,7 +9,6 @@ using tPoseidon.Core.Net.Dialogs;
 
 internal sealed class ScenarioController : IDisposable
 {
-    public const int MaxRuns = 3;
     public const long FrameMilliseconds = 100;
     public const ushort DefaultSpawnX = 600;
     public const ushort DefaultSpawnY = 400;
@@ -79,18 +78,20 @@ internal sealed class ScenarioController : IDisposable
     private readonly Action<ushort, ushort, int, int> _castOnPlayer;
     private readonly Encoding _text;
     private readonly string _logTag;
+    private readonly Action<ushort, ushort>? _runEnded;
     private readonly Dictionary<(ushort Map, ushort Key), Run> _runs = new();
     private readonly HashSet<(ushort Map, ushort Key)> _ended = new();
     private readonly HashSet<InGameSessionState> _leaving = new();
     private readonly object _killGate = new();
     private readonly List<MonsterEntity> _kills = new();
     private readonly Random _rng = new();
+    private readonly ScenarioPool _pool = new();
 
     public ScenarioController(
         Func<ScenarioTables> tables, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<ushort, IReadOnlyList<BossSpawnTableEntry>> bossTable, Func<IReadOnlyCollection<InGameSessionState>> sessions,
         Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame,
-        Action<ushort, ushort, int, int> castOnPlayer, Encoding text, string logTag)
+        Action<ushort, ushort, int, int> castOnPlayer, Encoding text, string logTag, Action<ushort, ushort>? runEnded = null)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _monsters = monsters ?? throw new ArgumentNullException(nameof(monsters));
@@ -102,6 +103,7 @@ internal sealed class ScenarioController : IDisposable
         _castOnPlayer = castOnPlayer ?? throw new ArgumentNullException(nameof(castOnPlayer));
         _text = text ?? throw new ArgumentNullException(nameof(text));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
+        _runEnded = runEnded;
         _monsters.MonsterKilled += OnMonsterKilled;
     }
 
@@ -136,15 +138,15 @@ internal sealed class ScenarioController : IDisposable
     {
         var tables = _tables();
         if (tables.TableOf(owner.MapId, _rng.Next()) is not { } tableName || !tables.Steps.TryGetValue(tableName, out var steps)) return;
-        if (_runs.Count >= MaxRuns)
+        if (!_pool.TryEnter(owner.MapId, owner.InstanceKey))
         {
-            Console.WriteLine($"{_logTag} [scenario] map {owner.MapId}: {_runs.Count} of {MaxRuns} runs active, none started for 0x{owner.PlayerEntityId:X4}");
+            Console.WriteLine($"{_logTag} [scenario] map {owner.MapId}: {_pool.Used} of {_pool.Size} runs active, none started for 0x{owner.PlayerEntityId:X4}");
             return;
         }
         var run = new Run { MapId = owner.MapId, Key = owner.InstanceKey, StartedAt = now };
         run.Runner = new MonsterScenarioRun(steps, new Host(this, run));
         _runs[(run.MapId, run.Key)] = run;
-        Console.WriteLine($"{_logTag} [scenario] map {run.MapId}: run for 0x{owner.PlayerEntityId:X4} on {tableName} ({_runs.Count} of {MaxRuns})");
+        Console.WriteLine($"{_logTag} [scenario] map {run.MapId}: run for 0x{owner.PlayerEntityId:X4} on {tableName} ({_pool.Used} of {_pool.Size})");
         foreach (var entry in _bossTable(run.MapId))
         {
             if (entry.Region == 0 || TypeOf(entry.MonsterId) != HarconMonsterType) continue;
@@ -156,6 +158,7 @@ internal sealed class ScenarioController : IDisposable
     private async Task StopAsync(Run run, InGameSessionState[] sessions)
     {
         _runs.Remove((run.MapId, run.Key));
+        _pool.Release(run.MapId, run.Key);
         foreach (var monster in _monsters.All.Where(monster => monster.MapId == run.MapId && monster.InstanceKey == run.Key).ToArray())
         {
             if (_monsters.Remove(monster.EntityId)) run.Outbox.Add(new OutboxEntry(Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(monster.EntityId)));
@@ -176,7 +179,9 @@ internal sealed class ScenarioController : IDisposable
         run.Outbox.Add(new OutboxEntry(Opcode.S2C_SCENARIO_OUTCOME, ScenarioFrames.Outcome(ending == ScenarioEnding.Won)));
         await FlushAsync(run, sessions).ConfigureAwait(false);
         _ended.Add((run.MapId, run.Key));
+        _runEnded?.Invoke(run.MapId, run.Key);
         run.Finished = true;
+        if (ending == ScenarioEnding.Lost) _pool.Release(run.MapId, run.Key);
         await RewardAsync(run, sessions).ConfigureAwait(false);
     }
 

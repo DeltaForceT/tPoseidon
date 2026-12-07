@@ -9,6 +9,12 @@ internal readonly record struct PlayerAttackGate(bool DropsTarget, bool HoldsMov
         return new PlayerAttackGate(puzzleHeld || (ownerAttackBlocked && movementHeld), movementHeld, MonsterSkills.BlocksNormalAttack(condition));
     }
 
+    public static bool WalkStartRefused(int condition, bool puzzleHeld) =>
+        puzzleHeld || MonsterSkills.BlocksMovement(condition);
+
+    public static bool BeginRefused(int condition, bool puzzleHeld, bool ownerAttackBlocked) =>
+        ownerAttackBlocked || WalkStartRefused(condition, puzzleHeld);
+
     public static PlayerAttackGate Resolve(InGameSessionState attacker, MonsterEntity? target, int condition, bool puzzleHeld, bool ownerAttackBlocked)
     {
         var gate = Of(condition, puzzleHeld, ownerAttackBlocked);

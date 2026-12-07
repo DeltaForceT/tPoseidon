@@ -3,6 +3,7 @@ using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Angel;
 using tPoseidon.Core.Game.SoulSeed;
 using tPoseidon.Core.Game.Warp;
+using tPoseidon.Core.LibConfig;
 using tPoseidon.Core.Net.Dialogs;
 using tPoseidon.Core.Net.Social;
 
@@ -10,15 +11,17 @@ internal sealed class AngelController
 {
     private readonly SystemServerLink _link;
     private readonly Func<ulong, InGameSessionState?> _playerById;
+    private readonly Func<ushort, MapKindEntry?> _mapKind;
     private readonly IAngelStore _store;
     private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
     private readonly Func<InGameSessionState, int, int, Task> _seedEvent;
     private readonly string _logTag;
 
-    public AngelController(SystemServerLink link, Func<ulong, InGameSessionState?> playerById, IAngelStore store, Func<ushort, Opcode, byte[], Task> sendToMap, Func<InGameSessionState, int, int, Task> seedEvent, string logTag)
+    public AngelController(SystemServerLink link, Func<ulong, InGameSessionState?> playerById, Func<ushort, MapKindEntry?> mapKind, IAngelStore store, Func<ushort, Opcode, byte[], Task> sendToMap, Func<InGameSessionState, int, int, Task> seedEvent, string logTag)
     {
         _link = link ?? throw new ArgumentNullException(nameof(link));
         _playerById = playerById ?? throw new ArgumentNullException(nameof(playerById));
+        _mapKind = mapKind ?? throw new ArgumentNullException(nameof(mapKind));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
         _seedEvent = seedEvent ?? throw new ArgumentNullException(nameof(seedEvent));
@@ -33,7 +36,7 @@ internal sealed class AngelController
         {
             case AngelFrames.OrderNewbiePosition when AngelFrames.TryReadPair(order.Data, out var newbieId, out var angelId):
                 var newbie = _playerById(newbieId);
-                var spot = newbie is null
+                var spot = newbie is null || !AngelRules.NewbieMapAllowsSummon(_mapKind(newbie.MapId))
                     ? new AngelSpot(angelId, 0, 0, 0)
                     : new AngelSpot(angelId, newbie.MapId, (short)newbie.PlayerX, (short)newbie.PlayerY);
                 Console.WriteLine($"{_logTag} [angel] newbie 0x{newbieId:X} position for angel 0x{angelId:X}: zone {spot.Zone} ({spot.X},{spot.Y})");

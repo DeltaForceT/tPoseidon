@@ -15,6 +15,16 @@ public static class MultiHitEvents
         or ChainHits.FistFullOfGalders or ChainHits.BlazingStrike or GunSkills.DoubleShot
         or FormSkills.ChainOfKnives or FormSkills.UpThrow;
 
+    public static ushort? GuardLeftOf(IReadOnlyList<SkillHit> hits)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        foreach (var hit in hits)
+        {
+            if (hit.Kind == IncomingHits.KindBlockedByGuard) return hit.GuardLeft;
+        }
+        return null;
+    }
+
     public static MultiHitResult Resolve(
         IReadOnlyList<long> damages, int element, bool countedEvent, Func<IncomingHit, IncomingHit> intercept)
     {

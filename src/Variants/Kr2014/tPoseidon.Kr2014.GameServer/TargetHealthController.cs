@@ -4,13 +4,18 @@ using tPoseidon.Core.Net.World;
 internal sealed class TargetHealthController
 {
     private readonly Func<ushort, ushort, InGameSessionState?> _playerOnMap;
+    private readonly Func<InGameSessionState, ushort, tPoseidon.Core.Data.MonsterEntity?> _monsterSeenBy;
     private readonly string _logTag;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
-    public TargetHealthController(Func<ushort, ushort, InGameSessionState?> playerOnMap, string logTag)
+    public TargetHealthController(
+        Func<ushort, ushort, InGameSessionState?> playerOnMap,
+        Func<InGameSessionState, ushort, tPoseidon.Core.Data.MonsterEntity?> monsterSeenBy,
+        string logTag)
     {
         _playerOnMap = playerOnMap ?? throw new ArgumentNullException(nameof(playerOnMap));
+        _monsterSeenBy = monsterSeenBy ?? throw new ArgumentNullException(nameof(monsterSeenBy));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
@@ -22,12 +27,17 @@ internal sealed class TargetHealthController
             Console.WriteLine($"{_logTag} [target health] request of {payload.Length} bytes not read");
             return Task.CompletedTask;
         }
-        if (_playerOnMap(asker.MapId, entityId) is not { } target)
+        if (_playerOnMap(asker.MapId, entityId) is { } target)
         {
-            return SendAsync(asker, Opcode.S2C_TARGET_HEALTH_UNKNOWN, Array.Empty<byte>());
+            return SendAsync(asker, Opcode.S2C_TARGET_HEALTH,
+                TargetHealthFrames.Health(target.PlayerEntityId, target.PlayerMaxHp, target.Stats?.CurrentHp ?? 0));
         }
-        return SendAsync(asker, Opcode.S2C_TARGET_HEALTH,
-            TargetHealthFrames.Health(target.PlayerEntityId, target.PlayerMaxHp, target.Stats?.CurrentHp ?? 0));
+        if (_monsterSeenBy(asker, entityId) is { } monster)
+        {
+            return SendAsync(asker, Opcode.S2C_TARGET_HEALTH,
+                TargetHealthFrames.Health(monster.EntityId, monster.MaxHp, monster.CurrentHp));
+        }
+        return SendAsync(asker, Opcode.S2C_TARGET_HEALTH_UNKNOWN, Array.Empty<byte>());
     }
 
     private Task SendAsync(InGameSessionState player, Opcode opcode, byte[] payload)

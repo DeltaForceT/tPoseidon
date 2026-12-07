@@ -1649,6 +1649,7 @@ public sealed class FastLibConfigReader
                     ReadInt(row, $"SkillID_{slot}"), ReadInt(row, $"SkillLevel_{slot}"), ReadInt(row, $"SkillLeftLife_{slot}"), ReadInt(row, $"SkillTime_{slot}")))
                 .Where(skill => skill.SkillId != 0)
                 .ToArray(),
+            LowLifeSpeech = ReadString(row, "Speech_0"),
             SummonSpeech = ReadString(row, "Speech_1"),
             ResistGrowthSpeech = ReadString(row, "Speech_RChange"),
         }));
@@ -2141,6 +2142,28 @@ public sealed class FastLibConfigReader
             table[skillId] = table.GetValueOrDefault(skillId) + ratio;
         });
         return ratios.ToDictionary(pair => pair.Key, pair => (IReadOnlyDictionary<int, int>)pair.Value, StringComparer.Ordinal);
+    }
+
+    public IReadOnlyDictionary<string, MonsterSpeechTable> LoadMonsterSpeeches(IEnumerable<string> tableNames)
+    {
+        ArgumentNullException.ThrowIfNull(tableNames);
+        var wanted = tableNames.Select(name => name.Trim()).Where(name => name.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var kinds = wanted.ToDictionary(name => name, _ => new Dictionary<int, IReadOnlyList<MonsterSpeechLine>>(), StringComparer.Ordinal);
+        LoadTablesNamed(wanted, (tableName, row) =>
+        {
+            var kind = ReadInt(row, "Type");
+            var lines = new List<MonsterSpeechLine>(MonsterSpeechTable.LineSlots);
+            var cumulative = 0;
+            for (var slot = 0; slot < MonsterSpeechTable.LineSlots; slot++)
+            {
+                var text = ReadRawString(row, $"Speech{slot}");
+                if (text.Length == 0) break;
+                cumulative = MonsterSpeechTable.CumulativeOf(ReadFloat(row, $"Ratio{slot}"), cumulative);
+                lines.Add(new MonsterSpeechLine(Translate(tableName, kind, $"Speech{slot}", text), cumulative));
+            }
+            kinds[tableName][kind] = lines;
+        });
+        return kinds.ToDictionary(pair => pair.Key, pair => new MonsterSpeechTable(pair.Value), StringComparer.Ordinal);
     }
 
     private const string ProtectSkillColumn = "ProtectID";

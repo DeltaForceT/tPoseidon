@@ -1,3 +1,5 @@
+using tPoseidon.Core.LibConfig;
+
 namespace tPoseidon.Core.Game.Angel;
 
 public enum AngelRequestState : byte
@@ -10,6 +12,8 @@ public enum AngelRequestState : byte
 
 public static class AngelRules
 {
+    public static bool NewbieMapAllowsSummon(MapKindEntry? map) => map is not { AllowsLoverMove: false };
+
     public const int NewbieLevelLimit = 0x1F;
     public const int AngelLevelFloor = 0x32;
     public const int ListCapacity = 10;

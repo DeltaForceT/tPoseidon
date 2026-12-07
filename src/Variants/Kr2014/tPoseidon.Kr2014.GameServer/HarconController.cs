@@ -49,6 +49,7 @@ internal sealed class HarconController : IDisposable
     private readonly int _bagCapacity;
     private readonly Encoding _text;
     private readonly string _logTag;
+    private readonly Func<ushort, Task>? _playMapStarting;
     private readonly HarconLobby _lobby = new();
     private readonly Dictionary<uint, RunState> _runs = new();
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -61,7 +62,7 @@ internal sealed class HarconController : IDisposable
         Func<HarconDefTables> tables, IHarconDefStore store, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<int, string> mapMonsterTable, Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<MonsterEntity, byte[]> spawnFrame,
         Func<ushort, byte[]> despawnFrame, Func<ushort, Opcode, byte[], Task> sendToMap, IItemStore items, ItemManager itemManager,
-        IItemParamLookup catalog, Action<ushort, int> castTactic, Func<InGameSessionState, IReadOnlyList<TimedItem>, Task> announceTimed, int bagCapacity, Encoding text, string logTag)
+        IItemParamLookup catalog, Action<ushort, int> castTactic, Func<InGameSessionState, IReadOnlyList<TimedItem>, Task> announceTimed, int bagCapacity, Encoding text, string logTag, Func<ushort, Task>? playMapStarting = null)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -79,6 +80,7 @@ internal sealed class HarconController : IDisposable
         _announceTimed = announceTimed ?? throw new ArgumentNullException(nameof(announceTimed));
         _bagCapacity = bagCapacity;
         _text = text ?? throw new ArgumentNullException(nameof(text));
+        _playMapStarting = playMapStarting;
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
         _monsters.MonsterKilled += OnMonsterKilled;
     }
@@ -588,6 +590,7 @@ internal sealed class HarconController : IDisposable
             await SendAsync(session, Opcode.S2C_HARCON_GAME_START, HarconFrames.GameStart(room.Members, failed, gauges, change, _text)).ConfigureAwait(false);
         }
         Console.WriteLine($"{_logTag} [harcon] room {room.Key}: stage {room.Stage.Id} begins on map {room.Stage.PlayMap} with {entering.Count} players ({failed} failed)");
+        if (_playMapStarting is { } starting) await starting((ushort)room.Stage.PlayMap).ConfigureAwait(false);
         foreach (var (_, session, _) in entering) await WarpAsync(session, (ushort)room.Stage.PlayMap, null).ConfigureAwait(false);
     }
 

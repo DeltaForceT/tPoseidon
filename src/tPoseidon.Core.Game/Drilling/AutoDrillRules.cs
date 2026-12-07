@@ -5,6 +5,7 @@ public static class AutoDrillRules
     public const ushort NotWalking = 2;
     public const ushort AlreadyThere = 3;
     public const ushort NoDrill = 5;
+    public const ushort StatusRefused = 6;
     public const ushort NotNormalForm = 7;
     public const ushort ModeOff = 8;
     public const ushort MapRefuses = 9;

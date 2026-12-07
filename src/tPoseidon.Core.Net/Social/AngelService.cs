@@ -168,7 +168,6 @@ public sealed class AngelService
             _store.Remove(newbieId, angelId);
             outbox.Send(newbieId, AngelFrames.Refused, AngelFrames.Code(AngelRules.RemovedByAngel));
             if (rude) Report(newbieId, outbox);
-            record.Clear();
             outbox.Notes.Add($"newbie 0x{newbieId:X} dismissed{(rude ? " as rude" : string.Empty)}");
         }
         return outbox;
@@ -243,7 +242,7 @@ public sealed class AngelService
                 outbox.Direct.Add(new CoupleMessage(angelId, AngelFrames.Portal, AngelFrames.ReturnMessage(angelId, record.X, record.Y, record.Zone)));
             }
             outbox.Notes.Add($"portal closed{(goBack ? $", back to zone {record.Zone} ({record.X},{record.Y})" : string.Empty)}");
-            record.End(_time.GetUtcNow());
+            if (goBack) record.Return();
         }
         return outbox;
     }
@@ -302,17 +301,10 @@ public sealed class AngelService
         public ushort X { get; set; }
         public ushort Y { get; set; }
 
-        public void Clear()
-        {
-            Partner = 0;
-            State = AngelRequestState.None;
-            Zone = X = Y = 0;
-        }
-
-        public void End(DateTimeOffset at)
+        public void Return()
         {
             State = AngelRequestState.Ended;
-            At = at;
+            Partner = 0;
             Zone = X = Y = 0;
         }
     }

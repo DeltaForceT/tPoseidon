@@ -12,6 +12,8 @@ public sealed record MonsterMoveRefused(ushort EntityId, ushort X, ushort Y) : M
 
 public sealed record MonsterArrived(ushort EntityId) : MonsterWanderEvent(EntityId);
 
+public sealed record MonsterRelocated(ushort EntityId, ushort X, ushort Y) : MonsterWanderEvent(EntityId);
+
 public sealed record MonsterSpeedChanged(ushort EntityId, float Speed) : MonsterWanderEvent(EntityId);
 
 public sealed class MonsterWanderCycle
@@ -52,7 +54,8 @@ public sealed class MonsterWanderCycle
         ZoneGeometry geometry,
         IReadOnlyCollection<MonsterEntity> monsters,
         IReadOnlyCollection<(int X, int Y)> players,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlyCollection<(int X, int Y)>? threats = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -62,12 +65,14 @@ public sealed class MonsterWanderCycle
         var sectors = new SectorGrid(geometry);
         var watched = sectors.SectorsWatchedFrom(players);
         var events = new List<MonsterWanderEvent>();
+        var fleeFrom = threats ?? players;
 
         lock (_gate)
         {
             foreach (var monster in monsters)
             {
-                if (monster.IsDead || monster.SnapshotAttackers().Count != 0 || monster.IsHeld(now))
+                var runsAway = monster.Atype == MonsterAType.RunAwayMonster;
+                if (monster.IsDead || (!runsAway && monster.SnapshotAttackers().Count != 0) || monster.IsHeld(now))
                 {
                     Interrupt(monster, now);
                     continue;
@@ -89,7 +94,14 @@ public sealed class MonsterWanderCycle
                         && ClientSpeed.Drawn(monster.WalkSpeedOf(movingDefinition.WalkSpeed)) != slot.PlannedSpeed)
                     {
                         slot.Moving = false;
-                        StartMove(geometry, monster, slot, now, events);
+                        if (slot.Fleeing && slot.FleeTarget is { } fleeTarget)
+                        {
+                            if (!StartRoute(geometry, monster, slot, now, events, fleeTarget.X, fleeTarget.Y)) Relocate(geometry, monster, slot, now, events, attempted: true);
+                        }
+                        else
+                        {
+                            StartMove(geometry, monster, slot, now, events);
+                        }
                         continue;
                     }
                     while (slot.PendingLegs.Count > 0 && now >= slot.PendingLegs.Peek().At)
@@ -99,9 +111,48 @@ public sealed class MonsterWanderCycle
                     }
                     if (now < slot.ArrivesAt) continue;
                     slot.Moving = false;
-                    slot.CountdownMs = _rng.Next(WaitMinMs, WaitMaxMs);
                     events.Add(new MonsterArrived(monster.EntityId));
+                    if (slot.Fleeing)
+                    {
+                        var (arrivedX, arrivedY) = monster.GetInterpolatedPosition(now);
+                        if (NearestThreat(monster, arrivedX, arrivedY, fleeFrom) is { } stillThreatened)
+                        {
+                            slot.ThreatX = stillThreatened.X;
+                            slot.ThreatY = stillThreatened.Y;
+                            slot.FleeTimerMs = RunAwayFlee.FleeDelayMs;
+                            continue;
+                        }
+                        slot.Fleeing = false;
+                    }
+                    slot.CountdownMs = _rng.Next(WaitMinMs, WaitMaxMs);
                     continue;
+                }
+
+                if (runsAway && slot.Fleeing)
+                {
+                    if (slot.FleeTimerMs == 0) continue;
+                    slot.FleeTimerMs -= (int)elapsed.TotalMilliseconds;
+                    if (slot.FleeTimerMs >= 1) continue;
+                    slot.FleeTimerMs = 0;
+                    Flee(geometry, monster, slot, now, events);
+                    continue;
+                }
+
+                if (runsAway)
+                {
+                    slot.ScanMs += (int)elapsed.TotalMilliseconds;
+                    if (slot.ScanMs >= RunAwayFlee.ScanIntervalMs)
+                    {
+                        slot.ScanMs = 0;
+                        var (scanX, scanY) = monster.GetInterpolatedPosition(now);
+                        if (NearestThreat(monster, scanX, scanY, fleeFrom) is { } threat)
+                        {
+                            slot.ThreatX = threat.X;
+                            slot.ThreatY = threat.Y;
+                            slot.FleeTimerMs = RunAwayFlee.FleeDelayMs;
+                            slot.Fleeing = true;
+                        }
+                    }
                 }
 
                 var (monsterX, monsterY) = monster.GetInterpolatedPosition(now);
@@ -134,6 +185,58 @@ public sealed class MonsterWanderCycle
         monster.InitPosition(x, y);
     }
 
+    private (int X, int Y)? NearestThreat(MonsterEntity monster, int monsterX, int monsterY, IReadOnlyCollection<(int X, int Y)> threats)
+    {
+        if (threats.Count == 0) return null;
+        var range = RunAwayFlee.ViewRangeOf(_catalog.GetById(monster.MonsterParamId)?.AiViewRange ?? 0);
+        var radiusSquared = (long)range * range;
+        (int X, int Y)? best = null;
+        var bestDistance = long.MaxValue;
+        foreach (var threat in threats)
+        {
+            var dx = (long)threat.X - monsterX;
+            var dy = (long)threat.Y - monsterY;
+            var distance = dx * dx + dy * dy;
+            if (distance > radiusSquared || distance >= bestDistance) continue;
+            bestDistance = distance;
+            best = threat;
+        }
+        return best;
+    }
+
+    private void Flee(ZoneGeometry geometry, MonsterEntity monster, Slot slot, DateTimeOffset now, List<MonsterWanderEvent> events)
+    {
+        var (fromX, fromY) = monster.GetInterpolatedPosition(now);
+        var radius = RunAwayFlee.RetreatRadiusOf(_catalog.GetById(monster.MonsterParamId)?.AiRetreatArea ?? 0);
+        var sector = RunAwayFlee.SectorOf(fromX, fromY, slot.ThreatX, slot.ThreatY, _rng);
+        var destination = RunAwayFlee.Destination(
+            RunAwayFlee.Candidates(sector, fromX, fromY, radius),
+            (x, y) => RunAwayFlee.BlockedAt(geometry, x, y));
+        if (destination is { } target)
+        {
+            slot.FleeTarget = target;
+            if (StartRoute(geometry, monster, slot, now, events, target.X, target.Y)) return;
+            Relocate(geometry, monster, slot, now, events, attempted: true);
+            return;
+        }
+        Relocate(geometry, monster, slot, now, events, attempted: false);
+    }
+
+    private void Relocate(ZoneGeometry geometry, MonsterEntity monster, Slot slot, DateTimeOffset now, List<MonsterWanderEvent> events, bool attempted)
+    {
+        if (attempted)
+        {
+            var (stopX, stopY) = monster.GetInterpolatedPosition(now);
+            events.Add(new MonsterMoveRefused(monster.EntityId, (ushort)stopX, (ushort)stopY));
+        }
+        var (x, y) = new ZoneSpawnPoints(geometry).Pick(0, _rng);
+        monster.InitPosition(x, y);
+        events.Add(new MonsterRelocated(monster.EntityId, x, y));
+        slot.Fleeing = false;
+        slot.FleeTarget = null;
+        slot.Moving = false;
+    }
+
     private void StartMove(
         ZoneGeometry geometry,
         MonsterEntity monster,
@@ -141,23 +244,37 @@ public sealed class MonsterWanderCycle
         DateTimeOffset now,
         List<MonsterWanderEvent> events)
     {
+        slot.Fleeing = false;
+        slot.FleeTarget = null;
         var (fromX, fromY) = monster.GetInterpolatedPosition(now);
         var (toX, toY) = ChooseDestination(geometry, monster, fromX, fromY);
+        if (!StartRoute(geometry, monster, slot, now, events, toX, toY))
+        {
+            slot.CountdownMs = _rng.Next(RetryMinMs, RetryMaxMs);
+            events.Add(new MonsterMoveRefused(monster.EntityId, fromX, fromY));
+        }
+    }
+
+    private bool StartRoute(
+        ZoneGeometry geometry,
+        MonsterEntity monster,
+        Slot slot,
+        DateTimeOffset now,
+        List<MonsterWanderEvent> events,
+        int toX,
+        int toY)
+    {
+        var (fromX, fromY) = monster.GetInterpolatedPosition(now);
 
         var definition = _catalog.GetById(monster.MonsterParamId);
         var route = definition is null || definition.WalkSpeed <= 0 || definition.RunSpeed <= 0
             ? null
             : WanderRoute.Find(geometry, fromX, fromY, toX, toY);
 
-        if (route is null || definition is null)
-        {
-            slot.CountdownMs = _rng.Next(RetryMinMs, RetryMaxMs);
-            events.Add(new MonsterMoveRefused(monster.EntityId, fromX, fromY));
-            return;
-        }
+        if (route is null || definition is null) return false;
 
         var walkSpeed = ClientSpeed.Drawn(monster.WalkSpeedOf(definition.WalkSpeed));
-        if (walkSpeed <= 0f || monster.RunSpeedOf(definition.RunSpeed) <= 0f) return;
+        if (walkSpeed <= 0f || monster.RunSpeedOf(definition.RunSpeed) <= 0f) return true;
         var travelMs = (int)Math.Ceiling(route.Length / walkSpeed * MillisecondsPerSecond);
         monster.MoveAlong(route.Points, now, travelMs);
 
@@ -181,6 +298,7 @@ public sealed class MonsterWanderCycle
                 slot.PendingLegs.Enqueue(new PendingLeg(at, started.FromX, started.FromY, started.ToX, started.ToY));
             }
         }
+        return true;
     }
 
     private (int X, int Y) ChooseDestination(ZoneGeometry geometry, MonsterEntity monster, int fromX, int fromY)
@@ -224,6 +342,12 @@ public sealed class MonsterWanderCycle
         public int CountdownMs;
         public DateTimeOffset LastTick;
         public bool Moving;
+        public bool Fleeing;
+        public int ScanMs;
+        public int FleeTimerMs;
+        public int ThreatX;
+        public int ThreatY;
+        public (int X, int Y)? FleeTarget;
         public float PlannedSpeed;
         public DateTimeOffset ArrivesAt;
         public Queue<PendingLeg> PendingLegs { get; } = new();

@@ -14,5 +14,6 @@ public enum MonsterAType : byte
     LowHarconAttackBosMonster = 10,
     TestMonsterAlias = 11,
     EscortedNpcMonster = 12,
+    RunAwayMonster = 13,
     HarconTurret = 15,
 }

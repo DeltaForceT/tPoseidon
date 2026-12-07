@@ -320,7 +320,7 @@ internal sealed class DrillController
 
         var count = _tables.Drills.TryGetValue(rolled, out var dugDrill) ? dugDrill.DrillLife : 1;
         int eventRoll;
-        lock (_lock) eventRoll = _rng.Next(DropEventItems.RollScale);
+        lock (_lock) eventRoll = DropEventItems.Roll(_rng);
         (rolled, count) = EventItems().DrillDrop(DateTime.Now, eventRoll, rolled, count);
         var placed = MonsterDropBatch.Items(
             new DropSource(digger.PlayerEntityId, 0, digger.MapId, digger.PlayerX, digger.PlayerY, digger.PlayerEntityId, DateTimeOffset.UtcNow, digger.InstanceKey),
@@ -384,11 +384,8 @@ internal sealed class DrillController
 
     public async Task EquipmentChangedAsync(InGameSessionState digger)
     {
-        var drill = WornDrill(digger);
-        var uid = drill?.ItemUid ?? 0UL;
-        var known = digger.Crazy.DrillUid;
-        digger.Crazy.DrillUid = uid;
-        if (known is null || drill is null || known == uid) return;
+        if (WornDrill(digger) is not { } drill) return;
+        if (!digger.Crazy.Equip(drill.ItemIndex)) return;
         var allowed = digger.Crazy.Couple || digger.Skills.ContainsKey(CrazyDrillRules.Skill);
         if (!allowed) return;
         digger.Crazy.ResetAll();
@@ -625,8 +622,8 @@ internal sealed class DrillController
         var field = FieldOf(zone);
         return SurpriseSpotRules.PickPoint(
             SurpriseSpotRules.MonsterPoints(geometry),
-            candidate => field is null || field.IsDiggable(ZoneGeometry.CellOf(candidate.X), ZoneGeometry.CellOf(candidate.Y)),
-            _rng.Next);
+            candidate => field is null || field.NatureAt(ZoneGeometry.CellOf(candidate.X), ZoneGeometry.CellOf(candidate.Y)) != DrillRules.NotDiggableNature,
+            count => tPoseidon.Core.Game.KrRand.Scaled(_rng, 0, count));
     }
 
     private async Task<bool> PlaceSpotAsync(InGameSessionState owner, int itemId, int timeMinutes, IReadOnlyList<int> spotMaps, bool treasure)

@@ -353,7 +353,7 @@ internal sealed class PetCollectionController
         }
         var itemId = loot?.Pop(_ => false, _rng) ?? PetCollectionRules.NothingDrawn;
         if (itemId == PetCollectionRules.NothingDrawn) return (itemId, 0);
-        if (EventItems().DrillReplacement(DateTime.Now, _rng.Next(DropEventItems.RollScale)) is { } eventItem) return (eventItem, 1);
+        if (EventItems().DrillReplacement(DateTime.Now, DropEventItems.Roll(_rng)) is { } eventItem) return (eventItem, 1);
         return (itemId, _itemManager.NewStack(itemId, 1));
     }
 

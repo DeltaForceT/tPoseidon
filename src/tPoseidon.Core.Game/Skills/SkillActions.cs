@@ -77,6 +77,12 @@ public static class SkillActions
         return monster.Type != RefusedMonsterType && monster.Type != OtherRefusedMonsterType && monster.Type != TurretMonsterType;
     }
 
+    public static bool RefusesNormalAttack(MonsterEntity monster, MonsterParamEntry? definition)
+    {
+        ArgumentNullException.ThrowIfNull(monster);
+        return monster.IsDefended || definition?.Type == RefusedMonsterType;
+    }
+
     public static bool MayTarget(MonsterEntity monster, MonsterParamEntry definition)
     {
         ArgumentNullException.ThrowIfNull(monster);

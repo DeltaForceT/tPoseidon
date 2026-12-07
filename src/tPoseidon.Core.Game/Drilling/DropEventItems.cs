@@ -22,13 +22,22 @@ public sealed class DropEventItems
 
     public bool IsEventItem(int itemId) => _itemIds.Contains(itemId);
 
-    public int? DrillReplacement(DateTime now, int roll)
+    public static int Roll(Random rng) => KrRand.Scaled(rng, 0, RollScale);
+
+    public int? DrillReplacement(DateTime now, int roll) => Pick(now, roll, entry => entry.DrillRatio);
+
+    public int? MonsterDrop(DateTime now, int roll) => Pick(now, roll, entry => entry.MonRatio);
+
+    public int? MonsterDrop(DateTime now, float walkSpeed, Random rng) =>
+        walkSpeed == 0f ? null : MonsterDrop(now, Roll(rng));
+
+    private int? Pick(DateTime now, int roll, Func<DropEventItemEntry, float> ratio)
     {
         var upper = 0;
         foreach (var row in _rows)
         {
             if (!row.IsActive(now)) continue;
-            upper += (int)Math.Truncate(row.Entry.DrillRatio * RollScale);
+            upper += (int)Math.Truncate(ratio(row.Entry) * RollScale);
             if (roll < upper) return row.Entry.ItemId;
         }
         return null;

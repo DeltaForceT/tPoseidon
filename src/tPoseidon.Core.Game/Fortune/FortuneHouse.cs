@@ -148,6 +148,12 @@ public static class FortuneHouse
         return items.Where(IsBasicCard).Select(item => item.Id).Distinct().ToArray();
     }
 
+    public static FortuneCard[] Deal(IReadOnlyList<int> basicCards, Random rng)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        return Deal(basicCards, count => KrRand.Below(rng, count));
+    }
+
     public static FortuneCard[] Deal(IReadOnlyList<int> basicCards, Func<int, int> rand)
     {
         ArgumentNullException.ThrowIfNull(basicCards);
@@ -219,12 +225,13 @@ public static class FortuneHouse
     public static IReadOnlyList<int> StatEvents(FortuneBonus bonus)
     {
         ArgumentNullException.ThrowIfNull(bonus);
-        var events = new List<int>(StatGroupEvents.Length);
+        var events = new List<int>();
         foreach (var (first, second, eventType) in StatGroupEvents)
         {
-            var any = false;
-            for (var slot = first; slot <= second && slot < bonus.Stats.Count; slot++) any |= bonus.Stats[slot] != 0;
-            if (any) events.Add(eventType);
+            for (var slot = first; slot <= second && slot < bonus.Stats.Count; slot++)
+            {
+                if (bonus.Stats[slot] > 0) events.Add(eventType);
+            }
         }
         return events;
     }

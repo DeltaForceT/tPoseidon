@@ -17,13 +17,14 @@ internal sealed class MissionController
     private readonly Func<MonsterEntity, byte[]> _spawnFrame;
     private readonly Func<ushort, byte[]> _despawnFrame;
     private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<ushort, ushort, Task> _clearFloor;
     private readonly string _logTag;
     private readonly Random _rng = new();
 
     public MissionController(
         Func<MissionTables> tables, Func<IQuestHistoryStore> history, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame,
-        Func<ushort, Opcode, byte[], Task> sendToMap, string logTag)
+        Func<ushort, Opcode, byte[], Task> sendToMap, Func<ushort, ushort, Task> clearFloor, string logTag)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _history = history ?? throw new ArgumentNullException(nameof(history));
@@ -33,6 +34,7 @@ internal sealed class MissionController
         _spawnFrame = spawnFrame ?? throw new ArgumentNullException(nameof(spawnFrame));
         _despawnFrame = despawnFrame ?? throw new ArgumentNullException(nameof(despawnFrame));
         _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _clearFloor = clearFloor ?? throw new ArgumentNullException(nameof(clearFloor));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
@@ -100,6 +102,7 @@ internal sealed class MissionController
             return;
         }
         if (run.Start(DateTimeOffset.UtcNow) is not { } wave) return;
+        await _clearFloor((ushort)run.Mission.PlayMapId, st.InstanceKey).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MISSION_STARTED, Array.Empty<byte>()).ConfigureAwait(false);
         await SpawnAsync(run, wave).ConfigureAwait(false);
     }

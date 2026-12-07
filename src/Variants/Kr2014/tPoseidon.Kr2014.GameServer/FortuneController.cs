@@ -347,7 +347,7 @@ internal sealed class FortuneController
             return false;
         }
         FortuneCard[] cards;
-        lock (_rngGate) cards = FortuneHouse.Deal(_basicCards(), _rng.Next);
+        lock (_rngGate) cards = FortuneHouse.Deal(_basicCards(), _rng);
         var entering = hold.Round.Step == FortuneStep.Closed;
         hold.Round.Deal(cards);
         if (entering) hold.Info = hold.Day.Enter(hold.Info, DateTimeOffset.UtcNow);

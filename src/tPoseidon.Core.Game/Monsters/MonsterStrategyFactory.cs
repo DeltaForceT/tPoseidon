@@ -21,6 +21,7 @@ public static class MonsterStrategyFactory
             MonsterAType.LowHarconAttackBosMonster => new LowHarconAttackBosMonsterStrategy(),
             MonsterAType.TestMonsterAlias => new TestMonsterStrategy(),
             MonsterAType.EscortedNpcMonster => new TestMonsterStrategy(),
+            MonsterAType.RunAwayMonster => new RunAwayMonsterStrategy(),
             MonsterAType.HarconTurret => new TestMonsterStrategy(),
             _ => new TestMonsterStrategy(),
         };
@@ -54,6 +55,7 @@ public static class MonsterStrategyFactory
             10 => MonsterAType.LowHarconAttackBosMonster,
             11 => MonsterAType.TestMonsterAlias,
             12 => MonsterAType.EscortedNpcMonster,
+            13 => MonsterAType.RunAwayMonster,
             15 => MonsterAType.HarconTurret,
             _ => MonsterAType.TestMonster,
         };

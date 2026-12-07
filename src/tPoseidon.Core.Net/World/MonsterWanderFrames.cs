@@ -6,6 +6,24 @@ namespace tPoseidon.Core.Net.World;
 
 public static class MonsterWanderFrames
 {
+    public static IReadOnlyList<(Opcode Opcode, byte[] Payload)> EncodeAll(MonsterWanderEvent wanderEvent)
+    {
+        ArgumentNullException.ThrowIfNull(wanderEvent);
+        if (wanderEvent is not MonsterRelocated relocated) return new[] { Encode(wanderEvent) };
+
+        var vanished = new PacketWriter(2);
+        vanished.WriteUInt16(relocated.EntityId);
+        var appeared = new PacketWriter(6);
+        appeared.WriteUInt16(relocated.EntityId);
+        appeared.WriteUInt16(relocated.X);
+        appeared.WriteUInt16(relocated.Y);
+        return new[]
+        {
+            (Opcode.S2C_OP_04E5_TBD, vanished.ToArray()),
+            (Opcode.S2C_OP_04E6_TBD, appeared.ToArray()),
+        };
+    }
+
     public static (Opcode Opcode, byte[] Payload) Encode(MonsterWanderEvent wanderEvent)
     {
         ArgumentNullException.ThrowIfNull(wanderEvent);

@@ -43,17 +43,17 @@ public static class SkillDamage
     {
         ArgumentNullException.ThrowIfNull(rng);
         var chance = WireLimits.Saturate((attacker.Ac - target.Hv * PlayerHvWeight + PhysicalHitBase) * HitScale * applyRatio);
-        if (!attacker.AlwaysHits && rng.Next(Percent) >= Math.Clamp(chance, LowestHitChance, HighestHitChance))
+        if (!attacker.AlwaysHits && KrRand.Below(rng, Percent) >= Math.Clamp(chance, LowestHitChance, HighestHitChance))
         {
             return new SkillHit(0, PhysicalType, KindMiss, 0, 0);
         }
 
         if (IsCritical(attacker, target, rng))
         {
-            var critical = Math.Max(1L, WireLimits.Saturate((float)(power * CriticalPowerShare) - (float)(target.Dp * DefenceShare)));
+            var critical = Math.Max(1L, WireLimits.Saturate((double)(float)(power * CriticalPowerShare) - (double)(float)(target.Dp * DefenceShare)));
             return AfterResist(critical, PhysicalType, KindCritical, target, element);
         }
-        var normal = Math.Max(0L, WireLimits.Saturate((float)(double)power - (float)(target.Dp * DefenceShare)));
+        var normal = Math.Max(0L, WireLimits.Saturate((double)(float)power - (double)(float)(target.Dp * DefenceShare)));
         return AfterResist(normal, PhysicalType, KindHit, target, element);
     }
 
@@ -62,7 +62,7 @@ public static class SkillDamage
     {
         ArgumentNullException.ThrowIfNull(rng);
         var chance = WireLimits.Saturate((attacker.Lk - target.Lk + MagicHitBase) * HitScale * applyRatio);
-        if (rng.Next(Percent) >= Math.Clamp(chance, LowestHitChance, HighestHitChance))
+        if (KrRand.Below(rng, Percent) >= Math.Clamp(chance, LowestHitChance, HighestHitChance))
         {
             return new SkillHit(0, MagicType, KindMiss, 0, 0);
         }
@@ -82,7 +82,7 @@ public static class SkillDamage
     {
         ArgumentNullException.ThrowIfNull(rng);
         var chance = WireLimits.Saturate((attacker.Ac + attacker.Lk * (double)HitScale - (target.Hv + target.Lk)) / CriticalDivisor);
-        var rolled = rng.Next(Percent) < Math.Clamp(chance, LowestCriticalChance, HighestCriticalChance);
+        var rolled = KrRand.Below(rng, Percent) < Math.Clamp(chance, LowestCriticalChance, HighestCriticalChance);
         return rolled && !Combat.CriticalShield.Cancels(target.CriticalShield, attacker.Level, target.Level);
     }
 

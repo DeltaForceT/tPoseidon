@@ -77,7 +77,6 @@ internal sealed class FiestaController
             Log(st, $"ticket {ticket.Id} refused: {refusal} (level {level}, map {st.MapId})");
             return null;
         }
-        st.FiestaReturnZone = st.MapId;
         Log(st, $"ticket {ticket.Id} sends level {level} to zone {band.ZoneId}");
         return new WarpTicketUse(port.Notice, _text, ct =>
             requestZoneChange(new ZoneChangeRequest((ushort)band.ZoneId, TeleportArrival.ChangeZoneType, null, WarpDelay), ct));
@@ -108,7 +107,11 @@ internal sealed class FiestaController
     {
         var now = DateTime.Now;
         var slots = _tables().Slots;
-        if (_announcer.Step(slots, now, _zoneHosted) is { } notice) await BroadcastAsync(notice).ConfigureAwait(false);
+        if (_announcer.Step(slots, now, _zoneHosted) is { } notice)
+        {
+            await BroadcastAsync(notice).ConfigureAwait(false);
+            if (notice == FiestaAnnouncer.EndedState) await SweepWaitingZonesAsync().ConfigureAwait(false);
+        }
         foreach (var zone in slots.Select(row => row.ZoneId).Distinct())
         {
             if (FiestaRules.OpenInZone(slots, zone, now) is { } window)
@@ -129,7 +132,7 @@ internal sealed class FiestaController
                 continue;
             }
             lock (_gate) _active.Remove(zone);
-            foreach (var guest in _sessions().Where(guest => guest.MapId == zone && guest.ClientReady && guest.Character is not null).ToArray())
+            foreach (var guest in _sessions().Where(guest => guest.MapId == zone && guest.ClientReady && guest.Character is not null && !guest.GameMasterAttribute).ToArray())
             {
                 lock (_gate)
                 {
@@ -139,6 +142,18 @@ internal sealed class FiestaController
             }
         }
         lock (_gate) _evicting.RemoveWhere(guest => !slots.Any(row => row.ZoneId == guest.MapId));
+    }
+
+    internal async Task SweepWaitingZonesAsync()
+    {
+        foreach (var guest in _sessions().Where(guest => guest.ClientReady && guest.Character is not null && _mapClass(guest.MapId) == FiestaRules.WaitingZoneClass).ToArray())
+        {
+            lock (_gate)
+            {
+                if (!_evicting.Add(guest)) continue;
+            }
+            await EvictAsync(guest).ConfigureAwait(false);
+        }
     }
 
     private async Task BroadcastAsync(byte state)

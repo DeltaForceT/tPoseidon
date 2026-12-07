@@ -22,11 +22,14 @@ public sealed class SurpriseSpot
     public bool CreviceFound { get; set; }
     public bool IsTreasure { get; }
 
-    public SurpriseSpot MovedTo(short x, short y) => new(ItemId, Zone, x, y, EndsAt, IsTreasure) { CreviceFound = CreviceFound };
+    public SurpriseSpot MovedTo(short x, short y) => new(ItemId, Zone, x, y, EndsAt, IsTreasure);
+
+    public SurpriseSpot Closed() => CreviceFound ? MovedTo(X, Y) : this;
 }
 
 public static class SurpriseSpotRules
 {
+    public const int PickAttempts = 4;
     public const int TeleportMapEffect = 44;
     public const int TreasureMapEffect = 43;
     public const byte Created = 1;
@@ -58,7 +61,7 @@ public static class SurpriseSpotRules
     public static IReadOnlyList<ZonePoint> MonsterPoints(ZoneGeometry geometry)
     {
         ArgumentNullException.ThrowIfNull(geometry);
-        return geometry.PointsOfType(ZoneGeometry.PointTypeSpawn).Concat(geometry.PointsOfType(ZoneGeometry.PointTypeRegionSpawn)).ToList();
+        return geometry.PointsOfType(ZoneGeometry.PointTypeSpawn);
     }
 
     public static ZonePoint? PickPoint(IReadOnlyList<ZonePoint> monsterPoints, Func<ZonePoint, bool> diggable, Func<int, int> next)
@@ -66,15 +69,20 @@ public static class SurpriseSpotRules
         ArgumentNullException.ThrowIfNull(monsterPoints);
         ArgumentNullException.ThrowIfNull(diggable);
         ArgumentNullException.ThrowIfNull(next);
-        var candidates = monsterPoints.Where(diggable).ToList();
-        return candidates.Count == 0 ? null : candidates[next(candidates.Count)];
+        if (monsterPoints.Count == 0) return null;
+        for (var attempt = 0; attempt < PickAttempts; attempt++)
+        {
+            var candidate = monsterPoints[next(monsterPoints.Count)];
+            if (diggable(candidate)) return candidate;
+        }
+        return null;
     }
 
     public static SurpriseSpot OnEnteringMap(SurpriseSpot spot, ushort mapId, Func<ZonePoint?> pickPoint)
     {
         ArgumentNullException.ThrowIfNull(spot);
         ArgumentNullException.ThrowIfNull(pickPoint);
-        if (spot.Zone != mapId || pickPoint() is not { } point) return spot;
+        if (spot.Zone != mapId || pickPoint() is not { } point) return spot.Closed();
         return spot.MovedTo((short)point.X, (short)point.Y);
     }
 

@@ -348,6 +348,17 @@ public sealed class MonsterEntity
 
     public const ushort NoOwner = 0;
 
+    private RunAwayHitLedger? _runAwayHits;
+
+    public RunAwayHitLedger RunAwayHits
+    {
+        get
+        {
+            if (_runAwayHits is null) Interlocked.CompareExchange(ref _runAwayHits, new RunAwayHitLedger(), null);
+            return _runAwayHits;
+        }
+    }
+
     public byte PvpMode { get; set; }
 
     private readonly Dictionary<ushort, long> _damageByAttacker = new();

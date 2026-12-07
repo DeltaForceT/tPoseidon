@@ -25,6 +25,7 @@ public sealed record BossLifeEntry
     public required IReadOnlyList<int> SummonMonsters { get; init; }
     public required IReadOnlyList<BossHealEntry> Heals { get; init; }
     public required IReadOnlyList<BossSkillEntry> Skills { get; init; }
+    public string LowLifeSpeech { get; init; } = string.Empty;
     public required string SummonSpeech { get; init; }
     public required string ResistGrowthSpeech { get; init; }
 }

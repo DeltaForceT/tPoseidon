@@ -30,7 +30,7 @@ public sealed record FieldItem(
 
 public sealed class GroundItemField
 {
-    public static readonly TimeSpan OwnedFor = TimeSpan.FromMilliseconds(30000);
+    public static readonly TimeSpan OwnedFor = TimeSpan.FromMilliseconds(60000);
     public static readonly TimeSpan FreeFor = TimeSpan.FromMilliseconds(90000);
     public static readonly TimeSpan MoneyFreeFor = TimeSpan.FromMilliseconds(60000);
 

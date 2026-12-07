@@ -17,6 +17,9 @@ public enum FiestaTicketRefusal
 
 public static class FiestaRules
 {
+    public const int FiestaZoneClass = 4;
+    public const int WaitingZoneClass = 5;
+    public const int NoReturnZoneOption = 4;
     public const int TicketEffect = 46;
     public const int FiestaPortType = 1;
     public const int DailyEntries = 2;
@@ -100,6 +103,9 @@ public static class FiestaRules
         }
         return (FiestaTicketRefusal.None, band);
     }
+
+    public static ushort ReturnZoneAfterLeaving(MapKindEntry? source, ushort carried) =>
+        source is { } map && map.Class != FiestaZoneClass && map.Class != WaitingZoneClass && (map.Option & NoReturnZoneOption) == 0 ? (ushort)map.Id : carried;
 
     public static int ReturnZone(int fiestaReturnZone, int saveMap) =>
         fiestaReturnZone is >= LowestReturnZone and <= HighestReturnZone ? fiestaReturnZone : saveMap;

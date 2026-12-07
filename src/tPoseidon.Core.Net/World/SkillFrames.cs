@@ -412,7 +412,7 @@ public static class SkillFrames
             (sbyte)skill.Row.EsClass, (ushort)skill.Id, (ushort)skill.Row.EState);
         var tail = PolarBearSkillFrames.HitsTail(strike.TargetEntityId, outcome.SentHits.Select(hit => new PolarBearHit(hit.Damage, hit.Kind)).ToList());
         frames.Add(new(Opcode.S2C_OP_00E0_TBD, [.. header, .. tail], blockId, SwingAudience.Everyone));
-        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, outcome.Sum, outcome.Landed), blockId, additions);
+        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, outcome.Sum, outcome.Landed, guardLeft: outcome.GuardLeft, flags: MultiHitEvents.FlagSingleSumEvent), blockId, additions);
         AppendBlockEnd(frames, blockId, afterBlock);
         return frames;
     }
@@ -494,7 +494,7 @@ public static class SkillFrames
         ArgumentNullException.ThrowIfNull(victim);
         ArgumentNullException.ThrowIfNull(additions);
         var frames = new List<SwingFrame>();
-        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, victim.Sum, victim.Landed, type, element), blockId, additions);
+        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, victim.Sum, victim.Landed, type, element, victim.GuardLeft), blockId, additions);
         return frames;
     }
 
@@ -520,17 +520,18 @@ public static class SkillFrames
 
     public static byte[] ChainSummary(ushort targetEntityId, long sum, int landed) => SummaryResult(targetEntityId, sum, landed);
 
-    private static byte[] SummaryResult(ushort targetEntityId, long sum, int landed, int type = SkillDamage.PhysicalType, int element = 0)
+    private static byte[] SummaryResult(
+        ushort targetEntityId, long sum, int landed, int type = SkillDamage.PhysicalType, int element = 0, ushort? guardLeft = null, uint flags = TornadoResultFlag)
     {
         var result = new PacketWriter(HitResultSize);
         result.WriteUInt16(targetEntityId);
         result.WriteInt32Field(sum);
         result.WriteInt32(type);
-        result.WriteInt32(SkillDamage.KindHit);
+        result.WriteInt32(guardLeft is null ? SkillDamage.KindHit : IncomingHits.KindBlockedByGuard);
         result.WriteInt32(element);
-        result.WriteUInt32(TornadoResultFlag);
+        result.WriteUInt32(flags);
         result.WriteInt32(0);
-        result.WriteUInt16((ushort)landed);
+        result.WriteUInt16(guardLeft ?? (ushort)landed);
         result.WriteUInt16(0);
         return result.ToArray();
     }

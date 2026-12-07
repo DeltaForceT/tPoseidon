@@ -315,11 +315,13 @@ public sealed partial class GuildService
         lock (_gate)
         {
             if (Session(characterId) is not { } member) return outbox;
-            if (member.State != GuildRules.Joined || _rules.Detail(member.GuildCode) is null)
+            var listed = member.State == GuildRules.Joined ? _rules.Detail(member.GuildCode) : null;
+            if (listed is null)
             {
                 outbox.Add(new GuildMessage(characterId, GuildFrames.MemberListResult, GuildFrames.MemberListRefused(mode)));
                 return outbox;
             }
+            var gradeNames = GradeNamesOf(listed);
             var rows = _rules.Members(member.GuildCode).Select(entry => new GuildMemberRow(
                 entry.CharacterId,
                 GradeIndexOf(entry.GradeCode),
@@ -328,7 +330,10 @@ public sealed partial class GuildService
                 entry.MemberPoint,
                 Local(entry.JoinedAt),
                 entry.CharName,
-                _online.ContainsKey(entry.CharacterId) ? null : Local(entry.LastLogoutAt))).ToArray();
+                _online.ContainsKey(entry.CharacterId) ? null : Local(entry.LastLogoutAt),
+                entry.MemberNick,
+                gradeNames[GradeIndexOf(entry.GradeCode)],
+                (ushort)entry.MemberRight)).ToArray();
             outbox.Add(new GuildMessage(characterId, GuildFrames.MemberListResult, GuildFrames.MemberListFor(rows, mode, _text)));
         }
         return outbox;
@@ -1106,6 +1111,10 @@ public sealed partial class GuildService
                 if (Refresh(recipient) is not { } own) continue;
                 outbox.Add(new GuildMessage(recipient.CharacterId, GuildFrames.MemberEdited, saved));
                 AddState(outbox, recipient, own);
+                if (results.Any(result => !result.Rejected && result.CharacterId == recipient.CharacterId))
+                {
+                    outbox.Order(new GuildNameOrder(recipient.CharacterId, recipient.GuildName, recipient.Nick, recipient.Emblem));
+                }
             }
         }
         return outbox;

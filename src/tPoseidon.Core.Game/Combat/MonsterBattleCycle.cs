@@ -23,6 +23,8 @@ public abstract record MonsterBattleEvent(ushort EntityId);
 public sealed record MonsterBattleHalted(ushort EntityId, ushort X, ushort Y, byte MoveType)
     : MonsterBattleEvent(EntityId);
 
+public sealed record MonsterSpeechRequest(ushort EntityId, ushort MapId, ushort InstanceKey, int Kind);
+
 public sealed record MonsterBattleSpeedChanged(ushort EntityId, float Speed) : MonsterBattleEvent(EntityId);
 
 public sealed record MonsterBattleMoved(
@@ -91,7 +93,7 @@ public sealed class MonsterBattleCycle
 {
     public const byte StoredMoveType = MeleeApproach.DefaultMoveType;
     public const int DefaultChaseTimeMs = 3000;
-    public const int UnreachableSameSpotOrders = 10;
+    public const int UnreachableOrders = 10;
     public const int MaxDestinationShifts = 5;
     public const int MaxReapproachFailures = 3;
     public const double WeakHitShare = 0.01;
@@ -113,7 +115,7 @@ public sealed class MonsterBattleCycle
     private readonly Random _rng;
     private readonly object _gate = new();
     private readonly Dictionary<ushort, Fight> _fights = new();
-    private readonly Dictionary<ushort, UnreachableSpot> _unreachable = new();
+    private readonly Dictionary<ushort, UnreachablePlayer> _unreachable = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<MonsterEntity, MonsterTactics> _timedTactics = new();
     private readonly Func<int, IReadOnlyList<MonsterTacticEntry>>? _tacticsOf;
     private readonly Func<int, int, bool>? _castable;
@@ -148,6 +150,35 @@ public sealed class MonsterBattleCycle
         _attackerLimitOf = attackerLimitOf;
         _skillTimingOf = skillTimingOf;
         _characterOf = characterOf ?? (entityId => entityId);
+    }
+
+    private readonly List<MonsterSpeechRequest> _speech = new();
+    private readonly object _speechGate = new();
+
+    private void RequestSpeech(MonsterEntity monster, int kind)
+    {
+        lock (_speechGate) _speech.Add(new MonsterSpeechRequest(monster.EntityId, monster.MapId, monster.InstanceKey, kind));
+    }
+
+    public IReadOnlyList<MonsterSpeechRequest> DrainSpeech(ushort mapId, ushort instanceKey)
+    {
+        lock (_speechGate)
+        {
+            var due = _speech.Where(request => request.MapId == mapId && request.InstanceKey == instanceKey).ToArray();
+            if (due.Length > 0) _speech.RemoveAll(request => request.MapId == mapId && request.InstanceKey == instanceKey);
+            return due;
+        }
+    }
+
+    public bool RefusesAtLimit(MonsterEntity monster, ushort targetEntityId)
+    {
+        ArgumentNullException.ThrowIfNull(monster);
+        var limited = AtAttackerLimit(monster, targetEntityId);
+        if (limited && !monster.IsDead && !IsFighting(monster.EntityId))
+        {
+            RequestSpeech(monster, MonsterSpeechTable.AttackerLimitKind);
+        }
+        return limited;
     }
 
     public bool AtAttackerLimit(MonsterEntity monster, ushort targetEntityId)
@@ -264,7 +295,7 @@ public sealed class MonsterBattleCycle
         }
     }
 
-    public bool IgnoresSpot(ushort monsterEntityId, int x, int y, DateTimeOffset now)
+    public bool IgnoresPlayer(ushort monsterEntityId, ushort playerEntityId, DateTimeOffset now)
     {
         lock (_gate)
         {
@@ -274,7 +305,7 @@ public sealed class MonsterBattleCycle
                 _unreachable.Remove(monsterEntityId);
                 return false;
             }
-            return spot.X == x && spot.Y == y;
+            return spot.Player == _characterOf(playerEntityId);
         }
     }
 
@@ -364,8 +395,16 @@ public sealed class MonsterBattleCycle
             var haltedType = monster.MoveType == MeleeApproach.DefaultMoveType
                 ? MeleeApproach.WalkMoveType
                 : monster.MoveType;
+            RequestSpeech(monster, MonsterSpeechTable.BattleEntryKind);
             return new MonsterBattleHalted(monster.EntityId, x, y, haltedType);
         }
+    }
+
+    public MonsterBattleHalted? EngageOnHit(MonsterEntity monster, ushort attackerEntityId, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(monster);
+        if (!IsFighting(monster.EntityId) && RefusesAtLimit(monster, attackerEntityId)) return null;
+        return Engage(monster, attackerEntityId, now);
     }
 
     private MonsterTactics? TacticsOf(MonsterEntity monster)
@@ -583,7 +622,7 @@ public sealed class MonsterBattleCycle
                     continue;
                 }
                 if (shifted) continue;
-                if (orderDue && !ordered && !backingOff && fight.Settled && NoteRefusedOrder(monsterId, fight, target, now))
+                if (orderDue && !ordered && !backingOff && fight.Settled && NoteRefusedOrder(monsterId, fight, now))
                 {
                     Leave(monster, MonsterBattleLeaveReason.TargetUnreachable, events);
                     continue;
@@ -790,17 +829,18 @@ public sealed class MonsterBattleCycle
         events.Add(new MonsterBattleCast(monster.EntityId, fight.TargetEntityId, cast.SkillId, cast.Level, cast.Speech));
     }
 
-    private bool NoteRefusedOrder(ushort monsterEntityId, Fight fight, MonsterBattleTarget target, DateTimeOffset now)
+    private bool NoteRefusedOrder(ushort monsterEntityId, Fight fight, DateTimeOffset now)
     {
-        if (!fight.RefusedAt.HasValue)
+        var player = _characterOf(fight.TargetEntityId);
+        if (!fight.RefusedFor.HasValue)
         {
-            fight.RefusedAt = (target.X, target.Y);
+            fight.RefusedFor = player;
             return false;
         }
-        if (fight.RefusedAt.Value != (target.X, target.Y)) return false;
-        fight.RefusedAtSameSpot++;
-        if (fight.RefusedAtSameSpot < UnreachableSameSpotOrders) return false;
-        _unreachable[monsterEntityId] = new UnreachableSpot(target.X, target.Y, now + UnreachableMemory);
+        if (fight.RefusedFor.Value != player) return false;
+        fight.RefusedOrders++;
+        if (fight.RefusedOrders < UnreachableOrders) return false;
+        _unreachable[monsterEntityId] = new UnreachablePlayer(player, now + UnreachableMemory);
         return true;
     }
 
@@ -831,8 +871,8 @@ public sealed class MonsterBattleCycle
         public MonsterTactics? Tactics;
         public Queue<PendingLeg> Legs { get; } = new();
         public PendingCast? PendingCast;
-        public (int X, int Y)? RefusedAt;
-        public int RefusedAtSameSpot;
+        public ulong? RefusedFor;
+        public int RefusedOrders;
         public int DestinationShifts;
         public bool Reapproaching;
         public int ReapproachFailures;
@@ -840,7 +880,7 @@ public sealed class MonsterBattleCycle
 
     private readonly record struct PendingCast(int SkillId, int Level, string Speech, int CoolMs, DateTimeOffset StartedAt = default, bool FloorsTimer = false);
 
-    private readonly record struct UnreachableSpot(int X, int Y, DateTimeOffset Until);
+    private readonly record struct UnreachablePlayer(ulong Player, DateTimeOffset Until);
 
     private readonly record struct PendingLeg(DateTimeOffset At, ushort FromX, ushort FromY, ushort ToX, ushort ToY, byte MoveType);
 }

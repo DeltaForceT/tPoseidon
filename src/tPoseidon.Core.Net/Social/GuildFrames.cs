@@ -32,7 +32,10 @@ public sealed record GuildMemberRow(
     int MemberPoint,
     DateTimeOffset JoinedAt,
     string Name,
-    DateTimeOffset? LastLogoutAt);
+    DateTimeOffset? LastLogoutAt,
+    string Alias,
+    string GradeName,
+    ushort Right);
 
 public sealed record GuildVolunteerRow(ulong CharacterId, ushort Level, string Name, uint Job, DateTimeOffset AppliedAt);
 
@@ -133,6 +136,9 @@ public static class GuildFrames
     public const int MasterAnsweredLength = 0x1A;
     public const int MemberListHeaderLength = 0x10;
     public const int MemberEntryLength = 0x68;
+    public const int MemberGradeNameLength = 25;
+    public const int MemberRightOffset = 0x64;
+    public const int MemberRightLastGrade = 2;
     public const int RemovedEntryLength = 0x28;
     public const int VolunteerHeaderLength = 4;
     public const int ForceOutResultHeaderLength = 0x0E;
@@ -445,12 +451,13 @@ public static class GuildFrames
             w.WriteByte(member.Job);
             w.WriteUInt16(member.Level);
             w.WriteInt32(member.MemberPoint);
-            w.WriteZero(0x24 - 0x10);
-            w.WriteByte(0);
+            WriteText(w, member.Alias, MemberEditAliasLength, text);
             WriteText(w, ShortDate(member.JoinedAt), DateLength, text);
             WriteText(w, member.Name, CharacterNameLength, text);
             WriteText(w, member.LastLogoutAt is { } loggedOut ? ShortDate(loggedOut) : string.Empty, DateLength, text);
-            w.WriteZero(MemberEntryLength - 0x4B);
+            WriteText(w, member.GradeName, MemberGradeNameLength, text);
+            w.WriteUInt16(member.GradeIndex > MemberRightLastGrade ? (ushort)0 : member.Right);
+            w.WriteZero(MemberEntryLength - MemberRightOffset - sizeof(ushort));
         }
         return w.ToArray();
     }

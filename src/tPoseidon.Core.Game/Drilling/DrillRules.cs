@@ -16,11 +16,14 @@ public static class DrillResult
 
 public static class DrillRules
 {
+    public const int StatusRefusalMask = 0x4E8;
     public const int NotDiggableNature = 6;
     public const int DepthStep = 5;
     public const ushort TokenMask = 0xFFFE;
     public const int LuckBonus = 10;
     public const int PercentRoll = 100;
+
+    public static bool StatusRefuses(int condition) => (condition & StatusRefusalMask) != 0;
     public const int TmLevelCap = 500;
     public const int InvincibleDrillSkill = 3001;
 

@@ -144,7 +144,14 @@ public sealed class CrazyDrillMeter
 
     public int DrillId { get; private set; }
 
-    public ulong? DrillUid { get; set; }
+    public int? EquippedItemId { get; private set; }
+
+    public bool Equip(int itemId)
+    {
+        var changed = EquippedItemId is { } known && known != itemId;
+        EquippedItemId = itemId;
+        return changed && (Gauge > 0f || Active);
+    }
 
     public int DurationMs { get; private set; }
 

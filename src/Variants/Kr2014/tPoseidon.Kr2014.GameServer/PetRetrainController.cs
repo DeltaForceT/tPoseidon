@@ -1,3 +1,4 @@
+using tPoseidon.Core.Game;
 using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Items;
@@ -97,7 +98,7 @@ internal sealed class PetRetrainController
         lock (_rngGate)
         {
             outcome = PetRetrainRules.Retrain(petDefinition, stored, _propertyRules().Full(petDefinition, stored), row, request.LockStatId, tables,
-                () => _rng.Next(ItemPropertyRules.CurveRolls),
+                () => KrRand.Below(_rng, ItemPropertyRules.CurveRolls),
                 () => _propertyRules().Create(petDefinition, true, _rng));
         }
         var rows = new List<EquipUpgradeItem>(2) { EquipUpgradeOperations.Take(material, (ushort)row.ItemCount) };

@@ -3,12 +3,6 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Monsters.Strategies;
 
-public enum ShadowFollowKind
-{
-    BattleFollow,
-    LazyBattleFollow,
-}
-
 public abstract class ShadowAiStrategy : BaseMonsterStrategy
 {
     public const int FirstStrategyState = 11;
@@ -20,8 +14,6 @@ public abstract class ShadowAiStrategy : BaseMonsterStrategy
     public abstract int AiType { get; }
 
     public int StrategyState => AiType + FirstStrategyState;
-
-    public virtual ShadowFollowKind FollowKind => ShadowFollowKind.BattleFollow;
 
     public abstract MonsterEntity? ChooseTarget(MonsterEntity self, MonsterEntity? held, IReadOnlyList<MonsterEntity> candidates, DateTimeOffset now);
 
@@ -92,7 +84,6 @@ public sealed class NonresidentMonsterTargetSkillStrategy : ShadowAiStrategy
 {
     public override string ClassName => nameof(NonresidentMonsterTargetSkillStrategy);
     public override int AiType => 3;
-    public override ShadowFollowKind FollowKind => ShadowFollowKind.LazyBattleFollow;
 
     public override MonsterEntity? ChooseTarget(MonsterEntity self, MonsterEntity? held, IReadOnlyList<MonsterEntity> candidates, DateTimeOffset now) =>
         HeldOrFirst(held, candidates);

@@ -21,6 +21,14 @@ public static class MeleeResolution
     private const int HighestChance = 90;
     private const int LowestLevelScaledChance = 10;
     private const double HvScale = 100.0;
+    private const double HitBase = 80.0;
+    private static readonly double HitSlope = 0.4f;
+    private static readonly double EvadeSlope = 0.2f;
+    private static readonly double BlockSlope = 0.5f;
+    private const float HitCap = 99f;
+    private const float EvadeCap = 20f;
+    private const float BlockCap = 50f;
+    private const double PerMilleScale = 10.0;
     private const double LevelScaledWeight = 15.0;
     private const double DefenceShare = 0.75;
     private const double CriticalAttackShare = 1.5;
@@ -37,7 +45,7 @@ public static class MeleeResolution
         long targetHp,
         Random rng,
         int criticalBonus = 0,
-        bool targetCannotEvade = false,
+        bool targetDefenceParalysed = false,
         bool criticalsCancelled = false)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -45,10 +53,24 @@ public static class MeleeResolution
         var held = armed;
         if (criticalsCancelled) armed = NotArmed;
 
-        var hit = rng.Next(PerMille) < 10 * Math.Min(99.0, 80.0 + 0.4 * (attackerAc - 50));
-        var evade = rng.Next(PerMille) < 10 * Math.Min(20.0, 0.2 * targetHv) && !targetCannotEvade;
-        var block = rng.Next(PerMille) < 10 * Math.Min(50.0, 0.5 * targetLk);
+        var hit = KrRand.Below(rng, PerMille) < PerMilleThreshold(HitBase + HitSlope * (attackerAc - 50), HitCap);
+        var evade = KrRand.Below(rng, PerMille) < PerMilleThreshold(EvadeSlope * targetHv, EvadeCap);
+        var block = KrRand.Below(rng, PerMille) < PerMilleThreshold(BlockSlope * targetLk, BlockCap);
+        if (targetDefenceParalysed)
+        {
+            hit = true;
+            evade = false;
+            block = false;
+        }
 
+        if (!hit || evade || block)
+        {
+            var rearmed = KrRand.Below(rng, PerCent) < Math.Min(90, attackerLk + 50);
+            var armedNext = !rearmed
+                ? held
+                : attackerAc > targetHv + 60 ? ResultStrongCritical : ResultCritical;
+            return new MeleeOutcome(0, !hit || evade ? ResultMiss : ResultBlock, armedNext);
+        }
         if (armed == ResultCritical)
         {
             return Finish(Critical(attackerAp, targetDp), ResultCritical, targetHp);
@@ -57,32 +79,16 @@ public static class MeleeResolution
         {
             return Finish(StrongCritical(attackerAp, targetDp), ResultStrongCritical, targetHp);
         }
-        if (!hit)
-        {
-            var rearmed = rng.Next(PerCent) < Math.Min(90, attackerLk + 50);
-            var armedNext = !rearmed
-                ? held
-                : attackerAc > targetHv + 60 ? ResultStrongCritical : ResultCritical;
-            return new MeleeOutcome(0, ResultMiss, armedNext);
-        }
-        if (evade)
-        {
-            return new MeleeOutcome(0, ResultMiss, held);
-        }
-        if (block)
-        {
-            return new MeleeOutcome(0, ResultBlock, held);
-        }
 
         if (criticalsCancelled)
         {
             return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp, held);
         }
-        if (rng.Next(PerCent) >= Math.Min(90, attackerLk + 30 + criticalBonus))
+        if (KrRand.Below(rng, PerCent) >= Math.Min(90, attackerLk + 30 + criticalBonus))
         {
             return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp);
         }
-        if (rng.Next(PerCent) >= Math.Min(90, attackerAc - 50))
+        if (KrRand.Below(rng, PerCent) >= Math.Min(90, attackerAc - 50))
         {
             return Finish(Critical(attackerAp, targetDp), ResultCritical, targetHp);
         }
@@ -115,13 +121,13 @@ public static class MeleeResolution
             var levelRatio = (double)targetLevel / Math.Max(1, attackerLevel);
             var chance = WireLimits.Saturate(attackerAc
                 - (targetHv / HvScale * LevelScaledWeight + levelRatio * LevelScaledWeight));
-            hit = rng.Next(PerCent) < Math.Max(LowestLevelScaledChance, chance);
+            hit = KrRand.Below(rng, PerCent) < Math.Max(LowestLevelScaledChance, chance);
         }
         else
         {
-            hit = rng.Next(PerCent) < Math.Min(HighestChance, attackerAc);
-            evade = rng.Next(PerCent) < Math.Min(HighestChance, targetHv);
-            block = rng.Next(PerCent) < Math.Min(HighestChance, targetLk);
+            hit = KrRand.Below(rng, PerCent) < Math.Min(HighestChance, attackerAc);
+            evade = KrRand.Below(rng, PerCent) < Math.Min(HighestChance, targetHv);
+            block = KrRand.Below(rng, PerCent) < Math.Min(HighestChance, targetLk);
         }
 
         if (targetDefenceParalysed)
@@ -143,15 +149,22 @@ public static class MeleeResolution
         {
             return new MeleeOutcome(0, ResultBlock, NotArmed);
         }
-        if (criticalsCancelled || rng.Next(PerCent) >= Math.Min(HighestChance, attackerLk + 30))
+        if (criticalsCancelled || KrRand.Below(rng, PerCent) >= Math.Min(HighestChance, attackerLk + 30))
         {
             return Finish(Normal(attackerAp, targetDp), ResultHit, targetHp);
         }
-        if (rng.Next(PerCent) >= Math.Min(HighestChance, attackerAc - 50))
+        if (KrRand.Below(rng, PerCent) >= Math.Min(HighestChance, attackerAc - 50))
         {
             return Finish(Critical(attackerAp, targetDp), ResultCritical, targetHp);
         }
         return Finish(StrongCritical(attackerAp, targetDp), ResultStrongCritical, targetHp);
+    }
+
+    private static int PerMilleThreshold(double chance, float cap)
+    {
+        var stored = (float)chance;
+        if (stored > cap) stored = cap;
+        return (int)(stored * PerMilleScale);
     }
 
     public static long Normal(long ap, long dp) => Math.Max(0L, WireLimits.Saturate(ap - DefenceShare * dp));
