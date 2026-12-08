@@ -42,6 +42,11 @@ internal sealed class CharacterPetReinforceController
     public async Task ReinforceAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
+        if (player.PlayerStateWordSet)
+        {
+            await RefuseAsync(player, CharacterPetReinforceRules.Failed, "the player state word is set").ConfigureAwait(false);
+            return;
+        }
         if (player.Character is not { } character) return;
         if (!CharacterPetReinforceFrames.TryReadRequest(payload.Span, out var request))
         {

@@ -456,7 +456,7 @@ public sealed class CardBattleService
         }
         match.Opponent = new BattleSide(target.CharacterId, ClientId(target.CharacterId), target.Name, target.Level);
         match.Pending = CardBattleCheckKind.Ask;
-        outbox.Orders.Add((target.CharacterId, CardBattleFrames.OrderCheck, CardBattleFrames.CheckRequest(match.Opponent.ClientId, match.Master.ClientId, asker.CharacterId)));
+        outbox.Orders.Add((target.CharacterId, CardBattleFrames.OrderCheck, CardBattleFrames.CheckRequest(match.Opponent.ClientId, match.Master.ClientId, target.CharacterId)));
         outbox.Notes.Add($"battle {match.BattleId}: {asker.Name} asks {target.Name}, checking {target.Name}");
     }
 

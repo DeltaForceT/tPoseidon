@@ -87,7 +87,7 @@ internal sealed class PetRetrainController
             lockItem is null ? null : new HeldItem(lockItem.ItemIndex, lockItem.Stack),
             request.LockStatId,
             tables);
-        if (code == PetRetrainRules.Ok && player.UpgradeBusy) code = PetRetrainRules.StoreFailed;
+        if (code == PetRetrainRules.Ok && (player.UpgradeBusy || player.PlayerStateWordSet)) code = PetRetrainRules.StoreFailed;
         if (code != PetRetrainRules.Ok || pet is null || petDefinition is null || material is null || !tables.Materials.TryGetValue(material.ItemIndex, out var row))
         {
             await RefuseAsync(player, code, $"pet 0x{request.PetWireUid:X} material 0x{request.MaterialWireUid:X} lock 0x{request.LockWireUid:X} stat {request.LockStatId}").ConfigureAwait(false);

@@ -38,6 +38,7 @@ public sealed class SkillEffect
     public long Sequence { get; set; }
     public int TickMs { get; init; }
     public bool FirstStrikePending { get; set; }
+    public bool OpeningStrikePending { get; set; }
     public long Charges { get; set; }
     public float Slow { get; init; }
     public float SpeedFactor { get; init; } = 1f;

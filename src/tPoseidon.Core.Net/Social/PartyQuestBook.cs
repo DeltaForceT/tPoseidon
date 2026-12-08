@@ -173,9 +173,15 @@ public sealed class PartyQuestBook
             await member.Context.SendFrameAsync(PartyQuestFrames.Timer, PartyQuestFrames.TimerFor(limitMs, limitMs), NextKey(), ct).ConfigureAwait(false);
             await member.Context.SendFrameAsync(PartyQuestFrames.Kills, PartyQuestFrames.KillsFor(0, targetCount, Array.Empty<(ulong, ushort)>()), NextKey(), ct).ConfigureAwait(false);
         }
-        await _link.SendAsync(SystemLinkFrames.BeginPartyQuest, SystemLinkFrames.EncodeBeginPartyQuest(new PartyQuestBegin(
+        var begun = await _link.TrySendAsync(SystemLinkFrames.BeginPartyQuest, SystemLinkFrames.EncodeBeginPartyQuest(new PartyQuestBegin(
             mirror.PartyId, me.MapId, me.CharacterId, start.PartyUid, (uint)questId, monsterId, targetCount, startMs, limitMs,
             members.Select(m => new PartyQuestMember(m.CharacterId, (byte)start.CompletionCounts.GetValueOrDefault(m.CharacterId))).ToArray())), ct).ConfigureAwait(false);
+        if (!begun)
+        {
+            foreach (var member in members) _items.TryRemove(member.CharacterId, out _);
+            await AbortAsync(me, (uint)questId, ct).ConfigureAwait(false);
+            return false;
+        }
         _log($"[party-quest] quest {questId} given to {members.Count} members: {targetCount} of monster {monsterId} in {quest.TimeMinutes} min (party uid {start.PartyUid})");
         return true;
     }

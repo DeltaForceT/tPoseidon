@@ -71,7 +71,7 @@ internal sealed class PetEvolveMergeController
             Log(player, $"evolve request of {payload.Length} bytes not read");
             return;
         }
-        if (player.UpgradeBusy)
+        if (player.UpgradeBusy || player.PlayerStateWordSet)
         {
             await RefuseAsync(player, Opcode.S2C_PET_EVOLVE_REFUSED, PetEvolveRules.Failed, "a request is pending").ConfigureAwait(false);
             return;
@@ -123,7 +123,7 @@ internal sealed class PetEvolveMergeController
             Log(player, $"merge request of {payload.Length} bytes not read");
             return;
         }
-        if (player.UpgradeBusy)
+        if (player.UpgradeBusy || player.PlayerStateWordSet)
         {
             await RefuseAsync(player, Opcode.S2C_PET_MERGE_REFUSED, PetMergeRules.Failed, "a request is pending").ConfigureAwait(false);
             return;

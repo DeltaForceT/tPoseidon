@@ -41,7 +41,16 @@ public sealed class PetSpeechState
 {
     public const int ShortCooldownMs = 3000;
     public const int LongCooldownMs = 6000;
+    public const byte IdleEvent = 1;
+    public const byte OwnerEngagedEvent = 2;
     public const byte OwnerDiedEvent = 3;
+    public const byte OwnerRanEvent = 4;
+    public const byte EquippedEvent = 5;
+    public const byte OwnerHitEvent = 6;
+    public const byte OwnerLowLifeEvent = 7;
+    public const double LowLifeRatio = 0.3;
+    public const byte RunMoveType = 2;
+    public const int RunHoldMs = 10000;
     public const int MutedZoneType = 0x0E;
     public const byte OwnerSatEvent = 0x0A;
     public const byte OwnerLayDownEvent = 0x0B;
@@ -49,10 +58,16 @@ public sealed class PetSpeechState
     private static readonly int[] LongCooldownEvents = [6, 7];
 
     private int _pending;
+    private byte _lastMoveType;
+    private int _runHoldMs;
+    private bool _engaged;
+    private DateTimeOffset _observedAt;
     private bool _cooling;
     private int _coolingMs;
     private int _cooldownMs;
     private DateTimeOffset _tickedAt;
+
+    public static bool LowLife(long hp, long maxHp) => hp <= maxHp * LowLifeRatio;
 
     public static bool MutedIn(int zoneType) => zoneType == MutedZoneType;
 
@@ -68,6 +83,25 @@ public sealed class PetSpeechState
         _cooldownMs = Array.IndexOf(LongCooldownEvents, (int)eventCode) >= 0 ? LongCooldownMs : ShortCooldownMs;
         if (eventCode == OwnerDiedEvent) Clear();
         if (!_cooling && _pending == 0) _pending = eventCode;
+    }
+
+    public void ObserveOwner(DateTimeOffset now, byte moveType, bool engaged)
+    {
+        var elapsedMs = _observedAt == default ? 0 : (int)Math.Max(0, (now - _observedAt).TotalMilliseconds);
+        _observedAt = now;
+        if (!_engaged)
+        {
+            if (moveType == RunMoveType && _lastMoveType != RunMoveType)
+            {
+                Raise(OwnerRanEvent);
+                _lastMoveType = RunMoveType;
+                _runHoldMs = RunHoldMs;
+            }
+            if (_runHoldMs < 1) _lastMoveType = moveType;
+            else _runHoldMs -= elapsedMs;
+        }
+        if (engaged && !_engaged) Raise(OwnerEngagedEvent);
+        _engaged = engaged;
     }
 
     public PetUtterance? Tick(DateTimeOffset now, PetSpeechBook book, int chrType, Func<int, int> nextBelow)

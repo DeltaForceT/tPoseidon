@@ -62,6 +62,10 @@ public static class IncomingHits
     private const float ReductionCap = 0.5f;
     private const double CounterShare = 0.5;
 
+    public static bool HalvedByHarden(IncomingHit hit) => hit.Flags == 0 && hit.Type is BasicAttackType or 0;
+
+    public static long HardenedDamage(long damage) => (long)(damage * HardenShare);
+
     public static HitInterception Intercept(
         IncomingHit hit, IEnumerable<SkillEffect> effects, HitDefender owner, Func<ushort, long> casterHv)
     {
@@ -72,7 +76,7 @@ public static class IncomingHits
         var reflections = new List<HitReflection>();
         var counters = new List<CounterStrike>();
         var held = effects as IReadOnlyCollection<SkillEffect> ?? effects.ToList();
-        if (held.Any(effect => effect.IsApplied && effect.Kind.Untouchable))
+        if (held.Any(effect => effect.IsApplied && effect.Kind.Untouchable && !effect.OpeningStrikePending))
         {
             return new HitInterception(hit with { Damage = 0, Kind = KindMiss, Flags = hit.Flags | FlagUntouched }, shields, reflections, counters);
         }
@@ -151,9 +155,9 @@ public static class IncomingHits
             }
             if (kind.HalvesHits)
             {
-                if (!owner.IsMonster && hit.Flags == 0 && hit.Type is BasicAttackType or 0)
+                if (HalvedByHarden(hit))
                 {
-                    hit = hit with { Damage = (long)(hit.Damage * HardenShare), Flags = FlagReflected };
+                    hit = hit with { Damage = HardenedDamage(hit.Damage), Flags = FlagReflected };
                 }
                 continue;
             }

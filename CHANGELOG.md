@@ -2,6 +2,39 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.4-beta
+
+A fix release: your reports (card battles, the portal walk kick, MyShop pets and guardians, Icey Shackles, Entrancing Wink, Harden) and the second pair of systems of the full check against the KR Server, party and pets and guardians. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.
+
+Next round of the full check: items (item use, equipment, timers, refine and repair, Neo exchange, reform, compose, recycle and bag moves), with the Recycle Robot report (issue 473).
+
+### Fixed
+
+#### Your reports
+
+- A card battle could not be started: the target's deck check was asked about the requester, who was already in the battle state, so every request was refused as "not available" (issue 365, kurotabi-dev). The check now asks about the target's own deck, as on the KR Server.
+- Clicking a portal to walk into it could show a map transfer failure and send you to the title screen (issue 471, kurotabi-dev): no refusal is sent once the map change has started.
+- The pet and guardian of a character in MyShop stayed on the field (issue 466, kurotabi-dev): they leave the field with their owner and come back when the owner leaves MyShop, also for players who arrive later.
+- Icey Shackles lands its opening Water hit first and only then makes the target untouchable (issue 407, kurotabi-dev).
+- Entrancing Wink stops a monster casting magic, as on the KR Server (issue 407).
+- Harden halves only the hit kinds the KR Server halves, and raises a positive DX without touching a negative one (issue 407).
+
+#### Party (full check)
+
+- The party division is worked out again after a leave, a kick, an expiry, a leader change and the leader handing over at logout.
+- A party breaks up when fewer than two members are online, as on the KR Server.
+- Levels stay current for players who are not in a party (making a party, inviting, the party type and the seeker board).
+- The level-based share rounds down and gives the remainder to the first members, as on the KR Server.
+- Join requests and invitations follow the KR Server, and the inviter is told when the invited player logs out.
+- A party quest is cancelled when its server message fails, the second party option starts at 1 and a leader change sets it back to 1.
+- Following a dead party member works, the Party Detection Scroll sends the layout the client expects, and a head notice for a leader on another server waits 30 seconds before it fails.
+
+#### Pets and guardians (full check)
+
+- With the Auto Defense Rune your guardian strikes back at a monster that attacks you while you have no target of your own.
+- Pets talk on more events: equip, when you start moving or fighting, when you run and when your life is low.
+- Pet reinforce, reset, level-up, retrain, evolve, merge and character pet reinforce refuse in the same states as the KR Server.
+
 ## 0.91.3-beta
 
 A fix release: your reports (guild member grades, Bunker range walking, mission drops, the monster status bar inspect, M Guard and M Dark Barrier) and the first two systems of the full check against the KR Server, combat and monsters, and events. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.

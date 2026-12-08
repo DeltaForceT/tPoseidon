@@ -144,7 +144,7 @@ public sealed class SkillEffectBook
             case SkillEffectRule.BestPartyDefence:
                 return accumulated + effect.Amount;
             case SkillEffectRule.DoubleBase:
-                return (float)Math.Floor(statBase) + statBase;
+                return MathF.Abs(statBase) + statBase;
             case SkillEffectRule.LowerByAmount:
                 return accumulated - effect.Amount;
             case SkillEffectRule.AttackRatioMinusOne:

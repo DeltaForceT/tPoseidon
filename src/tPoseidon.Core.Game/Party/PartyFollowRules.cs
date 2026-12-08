@@ -21,12 +21,25 @@ public enum PartyFollowStep
     Move,
 }
 
+public enum PartyFollowStart
+{
+    Ignored,
+    Refused,
+    Started,
+}
+
 public static class PartyFollowRules
 {
     public const int StopDistance = 96;
     public const int PeriodMilliseconds = 500;
 
     public static readonly TimeSpan Period = TimeSpan.FromMilliseconds(PeriodMilliseconds);
+
+    public static PartyFollowStart Start(bool followerDead, bool targetOnMap, bool sameParty)
+    {
+        if (followerDead) return PartyFollowStart.Ignored;
+        return targetOnMap && sameParty ? PartyFollowStart.Started : PartyFollowStart.Refused;
+    }
 
     public static PartyFollowStep Decide(bool followerAlive, bool targetPresent, bool sameParty, bool targetInSight, double distanceSquared)
     {

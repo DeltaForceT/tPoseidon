@@ -33,10 +33,8 @@ public sealed class PlayerMeleeTicker
         _rng = rng ?? new Random();
     }
 
-    public const double HardenedShare = 0.5;
-
     public IReadOnlyList<PlayerStrike> Tick(
-        IReadOnlyList<PlayerMeleeAttacker> attackers, DateTimeOffset now, Func<ushort, bool>? halvesHits = null, Func<ushort, bool>? defenceParalysed = null,
+        IReadOnlyList<PlayerMeleeAttacker> attackers, DateTimeOffset now, Func<ushort, bool>? defenceParalysed = null,
         Func<MonsterEntity, ushort, Skills.Effects.IncomingHit, Skills.Effects.IncomingHit>? intercept = null,
         Func<ushort, bool>? holdsCriticalShield = null)
     {
@@ -82,17 +80,6 @@ public sealed class PlayerMeleeTicker
                 elementMask = elemental.ElementMask;
                 absorbed = elemental.Absorbed;
             }
-            if (outcome.Damage > 0 && halvesHits?.Invoke(monster.EntityId) == true)
-            {
-                var halved = (long)(outcome.Damage * HardenedShare);
-                outcome = outcome with
-                {
-                    Damage = halved,
-                    Result = (byte)((outcome.Result & MeleeResolution.ResultKindMask)
-                        | (halved >= monster.CurrentHp ? MeleeResolution.ResultFinishingFlag : 0)),
-                };
-            }
-
             ushort guardLeft = 0;
             if (intercept is not null)
             {

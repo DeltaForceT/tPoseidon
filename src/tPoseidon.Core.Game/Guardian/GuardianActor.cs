@@ -10,6 +10,7 @@ public sealed class GuardianActor
     public required ulong GuardianUid { get; init; }
     public GuardianTargetMarks Marks { get; } = new();
     public GuardianCastClock Clock { get; } = new();
+    public GuardianAutoDefense Defense { get; } = new();
     public GuardianOrderCycle OrderCycle { get; } = new();
     public Skills.SkillCooldowns Cooldowns { get; } = new();
     public DateTimeOffset TickedAt { get; set; }

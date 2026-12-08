@@ -10,10 +10,17 @@ public static class GuardianRuneRules
     public const int SlotLimit = 6;
 
     public const int MultiMarkAbility = 0x10;
+    public const int AutoDefenseAbility = 0x20;
 
     public static bool SlotInRange(uint slot) => slot < SlotLimit;
 
-    public static bool AllowsMultiMark(GuardianState? guardian, IReadOnlyDictionary<int, RuneSkillInfoEntry> runes)
+    public static bool AllowsMultiMark(GuardianState? guardian, IReadOnlyDictionary<int, RuneSkillInfoEntry> runes) =>
+        HoldsAbility(guardian, runes, MultiMarkAbility);
+
+    public static bool AllowsAutoDefense(GuardianState? guardian, IReadOnlyDictionary<int, RuneSkillInfoEntry> runes) =>
+        HoldsAbility(guardian, runes, AutoDefenseAbility);
+
+    private static bool HoldsAbility(GuardianState? guardian, IReadOnlyDictionary<int, RuneSkillInfoEntry> runes, int ability)
     {
         ArgumentNullException.ThrowIfNull(runes);
         if (guardian is null) return false;
@@ -22,7 +29,7 @@ public static class GuardianRuneRules
             if (skill.Type != GuardianSkillType.Special) continue;
             foreach (var rune in runes.Values)
             {
-                if (rune.RuneSkillId == skill.SkillId && (rune.RuneAbility & MultiMarkAbility) != 0) return true;
+                if (rune.RuneSkillId == skill.SkillId && (rune.RuneAbility & ability) != 0) return true;
             }
         }
         return false;

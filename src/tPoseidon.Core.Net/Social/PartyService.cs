@@ -36,6 +36,8 @@ public sealed record PartyRules(int LimitLevel, TimeSpan OfflineMemberKeepTime)
     public const int DefaultDepotInterval = 600_000;
     public const int UnsetDepotInterval = -1;
     public const int UnsetDepotIntervalFallback = 600_000;
+    public const byte SecondOptionDefault = 1;
+    public const int NameBytes = 35;
 
     public static PartyRules FromIni(int limitLevel, int depotInterval) => new(
         limitLevel,
@@ -53,6 +55,7 @@ public static class PartyCodes
     public const byte PartyFull = 9;
     public const byte NotAMember = 0x0B;
     public const byte LevelTooLow = 0x0C;
+    public const byte InviteeLoggedOut = 0x16;
     public const byte PartyQuestRunning = 0x1B;
 
     public const uint AskNoPending = 0;
@@ -136,9 +139,6 @@ public sealed class PartyService
         var outbox = new PartyOutbox();
         lock (_gate)
         {
-            var expired = ExpireOfflineMembers();
-            foreach (var message in expired) outbox.Add(message);
-            foreach (var order in expired.Orders) outbox.Order(order);
             if (_online.TryGetValue(characterId, out var current))
             {
                 current.Name = name;
@@ -175,6 +175,7 @@ public sealed class PartyService
         lock (_gate)
         {
             if (!_online.Remove(characterId, out var member)) return outbox;
+            NotifyInviterOfLogout(outbox, member);
             ClearInviteState(member);
             DropSeekerPost(outbox, characterId);
             if (member.Party is not { } party) return outbox;
@@ -191,6 +192,8 @@ public sealed class PartyService
             if (wasMaster && party.Online.Count > 0)
             {
                 party.MasterMemberId = party.Online[0].MemberId;
+                party.SecondOption = PartyRules.SecondOptionDefault;
+                Recompute(outbox, party);
                 Broadcast(outbox, party, PartyFrames.MasterChanged, PartyFrames.MasterChangedFor(party.MasterMemberId, party.LevelFlag), except: null);
                 HandOverBoardNotice(outbox, party);
             }
@@ -221,7 +224,9 @@ public sealed class PartyService
                     Break(outbox, party);
                     continue;
                 }
+                Recompute(outbox, party);
                 RefreshMirrors(outbox, party);
+                RecomputeShare(outbox, party);
                 RefreshPartyPost(outbox, party);
                 ForgetIfAbandoned(outbox, party);
             }
@@ -274,7 +279,7 @@ public sealed class PartyService
                     candidateParty.ItemShare, _text)));
                 return outbox;
             }
-            var party = new Party(NextPartyId(), partyName, maker.MemberId);
+            var party = new Party(NextPartyId(), CutName(partyName), maker.MemberId);
             party.Online.Add(maker);
             maker.Party = party;
             _parties[party.Id] = party;
@@ -446,7 +451,8 @@ public sealed class PartyService
             party.Online.Remove(target);
             target.Party = null;
             outbox.Order(new PartyOrder(target.CharacterId, SystemLinkFrames.OrderNotifyPartyPlayer, 0, null));
-            if (party.Size < 2) Break(outbox, party);
+            Recompute(outbox, party);
+            if (party.Online.Count < 2) Break(outbox, party);
             else
             {
                 RefreshMirrors(outbox, party);
@@ -469,10 +475,12 @@ public sealed class PartyService
             {
                 _depot.Remove(offlineCharacterId);
                 Broadcast(outbox, party, PartyFrames.OfflineMemberRemoved, PartyFrames.Character(offlineCharacterId), except: null);
-                if (party.Size < 2) Break(outbox, party);
+                Recompute(outbox, party);
+                if (party.Online.Count < 2) Break(outbox, party);
                 else
                 {
                     RefreshMirrors(outbox, party);
+                    RecomputeShare(outbox, party);
                     RefreshPartyPost(outbox, party);
                 }
             }
@@ -490,7 +498,7 @@ public sealed class PartyService
         lock (_gate)
         {
             if (!_online.TryGetValue(characterId, out var master)) return outbox;
-            if (master.Party is not { } party || party.Online.Find(m => m.MemberId == memberId) is null)
+            if (master.Party is not { } party)
             {
                 outbox.Add(new(master.CharacterId, PartyFrames.MasterChangeRefused, PartyFrames.Code(PartyCodes.NotInParty)));
                 return outbox;
@@ -500,10 +508,19 @@ public sealed class PartyService
                 outbox.Add(new(master.CharacterId, PartyFrames.MasterChangeRefused, PartyFrames.Code(PartyCodes.NotMaster)));
                 return outbox;
             }
-            party.MasterMemberId = memberId;
+            if (party.Online.Find(m => m.MemberId == memberId) is null)
+            {
+                outbox.Add(new(master.CharacterId, PartyFrames.MasterChangeRefused, PartyFrames.Code(PartyCodes.NotInParty)));
+                return outbox;
+            }
             outbox.Add(new(master.CharacterId, PartyFrames.MasterChangeDone, PartyFrames.Empty()));
+            if (memberId == party.MasterMemberId) return outbox;
+            party.MasterMemberId = memberId;
+            party.SecondOption = PartyRules.SecondOptionDefault;
+            Recompute(outbox, party);
             Broadcast(outbox, party, PartyFrames.MasterChanged, PartyFrames.MasterChangedFor(memberId, party.LevelFlag), except: null);
             RefreshMirrors(outbox, party);
+            RecomputeShare(outbox, party);
             HandOverBoardNotice(outbox, party);
             RefreshPartyPost(outbox, party);
         }
@@ -526,9 +543,9 @@ public sealed class PartyService
                 outbox.Add(new(master.CharacterId, PartyFrames.RenameRefused, PartyFrames.Code(PartyCodes.NotMaster)));
                 return outbox;
             }
-            party.Name = newName;
+            party.Name = CutName(newName);
             outbox.Add(new(master.CharacterId, PartyFrames.RenameDone, PartyFrames.Empty()));
-            Broadcast(outbox, party, PartyFrames.Renamed, PartyFrames.Text(newName, _text), except: null);
+            Broadcast(outbox, party, PartyFrames.Renamed, PartyFrames.Text(party.Name, _text), except: null);
         }
         return outbox;
     }
@@ -582,15 +599,18 @@ public sealed class PartyService
         var outbox = new PartyOutbox();
         lock (_gate)
         {
-            if (!_online.TryGetValue(characterId, out var member) || member.Party is not { } party) return outbox;
-            if (party.MasterMemberId != member.MemberId)
+            if (!_online.TryGetValue(characterId, out var member)) return outbox;
+            if (member.Party is not { } party || party.MasterMemberId != member.MemberId)
             {
                 outbox.Add(new(member.CharacterId, PartyFrames.ItemShareDenied, PartyFrames.Empty()));
                 return outbox;
             }
-            if (party.ItemShare == value) return outbox;
-            party.ItemShare = value;
-            Broadcast(outbox, party, PartyFrames.ItemShareChanged, PartyFrames.Code(value), except: null);
+            var flag = value != 0 ? (byte)1 : (byte)0;
+            if (party.ItemShare != flag)
+            {
+                party.ItemShare = flag;
+                Broadcast(outbox, party, PartyFrames.ItemShareChanged, PartyFrames.Code(flag), except: null);
+            }
             RecomputeShare(outbox, party);
         }
         return outbox;
@@ -602,8 +622,8 @@ public sealed class PartyService
         lock (_gate)
         {
             if (!_online.TryGetValue(characterId, out var member) || member.Party is not { } party) return outbox;
-            party.SecondOption = value;
-            Broadcast(outbox, party, PartyFrames.SecondOptionChanged, PartyFrames.Code(value), except: null);
+            party.SecondOption = value != 0 ? (byte)1 : (byte)0;
+            Broadcast(outbox, party, PartyFrames.SecondOptionChanged, PartyFrames.Code(party.SecondOption), except: null);
         }
         return outbox;
     }
@@ -653,12 +673,12 @@ public sealed class PartyService
             if (!_online.ContainsKey(characterId)) return outbox;
             if (FindByName(memberName) is not { } member)
             {
-                outbox.Add(new(characterId, PartyFrames.AskResult, PartyFrames.Code32(PartyCodes.AskNoPending)));
+                outbox.Add(new(characterId, PartyFrames.AskResult, PartyFrames.Code32(PartyCodes.AskPartyMissing)));
                 return outbox;
             }
             if (member.Party is not { } party)
             {
-                outbox.Add(new(characterId, PartyFrames.AskResult, PartyFrames.Code32(PartyCodes.AskPartyMissing)));
+                outbox.Add(new(characterId, PartyFrames.AskResult, PartyFrames.Code32(PartyCodes.AskNoPending)));
                 return outbox;
             }
             RelayJoinAsk(outbox, characterId, party, askerName, x, y);
@@ -671,10 +691,8 @@ public sealed class PartyService
         var outbox = new PartyOutbox();
         lock (_gate)
         {
-            if (!_online.TryGetValue(characterId, out var master) || master.Party is not { } party) return outbox;
-            if (party.MasterMemberId != master.MemberId) return outbox;
-            var askerId = party.PendingAsker;
-            if (askerId == 0)
+            if (!_online.TryGetValue(characterId, out var master)) return outbox;
+            if (master.Party is not { } party || party.MasterMemberId != master.MemberId)
             {
                 outbox.Add(MasterResultTo(master, PartyCodes.AskNoPending));
                 return outbox;
@@ -689,7 +707,12 @@ public sealed class PartyService
                 outbox.Add(MasterResultTo(master, PartyCodes.PartyQuestRunning));
                 return outbox;
             }
-            party.PendingAsker = 0;
+            var askerId = party.PendingAsker;
+            if (askerId == 0)
+            {
+                outbox.Add(MasterResultTo(master, PartyCodes.AskNoPending));
+                return outbox;
+            }
             if (!_online.TryGetValue(askerId, out var asker))
             {
                 outbox.Add(MasterResultTo(master, PartyCodes.AskAskerGone));
@@ -700,14 +723,21 @@ public sealed class PartyService
                 outbox.Add(MasterResultTo(master, PartyCodes.AskAskerHasParty));
                 return outbox;
             }
+            if (HasPendingInvite(asker))
+            {
+                outbox.Add(MasterResultTo(master, PartyCodes.AskNoPending));
+                return outbox;
+            }
             if (asker.Level < _rules.LimitLevel)
             {
+                ClearInviteState(asker);
                 outbox.Add(MasterResultTo(master, PartyCodes.AskNoPending));
                 return outbox;
             }
             outbox.Add(new(master.CharacterId, PartyFrames.JoinedNotice, PartyFrames.Text(asker.Name, _text)));
             ClearInviteState(asker);
             Join(outbox, party, asker);
+            party.PendingAsker = 0;
             NotifyIfFull(outbox, party);
         }
         return outbox;
@@ -760,7 +790,7 @@ public sealed class PartyService
                 return outbox;
             }
             outbox.Add(new(characterId, PartyFrames.Info, PartyFrames.InfoFor(
-                party.Id, party.Name, AverageLevel(party), (byte)TypeOf(party), (byte)party.Size,
+                party.Id, name, AverageLevel(party), (byte)TypeOf(party), (byte)party.Online.Count,
                 party.DivisionType, party.ItemShare, _text)));
         }
         return outbox;
@@ -955,14 +985,15 @@ public sealed class PartyService
         ArgumentNullException.ThrowIfNull(members);
         var sum = members.Sum(m => (int)m.Level);
         if (sum == 0) return Array.Empty<PartyDivisionShare>();
-        var percents = members.Select(m => (int)Math.Round(m.Level * 100.0 / sum, MidpointRounding.AwayFromZero)).ToArray();
+        var percents = members.Select(m => (int)Math.Floor((double)m.Level / sum * 100.0)).ToArray();
         var remainder = 100 - percents.Sum();
-        for (var i = 0; remainder != 0 && percents.Length > 0; i = (i + 1) % percents.Length)
+        while (remainder > 0)
         {
-            var step = Math.Sign(remainder);
-            if (percents[i] + step < 0) continue;
-            percents[i] += step;
-            remainder -= step;
+            for (var i = 0; i < remainder && i < percents.Length; i++)
+            {
+                percents[i]++;
+                remainder--;
+            }
         }
         return members.Select((m, i) => new PartyDivisionShare(m.MemberId, (byte)percents[i])).ToArray();
     }
@@ -985,13 +1016,20 @@ public sealed class PartyService
         member.Dead = false;
         if (member.Party is not { } party) return;
         Broadcast(outbox, party, PartyFrames.MemberZone, PartyFrames.ZoneFor(member.MemberId, zone), except: null);
-        outbox.Order(new PartyOrder(member.CharacterId, SystemLinkFrames.OrderNotifyPartyPlayer, party.Id, MirrorFor(party, member)));
-        if (party.Quest is { } quest && quest.Members.Find(m => m.CharacterId == member.CharacterId) is { } runner)
+        foreach (var each in party.Online)
         {
-            outbox.Order(new PartyOrder(member.CharacterId, SystemLinkFrames.OrderRecoverQuest, party.Id, SystemLinkFrames.EncodeQuestRecovery(new PartyQuestRecovery(
-                member.CharacterId, quest.PartyUid, quest.QuestId, quest.MonsterId, quest.TeamKills, quest.TargetCount,
-                quest.StartMs, quest.LimitMs, runner.CompletionCount, quest.Members.Select(m => (m.CharacterId, m.Kills)).ToArray()))));
-            outbox.Order(TallyOrder(party, quest, member.CharacterId));
+            outbox.Order(new PartyOrder(each.CharacterId, SystemLinkFrames.OrderNotifyPartyPlayer, party.Id, MirrorFor(party, each)));
+        }
+        if (party.Quest is { } quest)
+        {
+            foreach (var each in party.Online)
+            {
+                if (quest.Members.Find(m => m.CharacterId == each.CharacterId) is not { } runner) continue;
+                outbox.Order(new PartyOrder(each.CharacterId, SystemLinkFrames.OrderRecoverQuest, party.Id, SystemLinkFrames.EncodeQuestRecovery(new PartyQuestRecovery(
+                    each.CharacterId, quest.PartyUid, quest.QuestId, quest.MonsterId, quest.TeamKills, quest.TargetCount,
+                    quest.StartMs, quest.LimitMs, runner.CompletionCount, quest.Members.Select(m => (m.CharacterId, m.Kills)).ToArray()))));
+                outbox.Order(TallyOrder(party, quest, each.CharacterId));
+            }
         }
         RefreshObserve(outbox, party);
         RecomputeShare(outbox, party);
@@ -1094,8 +1132,10 @@ public sealed class PartyService
         var outbox = new PartyOutbox();
         lock (_gate)
         {
-            if (!_online.TryGetValue(characterId, out var member) || member.Party is not { } party) return outbox;
+            if (level < 1 || !_online.TryGetValue(characterId, out var member)) return outbox;
+            if (member.Level == level) return outbox;
             member.Level = (ushort)level;
+            if (member.Party is not { } party) return outbox;
             Recompute(outbox, party);
             RecomputeShare(outbox, party);
             Broadcast(outbox, party, PartyFrames.LevelChanged, PartyFrames.LevelChangedFor(member.MemberId, level), except: null);
@@ -1288,9 +1328,10 @@ public sealed class PartyService
         }
         Broadcast(outbox, party, PartyFrames.MemberLeft, PartyFrames.MemberPair(member.MemberId, party.MasterMemberId), except: null);
         outbox.Order(new PartyOrder(member.CharacterId, SystemLinkFrames.OrderNotifyPartyPlayer, 0, null));
-        if (party.Size < 2) Break(outbox, party);
+        if (party.Online.Count < 2) Break(outbox, party);
         else
         {
+            Recompute(outbox, party);
             RefreshMirrors(outbox, party);
             RecomputeShare(outbox, party);
             if (handedOver) HandOverBoardNotice(outbox, party);
@@ -1427,6 +1468,23 @@ public sealed class PartyService
         member.InvitedBy = null;
     }
 
+    private void NotifyInviterOfLogout(PartyOutbox outbox, Member invitee)
+    {
+        if (!HasPendingInvite(invitee) || invitee.InvitedBy is not { } invite) return;
+        if (!_parties.TryGetValue(invite.PartyId, out var party)) return;
+        if (party.Online.Find(m => m.MemberId == invite.MemberId) is not { } inviter) return;
+        outbox.Add(InviteFailedTo(inviter, invitee.Name, PartyCodes.InviteeLoggedOut));
+    }
+
+    private string CutName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (_text.GetByteCount(name) <= PartyRules.NameBytes) return name;
+        var length = name.Length;
+        while (length > 0 && _text.GetByteCount(name.AsSpan(0, length)) > PartyRules.NameBytes) length--;
+        return name[..length];
+    }
+
     private PartyMessage InviteFailedTo(Member to, string name, byte code) =>
         new(to.CharacterId, PartyFrames.InviteFailed, PartyFrames.NameAndCode(name, code, _text));
 
@@ -1552,7 +1610,7 @@ public sealed class PartyService
         public byte DivisionType { get; set; }
         public List<PartyDivisionShare> Shares { get; set; } = new();
         public byte ItemShare { get; set; }
-        public byte SecondOption { get; set; }
+        public byte SecondOption { get; set; } = PartyRules.SecondOptionDefault;
         public bool LevelFlag { get; set; }
         public ulong PendingAsker { get; set; }
         public ulong PendingInviteTarget { get; set; }

@@ -53,10 +53,9 @@ public static class GuardianRunes
         SkillAttacker attacker, long power, SkillTarget target, IReadOnlyList<int> attackSlots, IReadOnlyList<int> victimResists, int victimPlainResist, Random rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        var raw = SkillDamage.Physical(attacker with { AlwaysHits = true }, power, target with { Resist = 0, DamageShare = 1.0 }, 1f, SkillActions.NoElement, rng);
+        var raw = SkillDamage.Physical(attacker with { AlwaysHits = true }, power, target with { Resist = 0 }, 1f, SkillActions.NoElement, rng);
         if ((raw.Kind & SkillDamage.KindMask) == SkillDamage.KindMiss) return raw;
         var (damage, healed, element) = WithElements(raw.Damage, attackSlots, victimResists, victimPlainResist);
-        if (damage > 0 && target.DamageShare < 1.0) damage = (long)(damage * target.DamageShare);
         return raw with { Damage = damage, Healed = healed, Element = element };
     }
 }

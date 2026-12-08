@@ -69,7 +69,7 @@ internal sealed class PetLevelUpController
             Log(player, "request outside the pet level-up window");
             return;
         }
-        if (player.UpgradeBusy)
+        if (player.UpgradeBusy || player.PlayerStateWordSet)
         {
             await RefuseAsync(player, PetLevelUpRules.Failed, "a level-up is pending").ConfigureAwait(false);
             return;

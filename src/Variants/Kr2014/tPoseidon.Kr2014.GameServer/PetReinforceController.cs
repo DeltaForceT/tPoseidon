@@ -57,6 +57,11 @@ internal sealed class PetReinforceController
             await RefuseAsync(player, "the reinforce window is not open").ConfigureAwait(false);
             return;
         }
+        if (player.PlayerStateWordSet)
+        {
+            await RefuseAsync(player, "the player state word is set").ConfigureAwait(false);
+            return;
+        }
         if (player.Character is not { } character) return;
         if (!PetReinforceFrames.TryReadRequest(payload.Span, out var request))
         {
@@ -156,7 +161,13 @@ internal sealed class PetReinforceController
     public async Task ResetAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Upgrade != UpgradeWindow.PetReinforceReset || player.Character is not { } character) return;
+        if (player.Upgrade != UpgradeWindow.PetReinforceReset) return;
+        if (player.PlayerStateWordSet)
+        {
+            await RefuseResetAsync(player, "the player state word is set").ConfigureAwait(false);
+            return;
+        }
+        if (player.Character is not { } character) return;
         if (!PetReinforceFrames.TryReadResetRequest(payload.Span, out var request))
         {
             await RefuseResetAsync(player, $"request of {payload.Length} bytes").ConfigureAwait(false);

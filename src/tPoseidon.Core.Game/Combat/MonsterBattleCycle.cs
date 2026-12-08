@@ -120,6 +120,7 @@ public sealed class MonsterBattleCycle
     private readonly Func<int, IReadOnlyList<MonsterTacticEntry>>? _tacticsOf;
     private readonly Func<int, int, bool>? _castable;
     private readonly Func<int, int, bool>? _castableOnMonster;
+    private readonly Func<MonsterEntity, int, bool>? _castRefused;
     private readonly Func<int, int, MonsterSkillTiming>? _skillTimingOf;
     private readonly Dictionary<(ushort Monster, int Skill), DateTimeOffset> _skillCooling = new();
     private readonly Func<MonsterEntity, int?>? _attackerLimitOf;
@@ -137,7 +138,8 @@ public sealed class MonsterBattleCycle
         Func<MonsterEntity, int?>? attackerLimitOf = null,
         Func<int, int, MonsterSkillTiming>? skillTimingOf = null,
         Func<int, int, bool>? castableOnMonster = null,
-        Func<ushort, ulong>? characterOf = null)
+        Func<ushort, ulong>? characterOf = null,
+        Func<MonsterEntity, int, bool>? castRefused = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(reachByType);
@@ -147,6 +149,7 @@ public sealed class MonsterBattleCycle
         _tacticsOf = tacticsOf;
         _castable = castable;
         _castableOnMonster = castableOnMonster;
+        _castRefused = castRefused;
         _attackerLimitOf = attackerLimitOf;
         _skillTimingOf = skillTimingOf;
         _characterOf = characterOf ?? (entityId => entityId);
@@ -659,7 +662,8 @@ public sealed class MonsterBattleCycle
         if (fight.Tactics is { Usable: true } tactics
             && tactics.Pick(sum => _rng.Next(sum)) is { ActionType: MonsterTactics.CastActionType } tactic
             && ((target.Monster && _castableOnMonster is not null ? _castableOnMonster : _castable)?.Invoke(tactic.SkillId, tactic.SkillLevel) ?? false)
-            && !IsCooling(monster.EntityId, tactic.SkillId, now))
+            && !IsCooling(monster.EntityId, tactic.SkillId, now)
+            && !(_castRefused?.Invoke(monster, tactic.SkillId) ?? false))
         {
             var timing = _skillTimingOf?.Invoke(tactic.SkillId, tactic.SkillLevel) ?? default;
             if (skillOnly) timing = timing with { CastMs = 0 };

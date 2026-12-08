@@ -236,6 +236,23 @@ public static class SkillFrames
         return w.ToArray();
     }
 
+    public static byte[] PartyDetectorTail(IReadOnlyList<(ushort X, ushort Y)> positions, IReadOnlyList<ushort> memberEntityIds, ushort seconds)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(memberEntityIds);
+        var w = new PacketWriter(2 + 4 * positions.Count + 4 + 2 * memberEntityIds.Count + 2);
+        w.WriteUInt16((ushort)positions.Count);
+        foreach (var (x, y) in positions)
+        {
+            w.WriteUInt16(x);
+            w.WriteUInt16(y);
+        }
+        w.WriteInt32(memberEntityIds.Count);
+        foreach (var memberId in memberEntityIds) w.WriteUInt16(memberId);
+        if (positions.Count > 0) w.WriteUInt16(seconds);
+        return w.ToArray();
+    }
+
     public static byte[] SelfCastStarted(ushort casterEntityId, ushort skillId, byte level)
     {
         var w = new PacketWriter(7);

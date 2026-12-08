@@ -1,3 +1,4 @@
+using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Skills.Effects;
 
 namespace tPoseidon.Core.Game.Skills;
@@ -18,6 +19,9 @@ public static class SkillUseStyle
         }
         return null;
     }
+
+    public static bool RefusesMonsterCast(int useStyle, IEnumerable<SkillEffect> held, MonsterAType atype) =>
+        !Monsters.MonsterVampiricHeal.IsBossFlagged(atype) && Refusal(useStyle, LockedBy(held)) is not null;
 
     public static int LockedBy(IEnumerable<SkillEffect> held)
     {

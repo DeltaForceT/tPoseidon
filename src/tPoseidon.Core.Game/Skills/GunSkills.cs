@@ -68,7 +68,6 @@ public static class GunSkills
             damage = 0;
         }
         damage -= WireLimits.Saturate(unresisted * resist * 0.01);
-        if (damage > 0 && target.DamageShare < 1.0) damage = (int)(damage * target.DamageShare);
         long healed = 0;
         if (damage < 0)
         {
