@@ -116,6 +116,7 @@ internal sealed class MyCampController : IDisposable
         if (ShellOfOwner(st) is not { } shell || payload.Length < 6) return;
         st.PlayerX = (ushort)BitConverter.ToInt16(payload.Span[2..4]);
         st.PlayerY = (ushort)BitConverter.ToInt16(payload.Span[4..6]);
+        shell.SetStart(st.PlayerX, st.PlayerY);
         shell.Ready = true;
         await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_OWNER_READY, Array.Empty<byte>()).ConfigureAwait(false);
@@ -207,8 +208,8 @@ internal sealed class MyCampController : IDisposable
         await _sendToOthersOnMap(st, Opcode.S2C_PLAYER_LEFT_MAP, MyCampFrames.ObjectId(st.PlayerEntityId)).ConfigureAwait(false);
         st.MyCampReturn = (st.MapId, st.PlayerX, st.PlayerY);
         st.MapId = shell.ShellZone;
-        st.PlayerX = MyCampRules.OwnerX;
-        st.PlayerY = MyCampRules.OwnerY;
+        st.PlayerX = shell.StartX;
+        st.PlayerY = shell.StartY;
         await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_ENTER, MyCampFrames.GuestEnter(shell, st.PlayerX, st.PlayerY, _text)).ConfigureAwait(false);
         Log(st, $"enters the camp of {shell.OwnerName} ({shell.Guests.Count} guests)");
     });
@@ -244,8 +245,8 @@ internal sealed class MyCampController : IDisposable
             await _sendToOthersOnMap(st, Opcode.S2C_PLAYER_LEFT_MAP, MyCampFrames.ObjectId(st.PlayerEntityId)).ConfigureAwait(false);
             st.MyCampReturn = (st.MapId, st.PlayerX, st.PlayerY);
             st.MapId = shell.ShellZone;
-            st.PlayerX = MyCampRules.OwnerX;
-            st.PlayerY = MyCampRules.OwnerY;
+            st.PlayerX = shell.StartX;
+            st.PlayerY = shell.StartY;
             await StartTransferAsync(st, character.CharacterId, shell.Layout.Values.ToArray(), MyCampTransferKind.Open).ConfigureAwait(false);
             Log(st, $"returns to his camp as its owner ({shell.Guests.Count} guests, {shell.Layout.Count} items)");
             return;

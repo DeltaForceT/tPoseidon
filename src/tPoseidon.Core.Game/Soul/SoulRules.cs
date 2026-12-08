@@ -19,8 +19,17 @@ public static class SoulRules
     public const int CapStep = 100;
     public const int MaterialSlots = 5;
     public const int PotionSubType = 84;
+    public const int GaugeItemSubType = 74;
 
     public const byte Ok = 0;
+
+    public static GuardianSoulRow ChargeGauge(GuardianSoulRow state, SoulSystemInfoEntry info, int amount)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(info);
+        var gauge = state.Gauge + amount;
+        return state with { Gauge = info.GaugeMax < gauge ? info.GaugeMax : gauge };
+    }
 
     public static bool ReportsStatusOnEntry(GuardianState? equipped) => equipped is not null;
 

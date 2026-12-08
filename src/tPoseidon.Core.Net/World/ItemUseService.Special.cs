@@ -17,15 +17,15 @@ public sealed partial class ItemUseService
         SpecialItemHost host, Item item, ItemParamEntry definition, StatManager stats, ulong wireUid, ReadOnlyMemory<byte> data, CancellationToken ct)
     {
         var effect = definition.Effect;
+        if (SpecialItemEffects.RequiresNormalForm(effect) && !host.InNormalForm())
+        {
+            await SendAsync(Opcode.S2C_SKILL_NOTICE, SpecialItemFrames.FormRefused(), ct).ConfigureAwait(false);
+            await RefuseAsync($"item {item.ItemIndex}: the player is not in the normal form", ct).ConfigureAwait(false);
+            return;
+        }
         if (SpecialItemEffects.UsesCustomData(effect) && !SpecialItemEffects.NeedsCustomData(definition))
         {
             await UsePlainAsync(item, definition, wireUid, ct).ConfigureAwait(false);
-            return;
-        }
-        if (SpecialItemEffects.RequiresNormalForm(effect) && !host.InNormalForm())
-        {
-            Console.WriteLine($"{_logTag} {_remote()}   item {item.ItemIndex} refused: the player is not in the normal form");
-            await SendAsync(Opcode.S2C_SKILL_NOTICE, SpecialItemFrames.FormRefused(), ct).ConfigureAwait(false);
             return;
         }
         var bytes = data.ToArray();

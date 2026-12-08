@@ -162,6 +162,8 @@ public sealed class MyCampShell
     public byte MaxGuests { get; set; } = MyCampRules.MaxGuests;
     public ushort Model { get; set; } = MyCampRules.DefaultModel;
     public bool Ready { get; set; }
+    public ushort StartX { get; private set; } = MyCampRules.OwnerX;
+    public ushort StartY { get; private set; } = MyCampRules.OwnerY;
     public bool OwnerAway { get; set; }
     public IReadOnlyCollection<ulong> Guests => _guests;
     public IReadOnlyDictionary<ulong, MyCampItemRecord> Layout => _layout;
@@ -174,6 +176,12 @@ public sealed class MyCampShell
         MaxGuests = (byte)Math.Clamp((int)maxGuests, 0, MyCampRules.MaxGuests);
         HasPassword = hasPassword;
         Password = hasPassword ? password ?? string.Empty : string.Empty;
+    }
+
+    public void SetStart(ushort x, ushort y)
+    {
+        StartX = x;
+        StartY = y;
     }
 
     public byte SetHouseMode(byte mode)

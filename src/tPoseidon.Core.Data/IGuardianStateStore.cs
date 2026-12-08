@@ -63,6 +63,11 @@ public static class GuardianStateRules
     public const int StatCount = 12;
     public const int NameBytes = 30;
     public const int OrderSlotCount = 6;
+    public const int SlotMaxMin = 2;
+    public const int SlotMaxMax = 32;
+    public const int SlotMaxOk = 0;
+    public const int SlotMaxRangeError = 101;
+    public const int SlotMaxUpdateError = 102;
 }
 
 public interface IGuardianStateStore
@@ -90,4 +95,6 @@ public interface IGuardianStateStore
     bool NameAllowed(string name);
 
     bool Rename(ulong guardianUid, string name);
+
+    int SetSlotMax(ulong characterId, int slotMax);
 }

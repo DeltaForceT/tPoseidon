@@ -7,6 +7,32 @@ namespace tPoseidon.Core.Net.World;
 
 public sealed partial class ItemUseService
 {
+    private async Task UseSlotItemAsync(Item item, ItemParamEntry definition, ulong wireUid, CancellationToken ct)
+    {
+        if (_player.ExtendGuardianSlots is not { } extend)
+        {
+            await RefuseAsync($"guardian slot item {item.ItemIndex}: no guardian owner", ct).ConfigureAwait(false);
+            return;
+        }
+        var outcome = await extend(item, ct).ConfigureAwait(false);
+        switch (outcome.Status)
+        {
+            case SlotExtendStatus.Extended when outcome.ItemChange is { } change:
+                await SendAsync(Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(change), ct).ConfigureAwait(false);
+                await SendAsync((Opcode)GuardianFrames.SlotMaxChanged, GuardianFrames.SlotMax(outcome.NewSlotMax), ct).ConfigureAwait(false);
+                await AnswerAsync(definition, wireUid, ct).ConfigureAwait(false);
+                Console.WriteLine($"{_logTag} {_remote()}   guardian slot item {item.ItemIndex}: guardian slots now {outcome.NewSlotMax}");
+                break;
+            case SlotExtendStatus.Cancelled:
+                await SendAsync((Opcode)GuardianFrames.SlotExtendRefused, Array.Empty<byte>(), ct).ConfigureAwait(false);
+                await RefuseAsync($"guardian slot item {item.ItemIndex}: the master server refused the extension", ct).ConfigureAwait(false);
+                break;
+            default:
+                await RefuseAsync($"guardian slot item {item.ItemIndex}: another guardian operation pending", ct).ConfigureAwait(false);
+                break;
+        }
+    }
+
     private async Task UseRuneAsync(Item item, ItemParamEntry definition, ulong wireUid, ReadOnlyMemory<byte> data, CancellationToken ct)
     {
         if (data.Length < sizeof(uint))

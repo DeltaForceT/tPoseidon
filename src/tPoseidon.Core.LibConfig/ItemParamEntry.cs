@@ -76,6 +76,8 @@ public sealed record ItemParamEntry
 
     public int ExtendedOptions { get; init; }
 
+    public int Ncash { get; init; }
+
     public int CharacterTypeFlags { get; init; }
 
     public int CharacterGroupFlags { get; init; }
@@ -103,8 +105,8 @@ public sealed record ItemParamEntry
         tableCount > 0 || ReformableTypes.Contains(type) ? tableOptions : tableOptions | NotReformOption;
 
     public const int UsableOption = 0x2;
-    public const int SeedEventOption = 0x2000;
     public const int KeptWhenUsedExtendedOption = 0x40;
+    public const int NoCoupleExtendedOption = 0x200;
     public const int OnlyDropperTakesOption = 0x800;
     public const int KeptInBagOption = 0x1000;
     public const int StackableClass = 1;
@@ -132,4 +134,6 @@ public sealed record ItemParamEntry
     public bool HasRandomStats => (ExtendedOptions & RandomStatsExtendedOption) != 0;
 
     public bool IsKeptWhenUsed => (ExtendedOptions & KeptWhenUsedExtendedOption) != 0;
+
+    public bool RefusesCoupledPlayers => (ExtendedOptions & NoCoupleExtendedOption) != 0;
 }

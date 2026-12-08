@@ -2,6 +2,31 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.91.5-beta
+
+A fix release: the third round of the full check against the KR Server, items, with the Recycle Robot report (issue 473, kurotabi-dev) and the MyCamp guest report (issue 208, kurotabi-dev). Thank you. This release does not change the database.
+
+Next: 0.92.0-beta. It bundles the quicker systems of the full check in one release: PvP and the guild game, GM tools, mail, gifts, megaphone and chat, storage, guild depot and bank, and trade, NPC, skill and cash shops and the price board. It also brings a Shops tab in the control panel for editing every NPC seller (issue 265) and the Jump Up event at GM Adler as a server option (issue 347).
+
+### Fixed
+
+#### Your reports
+
+- Recycling a cash item at Recycle Robot GR-01 was always refused with a coupon mismatch (issue 473, kurotabi-dev). The coupon count uses the item's cash price and the RecycleShop exchange ratio, as on the KR Server.
+- Players entering a camp could not see each other (issue 208, kurotabi-dev). Guests, and an owner walking back in, are placed where the owner's client started, so every camp avatar is drawn for everyone.
+
+#### Items (full check)
+
+- Seed counter items (Guardian Seed gauge items) can be used: they fill the guardian soul gauge by their value, up to the gauge maximum.
+- Guardian slot extension items can be used: each one raises your guardian slot maximum by one, up to 32.
+- Usable Misc items are used up with their effect instead of being refused.
+- Equipping is refused with the form notice while you are disguised or transformed, and an item refused by your form releases the client's use lock.
+- Using an item cancels a skill you are casting.
+- Couple-locked items cannot be used while you are in a couple.
+- Timed items that ran out while you were offline expire as soon as you log in.
+- Decompose follows the KR Server: the right items give their own look back, the missing refusals are sent, and the dummy skin carries only the look.
+- Picking up an item clears your head message and card battle title, as on the KR Server.
+
 ## 0.91.4-beta
 
 A fix release: your reports (card battles, the portal walk kick, MyShop pets and guardians, Icey Shackles, Entrancing Wink, Harden) and the second pair of systems of the full check against the KR Server, party and pets and guardians. Every report in this release comes from kurotabi-dev. Thank you. This release does not change the database.

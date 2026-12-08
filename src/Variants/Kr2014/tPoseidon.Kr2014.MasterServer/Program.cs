@@ -182,6 +182,7 @@ if (itemRechargeStore is not null)
 if (guardianStore is not null && equipUpgradeStore is not null)
 {
     dispatcher.Register(GuardianRenameHandler.Requests, new GuardianRenameHandler(guardianStore, equipUpgradeStore));
+    dispatcher.Register(GuardianSlotExtendHandler.Requests, new GuardianSlotExtendHandler(guardianStore, equipUpgradeStore));
     dispatcher.Register(GuardianCardsHandler.Requests, new GuardianCardsHandler(guardianStore, equipUpgradeStore));
     dispatcher.Register(GuardianRuneEquipHandler.Requests, new GuardianRuneEquipHandler(guardianStore, equipUpgradeStore));
 }

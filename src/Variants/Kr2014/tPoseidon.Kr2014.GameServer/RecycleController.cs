@@ -12,6 +12,7 @@ internal sealed class RecycleController
     private readonly Func<IReadOnlyDictionary<int, RecycleShopEntry>> _shop;
     private readonly Func<IReadOnlySet<int>> _excluded;
     private readonly Func<IReadOnlySet<int>> _myCampExcluded;
+    private readonly Func<IReadOnlyDictionary<int, int>> _myCampNcash;
     private readonly IMyCampStore _myCamp;
     private readonly IItemPropertyStore _properties;
     private readonly IItemStore _items;
@@ -26,6 +27,7 @@ internal sealed class RecycleController
         Func<IReadOnlyDictionary<int, RecycleShopEntry>> shop,
         Func<IReadOnlySet<int>> excluded,
         Func<IReadOnlySet<int>> myCampExcluded,
+        Func<IReadOnlyDictionary<int, int>> myCampNcash,
         IMyCampStore myCamp,
         IItemPropertyStore properties,
         IItemStore items,
@@ -37,6 +39,7 @@ internal sealed class RecycleController
         _shop = shop ?? throw new ArgumentNullException(nameof(shop));
         _excluded = excluded ?? throw new ArgumentNullException(nameof(excluded));
         _myCampExcluded = myCampExcluded ?? throw new ArgumentNullException(nameof(myCampExcluded));
+        _myCampNcash = myCampNcash ?? throw new ArgumentNullException(nameof(myCampNcash));
         _myCamp = myCamp ?? throw new ArgumentNullException(nameof(myCamp));
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _items = items ?? throw new ArgumentNullException(nameof(items));
@@ -93,14 +96,20 @@ internal sealed class RecycleController
         }
         _shop().TryGetValue(RecycleRules.MyCampRecycleType, out var row);
         var excluded = _myCampExcluded();
+        var campNcash = _myCampNcash();
+        var coupons = 0;
         foreach (var entry in request.Entries)
         {
-            if (excluded.Contains(entry.ItemId) || row is null || row.CouponCount <= 0 || _catalog.GetById(entry.ItemId) is null)
+            var count = row is null || excluded.Contains(entry.ItemId)
+                ? 0
+                : RecycleRules.CouponCountOf(campNcash.GetValueOrDefault(entry.ItemId), row.ExchangeRatio);
+            if (count < 1)
             {
                 Log(player, $"my camp item {entry.ItemId} cannot be recycled");
                 await SendAsync(player, Opcode.S2C_RECYCLE_MYCAMP_RESULT, RecycleFrames.MyCampRefused(RecycleRules.MyCampItemRefused)).ConfigureAwait(false);
                 return;
             }
+            coupons += count;
         }
         if (request.Entries.Count == 0 || row is null)
         {
@@ -114,7 +123,6 @@ internal sealed class RecycleController
             && held.AccountId == character.OwnerAccountId
             && held.ItemWhere != MyCampItemWhere.Deleted
             && held.ItemIndex == entry.ItemId);
-        var coupons = request.Entries.Count * row.CouponCount;
         if (request.CouponItemId != (uint)row.CouponItemId || request.CouponCount != coupons)
         {
             Log(player, $"my camp recycle asks {request.CouponCount} x item {request.CouponItemId}, the table gives {coupons} x item {row.CouponItemId}");
@@ -185,12 +193,18 @@ internal sealed class RecycleController
             }
             var options = ItemComposingRules.Options(definition, _properties.ForItem(held.ItemUid));
             var type = excluded.Contains(held.ItemIndex) ? null : RecycleRules.RecycleTypeOf(definition.Type, options);
-            if (type is null || !shop.TryGetValue(type.Value, out var row) || row.CouponCount <= 0)
+            if (type is null || !shop.TryGetValue(type.Value, out var row))
             {
                 Log(player, $"item {held.ItemIndex} cannot be recycled (type {type?.ToString() ?? "none"})");
                 return;
             }
-            coupons += row.CouponCount;
+            var count = RecycleRules.ItemCouponCount(definition, row);
+            if (count == 0)
+            {
+                Log(player, $"empty recycle itemCount for item {held.ItemIndex} (recycle type {type})");
+                return;
+            }
+            coupons += count;
             couponItemId = row.CouponItemId;
             picked.Add((held, definition));
         }

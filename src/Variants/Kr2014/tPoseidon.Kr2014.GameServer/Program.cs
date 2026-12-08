@@ -488,6 +488,7 @@ IReadOnlyDictionary<int, RecycleChangeEntry> recycleChanges = new Dictionary<int
 IReadOnlyDictionary<int, RecycleShopEntry> recycleShop = new Dictionary<int, RecycleShopEntry>();
 IReadOnlySet<int> recycleExcluded = new HashSet<int>();
 IReadOnlySet<int> recycleMyCampExcluded = new HashSet<int>();
+IReadOnlyDictionary<int, int> recycleMyCampNcash = new Dictionary<int, int>();
 var slotExtendTables = SlotExtendTables.Empty;
 var meltingTables = MeltingTables.Empty;
 var equipReformTables = EquipReformTables.Empty;
@@ -598,6 +599,7 @@ try
     recycleShop = krData.Shops.RecycleShop.GroupBy(row => row.RecycleType).ToDictionary(rows => rows.Key, rows => rows.First());
     recycleExcluded = krData.ItemSystems.RecycleExceptItems;
     recycleMyCampExcluded = krData.ItemSystems.RecycleExceptMyCampItems;
+    recycleMyCampNcash = krData.ItemSystems.MyCampItems.GroupBy(item => item.Id).ToDictionary(items => items.Key, items => items.First().NCash);
     Console.WriteLine($"{LogTag} item recycle from libconfig: {recycleShop.Count} types ({RecycleShopEntry.TableName}), {recycleExcluded.Count} excluded items ({RecycleShopEntry.ExceptTableName}), {recycleMyCampExcluded.Count} excluded camp items ({RecycleShopEntry.MyCampExceptTableName})");
     ghostExchangeTables = krData.GuardianSoul.GhostExchangeTables;
     Console.WriteLine($"{LogTag} ghost exchange from libconfig: {ghostExchangeTables.Groups.Count} groups (GhostExchange_Group), {ghostExchangeTables.RefineLevels.Count} refine levels (GhostExchange_RefineLevel)");
@@ -1313,7 +1315,7 @@ var soulSeeds = new SoulSeedController(
 soulSeeds.BaseStatsOf = player => BareEffectBasesOf(player);
 soulSeeds.OnBuffUpdated = player => ApplyEffectDeltasClamped(player);
 
-var recycle = new RecycleController(() => recycleChanges, () => recycleShop, () => recycleExcluded, () => recycleMyCampExcluded, myCampStore, itemPropertyStore, itemStore, globalItemManager, itemCatalog, LogTag);
+var recycle = new RecycleController(() => recycleChanges, () => recycleShop, () => recycleExcluded, () => recycleMyCampExcluded, () => recycleMyCampNcash, myCampStore, itemPropertyStore, itemStore, globalItemManager, itemCatalog, LogTag);
 
 var masterUniqueItems = new tPoseidon.Core.InterServer.MasterUniqueItems(() => masterClient, selfIdentity.ServerIndex, msg => Console.WriteLine($"{LogTag} {msg}"));
 var masterZoneUserCount = new tPoseidon.Core.InterServer.MasterZoneUserCount(() => masterClient, selfIdentity.ServerIndex, msg => Console.WriteLine($"{LogTag} {msg}"));
@@ -2343,6 +2345,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 SendToMap = SendToMapAsync,
                 EquipmentChanged = ApplyEquipmentChangeAsync,
                 HoldsAbility = ability => liveSessions.TryGetValue(ctx, out var equipSt) && skillBook.GrantsAbility(equipSt.Skills, ability),
+                Form = () => liveSessions.TryGetValue(ctx, out var formSt)
+                    ? tPoseidon.Core.Game.Items.EquipFormRules.Of(formSt.Disguise.Disguised, formSt.Effects.Snapshot().Any(held => held.IsApplied && held.Kind.Morph != tPoseidon.Core.Game.Skills.MorphRule.None))
+                    : tPoseidon.Core.Game.Items.EquipForm.Normal,
                 ExpBoostWorn = (boostItemId, boostCt) => liveSessions.TryGetValue(ctx, out var wornSt)
                     ? gameMasters.ApplyExpBoostAsync(wornSt, ExpBoostFactorsOf(boostItemId), boostCt)
                     : Task.CompletedTask,
@@ -2387,15 +2392,28 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 Disguise = (kitId, _) => liveSessions.TryGetValue(ctx, out var kitSt) ? disguises.UseKitAsync(kitSt, kitId) : Task.FromResult(false),
                 RuneInfo = runeItemId => guardianTables.RuneSkills.TryGetValue(runeItemId, out var runeRow) ? runeRow : null,
                 EquipRune = (runeRequest, runeCt) => EquipGuardianRuneAsync(runeRequest, runeCt),
+                ExtendGuardianSlots = (slotItem, slotCt) => ExtendGuardianSlotsAsync(slotItem, slotCt),
                 PlantSeed = (seedItem, seedUid, seedCt) => liveSessions.TryGetValue(ctx, out var seedSt) ? soulSeeds.PlantAsync(seedSt, seedItem, seedUid, seedCt) : Task.FromResult(false),
                 SeedEvent = seedEventType => liveSessions.TryGetValue(ctx, out var potionSt) ? soulSeeds.EventAsync(potionSt, seedEventType, 1) : Task.CompletedTask,
                 SoulPotion = (soulPotionItem, soulPotionDefinition, _) => liveSessions.TryGetValue(ctx, out var soulPotionSt)
                     ? soulSystem.UsePotionAsync(soulPotionSt, soulPotionItem, soulPotionDefinition)
                     : Task.FromResult(false),
+                SoulGauge = (gaugeDefinition, _) => liveSessions.TryGetValue(ctx, out var gaugeSt) && GuardianSummoned(gaugeSt)
+                    ? soulSystem.UseGaugeItemAsync(gaugeSt, gaugeDefinition)
+                    : Task.FromResult(false),
                 BonusPresent = boxId => boxTables.Bonuses.TryGetValue(boxId, out var bonusRow) ? bonusRow : null,
                 Keybox = boxId => boxTables.Keyboxes.TryGetValue(boxId, out var keyRow) ? keyRow : null,
                 KeyRate = keyId => boxTables.KeyRates.TryGetValue(keyId, out var rateRow) ? rateRow.RaiseDroprate : null,
                 StateWordSet = () => liveSessions.TryGetValue(ctx, out var keyStateSt) && keyStateSt.PlayerStateWordSet,
+                HasCouple = () => currentChar is not null && coupleStore.FindCoupleForCharacter(currentChar.CharacterId) is not null,
+                CancelCast = async castCancelCt =>
+                {
+                    if (!liveSessions.TryGetValue(ctx, out var castCancelSt) || castCancelSt.Cast is not { IsUnderWay: true }) return;
+                    castCancelSt.Cast = null;
+                    byte rkItemCancel;
+                    lock (moveRng) rkItemCancel = (byte)moveRng.Next(1, 256);
+                    await ctx.SendFrameAsync(Opcode.SKILL_CAST_CANCEL, Array.Empty<byte>(), randKey: rkItemCancel, castCancelCt).ConfigureAwait(false);
+                },
                 Condition = () => liveSessions.TryGetValue(ctx, out var conditionSt) ? PlayerConditionOf(conditionSt) : 0,
                 ZoneType = () => liveSessions.TryGetValue(ctx, out var keyZoneSt) && mapKindById.TryGetValue(keyZoneSt.MapId, out var keyZone) ? keyZone.Type : 0,
                 Imprint = imprintItemId =>
@@ -2607,7 +2625,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             }
             sessionState.BossKills = character.BossKills;
             sessionState.TimedItems.Clear();
-            foreach (var timedItem in loginTimedItems) sessionState.TimedItems.Track(timedItem);
+            foreach (var timedItem in loginTimedItems) sessionState.TimedItems.Track(tPoseidon.Core.Game.Items.TimedItemRules.Registered(timedItem, DateTimeOffset.UtcNow));
             sessionState.ReleaseExpiredItem = expiredUid => equipment.ReleaseExpiredAsync(expiredUid, sessionCt);
             sessionState.MapId = character.MapId;
             sessionState.PartyRoomKey = InstancedMaps.IsPartyRoom(character.MapId)
@@ -4600,6 +4618,34 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             }
         }
 
+        async Task<tPoseidon.Core.Net.World.SlotExtendOutcome> ExtendGuardianSlotsAsync(Item slotItem, CancellationToken slotCt)
+        {
+            if (currentChar is null || !liveSessions.TryGetValue(ctx, out var slotSt) || slotSt.GuardianBusy)
+            {
+                return tPoseidon.Core.Net.World.SlotExtendOutcome.Refused;
+            }
+            slotSt.GuardianBusy = true;
+            try
+            {
+                var newSlotMax = tPoseidon.Core.Game.Guardian.GuardianSlotRules.NextSlotMax(slotSt.Guardians?.SlotMaxCount ?? 0);
+                var slotRow = tPoseidon.Core.Net.World.EquipUpgradeOperations.Take(slotItem, 1);
+                var extended = await masterGuardian.ExtendSlotsAsync(currentChar.CharacterId, new tPoseidon.Core.InterServer.GuardianSlotExtend(
+                    newSlotMax, new EquipStatusUpgrade(currentChar.CharacterId, 0, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, [slotRow])), slotCt).ConfigureAwait(false);
+                if (extended.Result is not { Item.Items.Count: > 0 } saved)
+                {
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [guardian] slot item {slotItem.ItemIndex} refused by the Master (code {extended.Error})");
+                    return tPoseidon.Core.Net.World.SlotExtendOutcome.Cancelled;
+                }
+                if (slotSt.Guardians is { } slotOwned) slotSt.Guardians = slotOwned with { SlotMaxCount = (short)saved.NewSlotMax };
+                return new tPoseidon.Core.Net.World.SlotExtendOutcome(tPoseidon.Core.Net.World.SlotExtendStatus.Extended, (uint)saved.NewSlotMax,
+                    tPoseidon.Core.Net.World.EquipUpgradeOperations.ToBag(saved.Item.Items[0]));
+            }
+            finally
+            {
+                slotSt.GuardianBusy = false;
+            }
+        }
+
         async Task SendGuardianViewAsync(GuardianLogin guardians, CancellationToken guardianCt)
         {
             await SendGuardianFrameAsync(Opcode.S2C_GUARDIAN_LIST,
@@ -5329,7 +5375,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             warpedState.TimedItems.Clear();
             foreach (var warpTimed in tPoseidon.Core.Game.Items.TimedItemRules.Running(itemStore.GetAllForCharacter(currentChar.CharacterId), DateTimeOffset.UtcNow))
             {
-                warpedState.TimedItems.Track(warpTimed);
+                warpedState.TimedItems.Track(tPoseidon.Core.Game.Items.TimedItemRules.Registered(warpTimed, DateTimeOffset.UtcNow));
             }
             warpedState.ReleaseExpiredItem = expiredUid => equipment.ReleaseExpiredAsync(expiredUid, sessionCt);
             npcScript.LoadForCharacter(currentChar.CharacterId);
@@ -6448,6 +6494,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 SettleWalkAt(skillSt, DateTimeOffset.UtcNow);
                 selfCast.StartCasting(skillSt.PlayerEntityId, DateTimeOffset.UtcNow);
                 skillSt.Cast = selfCast;
+                await RaiseSkillStartEventAsync(skillSt, definition).ConfigureAwait(false);
                 if (selfCast.DelayLeftMs > 0)
                 {
                     await SendToSceneOfAsync(skillSt, Opcode.S2C_OP_0019_TBD, new Packet0019Tbd
@@ -6595,6 +6642,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             {
                 cast.StartCasting(aimedEntityId, aimedAt);
                 aimSt.Cast = cast;
+                await RaiseSkillStartEventAsync(aimSt, cast.Skill).ConfigureAwait(false);
                 await SendToSceneOfAsync(aimSt, Opcode.S2C_OP_0019_TBD, new Packet0019Tbd
                 {
                     EntityId = aimSt.PlayerEntityId,
@@ -6686,6 +6734,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 return;
             }
             if (!liveSessions.TryGetValue(ctx, out var pickSt) || pickSt.IsDead || guildGames.IsObserver(pickSt)) return;
+            await BroadcastSignAsync(pickSt, pickSt.Sign.ClearOnAction(pickSt.PlayerEntityId)).ConfigureAwait(false);
             var pickupRequest = payload.ToArray();
             var itemEntityId = (ushort)(pickupRequest[0] | (pickupRequest[1] << 8));
             var pickupMoveType = pickupRequest[PickupRules.RequestMoveTypeOffset];
@@ -9429,6 +9478,12 @@ async Task SyncDayClockAsync(InGameSessionState holder, DateTimeOffset now)
     await holder.SendFrameAsync(Opcode.GAME_UNK_325,
         new tPoseidon.Core.Net.Packets.ZoneClockPacket { ClockMilliseconds = dailyCycle.ClockMilliseconds(now) }.EncodePayload(),
         (byte)Random.Shared.Next(1, 256), default).ConfigureAwait(false);
+}
+
+async Task RaiseSkillStartEventAsync(InGameSessionState caster, SkillDefinition skill)
+{
+    if (!SoulSeedRules.RaisedBySkillStart(skill.Row.SkillOption)) return;
+    await soulSeeds.EventAsync(caster, SoulSeedRules.SkillStartEvent, 1).ConfigureAwait(false);
 }
 
 async Task TickTimedItemsAsync(InGameSessionState holder)
@@ -20890,6 +20945,7 @@ async Task RunWorldLoopAsync()
                         if (SkillChecks.IsWithinRange(castRange, caster.PlayerX, caster.PlayerY, reachedX, reachedY))
                         {
                             cast.StartCasting(cast.TargetEntityId, now);
+                            await RaiseSkillStartEventAsync(caster, cast.Skill).ConfigureAwait(false);
                             if (cast.DelayLeftMs > 0)
                             {
                                 if (!await SendFromLoopAsync(

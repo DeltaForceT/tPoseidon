@@ -202,7 +202,7 @@ internal sealed class ItemComposingController
             return;
         }
         var properties = _properties.ForItem(item.ItemUid);
-        var code = DecomposeRules.Check(properties, _catalog.GetById(catalyst.ItemIndex));
+        var code = DecomposeRules.Check(definition, properties, _catalog.GetById(catalyst.ItemIndex));
         if (code != ItemComposingRules.Ok)
         {
             await RefuseDecomposeAsync(player, code, $"item {item.ItemIndex} with {properties.Count} properties, catalyst {catalyst.ItemIndex}").ConfigureAwait(false);
@@ -214,13 +214,13 @@ internal sealed class ItemComposingController
         int skinItemId;
         byte skinSlot;
         IReadOnlyList<ItemProperty> skinProperties;
-        if (lookDefinition is not null && (lookDefinition.Options & DecomposeRules.OriginalLookOption) != 0)
+        if (DecomposeRules.ReturnsLookItem(lookDefinition))
         {
             (skinItemId, skinSlot, skinProperties) = (lookItemId, DecomposeRules.OriginalMixSlot, Array.Empty<ItemProperty>());
         }
         else if (DecomposeRules.DummyRow(definition.Type, definition.SubType) is int row && _dummySkins.TryGetValue(row, out var dummy))
         {
-            (skinItemId, skinSlot, skinProperties) = (dummy, DecomposeRules.DummyMixSlot, properties.Where(DecomposeRules.IsLookProperty).ToArray());
+            (skinItemId, skinSlot, skinProperties) = (dummy, DecomposeRules.DummyMixSlot, DecomposeRules.SkinProperties(properties));
         }
         else
         {

@@ -15,6 +15,7 @@ public sealed record EquipmentPlayer
     public required Func<ushort, Opcode, byte[], Task> SendToMap { get; init; }
     public required Func<Task> EquipmentChanged { get; init; }
     public required Func<int, bool> HoldsAbility { get; init; }
+    public Func<EquipForm>? Form { get; init; }
     public Func<int, CancellationToken, Task>? ExpBoostWorn { get; init; }
     public Func<int, CancellationToken, Task>? ExpBoostReleased { get; init; }
 }
@@ -87,6 +88,13 @@ public sealed class EquipmentService
             || _catalog.GetById(item.ItemIndex) is not { } definition)
         {
             await RefuseEquipAsync(wireUid, slot, "no such item in the bag", ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (EquipFormRules.RefusalNotice(_player.Form?.Invoke() ?? EquipForm.Normal, definition.Type) is { } formNotice)
+        {
+            await SendAsync(Opcode.S2C_SKILL_NOTICE, SkillFrames.Notice(formNotice, 0, 0), ct).ConfigureAwait(false);
+            await RefuseEquipAsync(wireUid, slot, $"item {item.ItemIndex}: the player is not in the normal form", ct).ConfigureAwait(false);
             return;
         }
 

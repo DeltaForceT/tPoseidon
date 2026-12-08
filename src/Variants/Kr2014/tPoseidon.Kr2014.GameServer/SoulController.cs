@@ -294,6 +294,24 @@ internal sealed class SoulController
         return true;
     }
 
+    public async Task<bool> UseGaugeItemAsync(InGameSessionState player, ItemParamEntry definition)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (player.Soul is not { } hold || player.Character is not { } character || player.Guardians?.Equipped is not { } guardian) return false;
+        if (_tables() is not { Info: { } info }) return false;
+        GuardianSoulRow saved;
+        lock (hold.Gate)
+        {
+            var row = hold.Guardian(guardian.GuardianUid) ?? SoulRules.Fresh(guardian.GuardianUid, DateTimeOffset.UtcNow);
+            saved = SoulRules.ChargeGauge(row, info, definition.Value);
+            hold.Set(saved);
+        }
+        await _master.SaveGuardianAsync(character.CharacterId, saved, default).ConfigureAwait(false);
+        Log(player, $"gauge item {definition.Id} used: gauge +{definition.Value} = {saved.Gauge} of {info.GaugeMax}");
+        return true;
+    }
+
     public async Task ChargeAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);

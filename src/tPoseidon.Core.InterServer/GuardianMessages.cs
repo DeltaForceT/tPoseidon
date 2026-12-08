@@ -11,6 +11,15 @@ public sealed record GuardianStateUpdate(ulong GuardianUid, int Exp, int Gauge);
 
 public sealed record GuardianCardSave(ulong GuardianUid, int SkillPoint, int UpdateCount, IReadOnlyList<GuardianSkill> Cards, EquipStatusUpgrade Items);
 
+public sealed record GuardianSlotExtend(int NewSlotMax, EquipStatusUpgrade Item);
+
+public sealed record GuardianSlotExtendResult(EquipStatusUpgradeResult Item, int NewSlotMax);
+
+public sealed record GuardianSlotExtendOutcome(GuardianSlotExtendResult? Result, int Error)
+{
+    public bool Succeeded => Result is not null;
+}
+
 public sealed record GuardianRename(ulong GuardianUid, string Name, EquipStatusUpgrade Item);
 
 public sealed record GuardianRuneEquip(ulong GuardianUid, GuardianSkill Rune, EquipStatusUpgrade Item);
@@ -80,6 +89,37 @@ public static class GuardianMessages
         var guardianUid = r.ReadUInt64();
         var name = r.ReadString();
         return new GuardianRename(guardianUid, name, EquipStatusUpgradeMessages.DecodeRequest(body[r.Position..]));
+    }
+
+    public static byte[] EncodeSlotExtend(GuardianSlotExtend request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var w = new PacketWriter(64);
+        w.WriteInt32(request.NewSlotMax);
+        w.WriteBytes(EquipStatusUpgradeMessages.EncodeRequest(request.Item));
+        return w.ToArray();
+    }
+
+    public static GuardianSlotExtend DecodeSlotExtend(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        var newSlotMax = r.ReadInt32();
+        return new GuardianSlotExtend(newSlotMax, EquipStatusUpgradeMessages.DecodeRequest(body[r.Position..]));
+    }
+
+    public static byte[] EncodeSlotExtendResult(GuardianSlotExtendResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var w = new PacketWriter(64);
+        w.WriteBytes(EquipStatusUpgradeMessages.EncodeResult(result.Item));
+        w.WriteInt32(result.NewSlotMax);
+        return w.ToArray();
+    }
+
+    public static GuardianSlotExtendResult DecodeSlotExtendResult(ReadOnlySpan<byte> body)
+    {
+        var tail = body.Length - sizeof(int);
+        return new GuardianSlotExtendResult(EquipStatusUpgradeMessages.DecodeResult(body[..tail]), new PacketReader(body[tail..]).ReadInt32());
     }
 
     public static byte[] EncodeRuneEquip(GuardianRuneEquip equip)

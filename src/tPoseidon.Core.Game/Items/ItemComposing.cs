@@ -141,11 +141,14 @@ public static class DecomposeRules
 {
     public const string DummyTable = "DecompoundDummyItem";
     public const byte NotInBag = 2;
+    public const byte NotComposable = 3;
     public const byte NotDecomposable = 4;
     public const byte BadCatalyst = 0x0F;
+    public const byte LookLocked = 0x10;
     public const byte BagFull = 0x12;
     public const int MaxProperties = 20;
-    public const int OriginalLookOption = 0x800000;
+    public const int LookLockedOption = 0x800000;
+    public const int OriginalLookOption = ItemComposingRules.NoCatalystOption;
     public const byte DummyMixSlot = 1;
     public const byte OriginalMixSlot = 0;
     public const int GunSubType = 54;
@@ -167,10 +170,25 @@ public static class DecomposeRules
     public static bool IsLookProperty(ItemProperty property) =>
         property.Type is ItemComposingRules.AppearanceType or ItemComposingRules.OptionsType;
 
-    public static byte Check(IReadOnlyList<ItemProperty> properties, ItemParamEntry? catalyst)
+    public static bool IsLookOnly(ItemProperty property) => property.Type == ItemComposingRules.AppearanceType;
+
+    public static bool ReturnsLookItem(ItemParamEntry? lookDefinition) =>
+        lookDefinition is not null && (lookDefinition.Options & OriginalLookOption) != 0;
+
+    public static IReadOnlyList<ItemProperty> SkinProperties(IReadOnlyList<ItemProperty> properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
+        return properties.Where(IsLookOnly).ToArray();
+    }
+
+    public static byte Check(ItemParamEntry item, IReadOnlyList<ItemProperty> properties, ItemParamEntry? catalyst)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(properties);
         if (catalyst is null) return NotInBag;
+        var options = ItemComposingRules.Options(item, properties);
+        if ((options & ItemComposingRules.ComposableOption) == 0) return NotComposable;
+        if ((options & LookLockedOption) != 0) return LookLocked;
         if (catalyst.Effect != ItemComposingRules.EquipmentCatalystEffect) return BadCatalyst;
         if (!properties.Any(property => property.Type == ItemComposingRules.AppearanceType) || properties.Count > MaxProperties) return NotDecomposable;
         return ItemComposingRules.Ok;

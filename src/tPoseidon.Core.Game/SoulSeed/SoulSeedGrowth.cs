@@ -70,7 +70,11 @@ public static class SoulSeedRules
     public const int StrongCriticalKind = 4;
     public const uint KindMask = 0x7F;
     public const int BossKillEvent = 0x0B;
-    public const int ItemUseEvent = 0x0C;
+    public const int SkillStartEvent = 0x0C;
+    public const int SkillStartOption = 0x2000;
+
+    public static bool RaisedBySkillStart(int skillOption) => (skillOption & SkillStartOption) != 0;
+
     public const int PlayerDeathEvent = 0x10;
     public const int DrillFoundEvent = 0x19;
     public const int DrillFailedEvent = 0x1A;

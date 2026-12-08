@@ -1568,7 +1568,7 @@ public sealed class LibConfigXmlReader
     {
         var entries = new List<RecycleShopEntry>(40);
         LoadTable(RecycleShopEntry.TableName, row => entries.Add(new RecycleShopEntry(
-            ReadInt(row, "RecycleSrc"), ReadInt(row, "RecycleChangeCnt"), ReadInt(row, "RecycleRes"))));
+            ReadInt(row, "RecycleSrc"), ReadInt(row, "RecycleChangeCnt"), ReadInt(row, "RecycleRes"), ReadFloat(row, "ExchangeRatio"))));
         return entries;
     }
 
@@ -2135,6 +2135,7 @@ public sealed class LibConfigXmlReader
         CardNum = ReadInt(row, "CardNum"),
         ItemFType = ReadInt(row, "ItemFType"),
         ExtendedOptions = ReadFlags(row, "OptionsEx"),
+        Ncash = ReadInt(row, "Ncash"),
         CharacterTypeFlags = ReadFlags(row, "ChrTypeFlags"),
         CharacterGroupFlags = ReadFlags(row, "ChrFTypeFlag"),
         CharacterGender = ReadInt(row, "ChrGender"),
@@ -2185,7 +2186,8 @@ public sealed class LibConfigXmlReader
             ReadString(row, "Name").Trim(),
             ReadString(row, "InvFileName").Trim(),
             ReadInt(row, "InvBundleNum"),
-            ReadFlags(row, "Attr"))));
+            ReadFlags(row, "Attr"),
+            ReadInt(row, "NCash"))));
         return entries;
     }
 

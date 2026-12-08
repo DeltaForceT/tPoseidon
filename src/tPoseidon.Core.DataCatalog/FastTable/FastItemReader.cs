@@ -62,6 +62,7 @@ public static class FastItemReader
             CardNum = row.AsInt(c.CardNum),
             ItemFType = row.AsInt(c.ItemFType),
             ExtendedOptions = row.Flags(c.OptionsEx),
+            Ncash = row.AsInt(c.Ncash),
             CharacterTypeFlags = row.Flags(c.ChrTypeFlags),
             CharacterGroupFlags = row.Flags(c.ChrFTypeFlag),
             CharacterGender = row.AsInt(c.ChrGender),
@@ -112,6 +113,7 @@ public static class FastItemReader
             CardNum = row.Col("CardNum");
             ItemFType = row.Col("ItemFType");
             OptionsEx = row.Col("OptionsEx");
+            Ncash = row.Col("Ncash");
             ChrTypeFlags = row.Col("ChrTypeFlags");
             ChrFTypeFlag = row.Col("ChrFTypeFlag");
             ChrGender = row.Col("ChrGender");
@@ -157,6 +159,8 @@ public static class FastItemReader
         public Column CardNum { get; }
         public Column ItemFType { get; }
         public Column OptionsEx { get; }
+
+        public Column Ncash { get; }
         public Column ChrTypeFlags { get; }
         public Column ChrFTypeFlag { get; }
         public Column ChrGender { get; }

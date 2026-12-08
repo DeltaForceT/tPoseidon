@@ -33,9 +33,16 @@ public static class TimedItemRules
     {
         ArgumentNullException.ThrowIfNull(items);
         return items
-            .Where(item => IsTimed(item) && item.BreakedAt - now >= ShortestListed)
+            .Where(IsTimed)
             .Select(item => new TimedItem(item.ItemUid, item.ItemIndex, item.BreakedAt))
             .ToList();
+    }
+
+    public static TimedItem Registered(TimedItem item, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var earliest = now + ShortestListed;
+        return item.ExpiresAt >= earliest ? item : item with { ExpiresAt = earliest };
     }
 
     public static int MinutesLeft(DateTimeOffset expiresAt, DateTimeOffset now) =>

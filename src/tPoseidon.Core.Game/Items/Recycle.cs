@@ -61,6 +61,20 @@ public static class RecycleRules
         [0x22] = (0x09, 0x1D),
     };
 
+    public const double CouponDivisor = 40.0;
+    public const double CouponRounding = 0.5;
+
+    public static int CouponCountOf(int ncash, float exchangeRatio) =>
+        (int)((double)ncash * exchangeRatio / CouponDivisor + CouponRounding);
+
+    public static int ItemCouponCount(ItemParamEntry definition, RecycleShopEntry row)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(row);
+        var ncash = (definition.Options & RecyclableOptionA) != 0 ? definition.Ncash : 0;
+        return CouponCountOf(ncash, row.ExchangeRatio);
+    }
+
     public static int? RecycleTypeOf(int itemType, int options)
     {
         var plain = (options & (RecyclableOption | RecyclableOptionA)) == (RecyclableOption | RecyclableOptionA);

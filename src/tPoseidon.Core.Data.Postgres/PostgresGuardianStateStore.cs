@@ -165,6 +165,16 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore
         return true;
     }
 
+    public int SetSlotMax(ulong characterId, int slotMax)
+    {
+        if (slotMax < GuardianStateRules.SlotMaxMin || slotMax > GuardianStateRules.SlotMaxMax) return GuardianStateRules.SlotMaxRangeError;
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand("UPDATE char_awakening SET slot_max_count = @m WHERE char_uid = @c", conn);
+        cmd.Parameters.AddWithValue("m", (short)slotMax);
+        cmd.Parameters.AddWithValue("c", unchecked((long)characterId));
+        return cmd.ExecuteNonQuery() == 1 ? GuardianStateRules.SlotMaxOk : GuardianStateRules.SlotMaxUpdateError;
+    }
+
     public bool SaveExp(ulong guardianUid, int exp, int gauge)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();

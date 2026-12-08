@@ -89,6 +89,7 @@ internal static class ItemCacheCodec
         w.Write(item.Mp);
         w.Write(item.Money);
         w.Write(item.ExtendedOptions);
+        w.Write(item.Ncash);
         w.Write(item.CharacterTypeFlags);
         w.Write(item.CharacterGroupFlags);
         w.Write(item.CharacterGender);
@@ -136,6 +137,7 @@ internal static class ItemCacheCodec
         var mp = r.ReadInt32();
         var money = r.ReadInt32();
         var extendedOptions = r.ReadInt32();
+        var ncash = r.ReadInt32();
         var characterTypeFlags = r.ReadInt32();
         var characterGroupFlags = r.ReadInt32();
         var characterGender = r.ReadInt32();
@@ -182,6 +184,7 @@ internal static class ItemCacheCodec
             Mp = mp,
             Money = money,
             ExtendedOptions = extendedOptions,
+            Ncash = ncash,
             CharacterTypeFlags = characterTypeFlags,
             CharacterGroupFlags = characterGroupFlags,
             CharacterGender = characterGender,

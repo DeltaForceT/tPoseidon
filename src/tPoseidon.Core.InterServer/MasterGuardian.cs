@@ -79,6 +79,19 @@ public sealed class MasterGuardian
         };
     }
 
+    public async Task<GuardianSlotExtendOutcome> ExtendSlotsAsync(ulong charUid, GuardianSlotExtend request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var reply = await CallAsync(charUid, InterServerOpcode.IcmdGuardianSlotExtend, InterServerOpcode.IcmdGuardianSlotExtendAckOk,
+            InterServerOpcode.IcmdGuardianSlotExtendAckCancel, GuardianMessages.EncodeSlotExtend(request), ct).ConfigureAwait(false);
+        return reply switch
+        {
+            { Ok: true } answer => new GuardianSlotExtendOutcome(GuardianMessages.DecodeSlotExtendResult(answer.Body), 0),
+            { Ok: false } refused => new GuardianSlotExtendOutcome(null, EquipStatusUpgradeMessages.DecodeError(refused.Body)),
+            null => new GuardianSlotExtendOutcome(null, EquipStatusUpgradeRules.StoreFailed),
+        };
+    }
+
     public async Task<EquipStatusUpgradeResult> RenameAsync(ulong charUid, GuardianRename rename, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rename);

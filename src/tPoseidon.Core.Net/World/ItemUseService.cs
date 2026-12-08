@@ -25,6 +25,8 @@ public sealed record ItemUsePlayer
     public Func<Item, ulong, CancellationToken, Task<bool>>? PlantSeed { get; init; }
     public Func<int, Task>? SeedEvent { get; init; }
     public Func<Item, ItemParamEntry, CancellationToken, Task<bool>>? SoulPotion { get; init; }
+    public Func<ItemParamEntry, CancellationToken, Task<bool>>? SoulGauge { get; init; }
+    public Func<Item, CancellationToken, Task<SlotExtendOutcome>>? ExtendGuardianSlots { get; init; }
     public Action<ItemParamEntry>? MonsterCardUsed { get; init; }
     public Func<ItemParamEntry, CancellationToken, Task<bool>>? LearnSkillCard { get; init; }
     public Func<ItemParamEntry, CancellationToken, Task<WarpTicketUse?>>? FiestaTicket { get; init; }
@@ -37,6 +39,8 @@ public sealed record ItemUsePlayer
     public Func<int, int?>? KeyRate { get; init; }
     public Func<int>? ZoneType { get; init; }
     public Func<bool>? StateWordSet { get; init; }
+    public Func<bool>? HasCouple { get; init; }
+    public Func<CancellationToken, Task>? CancelCast { get; init; }
     public Func<int>? Condition { get; init; }
     public Func<int, ActiveImprint?>? Imprint { get; init; }
     public Func<int, RuneSkillInfoEntry?>? RuneInfo { get; init; }
@@ -111,6 +115,7 @@ public sealed partial class ItemUseService
         if (!ItemUseFrames.TryReadUse(payload.Span, out var wireUid)) return;
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
+        await CancelCastAsync(ct).ConfigureAwait(false);
         if (Held(character, wireUid) is not { } held)
         {
             await RefuseAsync($"0x{BagItemIds.Stored(wireUid):X} is not in the bag", ct).ConfigureAwait(false);
@@ -125,6 +130,7 @@ public sealed partial class ItemUseService
         if (!MemoryPortFrames.TryReadUseWithData(payload.Span, out var use)) return;
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
+        await CancelCastAsync(ct).ConfigureAwait(false);
         if (Held(character, use.WireItemUid) is not { } held)
         {
             await RefuseAsync($"0x{BagItemIds.Stored(use.WireItemUid):X} is not in the bag", ct).ConfigureAwait(false);
@@ -140,6 +146,7 @@ public sealed partial class ItemUseService
         if (!ItemUseFrames.TryReadUseOnTarget(payload.Span, out var wireUid, out var targetId)) return;
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
+        await CancelCastAsync(ct).ConfigureAwait(false);
         if (!targetExists(targetId))
         {
             await RefuseAsync($"target 0x{targetId:X4} is not in the zone", ct).ConfigureAwait(false);
@@ -182,6 +189,8 @@ public sealed partial class ItemUseService
         Console.WriteLine($"{_logTag} {_remote()}   rebirth item {item.ItemIndex} revived 0x{targetId:X4}, {left} left");
     }
 
+    private Task CancelCastAsync(CancellationToken ct) => _player.CancelCast?.Invoke(ct) ?? Task.CompletedTask;
+
     private (Item Item, ItemParamEntry Definition)? Held(Character character, ulong wireUid)
     {
         var uid = BagItemIds.Stored(wireUid);
@@ -196,8 +205,12 @@ public sealed partial class ItemUseService
             await RefuseAsync($"item {item.ItemIndex}: {refusal}", ct).ConfigureAwait(false);
             return;
         }
+        if (definition.RefusesCoupledPlayers && _player.HasCouple?.Invoke() == true)
+        {
+            await RefuseAsync($"item {item.ItemIndex}: the player is in a couple", ct).ConfigureAwait(false);
+            return;
+        }
 
-        var refusalsBefore = _refusals;
         switch (ItemUseRules.HelperOf(definition.Type))
         {
             case ItemUseHelper.NoHelper:
@@ -237,6 +250,18 @@ public sealed partial class ItemUseService
                 {
                     await RefuseAsync($"soul potion {item.ItemIndex} not used", ct).ConfigureAwait(false);
                 }
+                break;
+            case ItemUseHelper.Use when definition.SubType == tPoseidon.Core.Game.Soul.SoulRules.GaugeItemSubType:
+                if (_player.SoulGauge is not { } soulGauge || !await soulGauge(definition, ct).ConfigureAwait(false))
+                {
+                    await RefuseAsync($"soul gauge item {item.ItemIndex} refused", ct).ConfigureAwait(false);
+                    break;
+                }
+                await SendAsync(Opcode.S2C_ITEM_USED, ItemUseFrames.Consumed(wireUid), ct).ConfigureAwait(false);
+                Consume(item, definition);
+                break;
+            case ItemUseHelper.Use when definition.SubType == tPoseidon.Core.Game.Guardian.GuardianSlotRules.SlotItemSubType:
+                await UseSlotItemAsync(item, definition, wireUid, ct).ConfigureAwait(false);
                 break;
             case ItemUseHelper.Use when definition.Effect == tPoseidon.Core.Game.Fiesta.FiestaRules.TicketEffect && _player.FiestaTicket is { } fiestaTicket:
                 if (await fiestaTicket(definition, ct).ConfigureAwait(false) is not { } ticketUse)
@@ -308,16 +333,15 @@ public sealed partial class ItemUseService
             case ItemUseHelper.Card when ItemUseRules.IsMonsterCard(definition):
                 await UseMonsterCardAsync(item, definition, wireUid, ct).ConfigureAwait(false);
                 break;
+            case ItemUseHelper.Misc:
+                await UsePlainAsync(item, definition, wireUid, ct).ConfigureAwait(false);
+                break;
             case ItemUseHelper.Refuses:
                 await RefuseAsync($"item {item.ItemIndex}: type {definition.Type} cannot be used", ct).ConfigureAwait(false);
                 break;
             default:
                 await RefuseAsync($"item {item.ItemIndex}: type {definition.Type} ({ItemUseRules.HelperOf(definition.Type)}) is not implemented", ct).ConfigureAwait(false);
                 break;
-        }
-        if (_refusals == refusalsBefore && (definition.Options & ItemParamEntry.SeedEventOption) != 0 && _player.SeedEvent is { } seedEvent)
-        {
-            await seedEvent(tPoseidon.Core.Game.SoulSeed.SoulSeedRules.ItemUseEvent).ConfigureAwait(false);
         }
     }
 
@@ -483,8 +507,6 @@ public sealed partial class ItemUseService
         Console.WriteLine($"{_logTag} {_remote()}   gift box {box.ItemIndex} opened: {string.Join(", ", grants.Select(grant => $"{grant.ItemId} x{grant.Count}"))}");
     }
 
-    private int _refusals;
-
     private int CharacterTypeOf() =>
         _player.Character() is { } character ? tPoseidon.Core.Game.Characters.LookChangeRules.BodyTypeOf(character) : 0;
 
@@ -512,7 +534,6 @@ public sealed partial class ItemUseService
 
     private async Task RefuseAsync(string reason, CancellationToken ct)
     {
-        _refusals++;
         Console.WriteLine($"{_logTag} {_remote()}   item use refused: {reason}");
         await SendAsync(Opcode.S2C_ITEM_USE_REFUSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
     }
