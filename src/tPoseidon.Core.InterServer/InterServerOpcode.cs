@@ -239,4 +239,11 @@ public enum InterServerOpcode : ushort
     TpSoulLoadAckCancel = 0xF0B2,
     TpSoulSave = 0xF0B3,
     TpSoulGuardianSave = 0xF0B4,
+
+    TpJumpUpStatus = 0xF0C0,
+    TpJumpUpStatusAckOk = 0xF0C1,
+    TpJumpUpStatusAckCancel = 0xF0C2,
+    TpJumpUpRecord = 0xF0C3,
+    TpJumpUpRecordAckOk = 0xF0C4,
+    TpJumpUpRecordAckCancel = 0xF0C5,
 }

@@ -20,4 +20,7 @@ public sealed class InMemoryNpcPointProvider : INpcPointProvider
         => _points.TryGetValue((mapId, posId), out point);
 
         public int Count => _points.Count;
+
+    public IReadOnlyList<ushort> IdsOnMap(ushort mapId) =>
+        _points.Keys.Where(key => key.MapId == mapId).Select(key => key.PosId).OrderBy(id => id).ToArray();
 }

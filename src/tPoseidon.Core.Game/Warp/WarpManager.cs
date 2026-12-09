@@ -47,6 +47,23 @@ public sealed class WarpManager
         return null;
     }
 
+    public bool TryConsumeLanding(ulong characterId, uint echoedByClient, out PendingWarp warp)
+    {
+        foreach (var kv in _byToken)
+        {
+            if (kv.Value.Warp.CharacterId != characterId) continue;
+            if (!LandingToken.Matches(kv.Key, echoedByClient)) break;
+            if (_byToken.TryRemove(kv.Key, out var entry) && entry.Expires >= DateTime.UtcNow)
+            {
+                warp = entry.Warp;
+                return true;
+            }
+            break;
+        }
+        warp = default!;
+        return false;
+    }
+
     public bool TryClaimLanding(ulong characterId)
     {
         var now = DateTime.UtcNow;

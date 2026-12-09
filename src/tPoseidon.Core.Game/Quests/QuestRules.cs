@@ -6,6 +6,8 @@ public static class QuestRules
 {
     public const int DefaultMaxCount = 25;
     public const int Slots = 30;
+    public const int MaxActivePerType = 6;
+    public const int UnlimitedCount = 99;
     public const int ScenarioRangeFirst = 1000;
     public const int ScenarioRangeLast = 1022;
     public const int SecondScenarioRangeFirst = 1077;
@@ -28,6 +30,14 @@ public static class QuestRules
         ArgumentNullException.ThrowIfNull(quest);
         return quest.MaxCount < 1 ? DefaultMaxCount : quest.MaxCount & 0xFF;
     }
+
+    public static RewardItem PickOne(IReadOnlyList<RewardItem> rewards, Random rng)
+    {
+        ArgumentNullException.ThrowIfNull(rewards);
+        return rewards[KrRand.Below(rng, rewards.Count)];
+    }
+
+    public static bool CanTake(int completed, int maxCount) => maxCount >= UnlimitedCount || completed < maxCount;
 
     public static bool IsLevelValid(QuestInfoEntry quest, int level)
     {

@@ -27,10 +27,6 @@ public interface IPkInfoStore
 
     PkInfo Save(PkInfo info);
 
-    bool ResetTodayCounts(ulong characterId);
-
-    int ResetAllTodayCounts();
-
     void AppendLog(PkInfo snapshot);
 
     IReadOnlyList<PkInfo> GetLog(ulong characterId, int limit = 50);

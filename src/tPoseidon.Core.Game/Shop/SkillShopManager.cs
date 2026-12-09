@@ -13,6 +13,7 @@ public sealed class SkillShopManager
     private readonly INpcPointProvider _points;
     private readonly IdAllocator _ids;
     private readonly Action<string>? _log;
+    private readonly List<UnplacedSeller> _unplaced = new();
 
     private readonly ConcurrentDictionary<ushort, SkillShopEntity> _byEntityId = new();
     private readonly ConcurrentDictionary<(ushort MapId, int NpcType, int PosId), ushort> _entityIdByKey = new();
@@ -30,6 +31,14 @@ public sealed class SkillShopManager
     }
 
     public int Count => _byEntityId.Count;
+
+    public IReadOnlyList<UnplacedSeller> Unplaced
+    {
+        get
+        {
+            lock (_unplaced) return _unplaced.ToArray();
+        }
+    }
 
     public SkillShopEntity? Get(ushort entityId) =>
         _byEntityId.TryGetValue(entityId, out var s) ? s : null;
@@ -57,7 +66,7 @@ public sealed class SkillShopManager
         return PreloadMap(mapId, skillShopTable[SkillShopTablePrefix.Length..]);
     }
 
-    public SkillShopEntity? CreateSkillShop(ushort mapId, string libconfigMapName, SkillShopZoneEntry row)
+    public SkillShopEntity? CreateSkillShop(ushort mapId, string libconfigMapName, SkillShopZoneEntry row, ushort? reuseEntityId = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(libconfigMapName);
         ArgumentNullException.ThrowIfNull(row);
@@ -65,11 +74,12 @@ public sealed class SkillShopManager
         if (!_points.TryGet(mapId, (ushort)row.PosId, out var point))
         {
             _log?.Invoke(
-                $"SkillShopManager: not found SkillShop Point, MapId={mapId}, MapName={libconfigMapName}, NpcType={row.NpcType}, PosId={row.PosId} — fallback to Origin");
-            point = NpcPoint.Origin();
+                $"SkillShopManager: not found SkillShop Point, MapId={mapId}, MapName={libconfigMapName}, NpcType={row.NpcType}, PosId={row.PosId} — not placed (no map point)");
+            lock (_unplaced) _unplaced.Add(new UnplacedSeller(mapId, libconfigMapName, row.NpcType, row.PosId));
+            return null;
         }
 
-        var entityId = _ids.NewId();
+        var entityId = reuseEntityId ?? _ids.NewId();
         var entity = new SkillShopEntity
         {
             EntityId = entityId,
@@ -106,6 +116,35 @@ public sealed class SkillShopManager
             if (shop is not null) created.Add(shop);
         }
         return created;
+    }
+
+    public ShopRefresh Refresh(IEnumerable<(ushort MapId, string SkillShopTable)> maps)
+    {
+        ArgumentNullException.ThrowIfNull(maps);
+        lock (_unplaced) _unplaced.Clear();
+        var wanted = new List<(ushort MapId, string MapName, SkillShopZoneEntry Row)>();
+        foreach (var (mapId, table) in maps)
+        {
+            if (!table.StartsWith(SkillShopTablePrefix, StringComparison.Ordinal) || table.Length == SkillShopTablePrefix.Length) continue;
+            var name = table[SkillShopTablePrefix.Length..];
+            foreach (var row in _catalog.GetByMap(name)) wanted.Add((mapId, name, row));
+        }
+        var keys = wanted.Select(entry => (entry.MapId, entry.Row.NpcType, entry.Row.PosId)).ToHashSet();
+        var removed = 0;
+        foreach (var existing in _byEntityId.Values.ToArray())
+        {
+            if (keys.Contains((existing.MapId, existing.NpcType, existing.PosId))) continue;
+            Remove(existing.EntityId);
+            removed++;
+        }
+        var placed = 0;
+        foreach (var (mapId, name, row) in wanted)
+        {
+            var keptId = _entityIdByKey.TryGetValue((mapId, row.NpcType, row.PosId), out var existingId) ? existingId : (ushort?)null;
+            if (CreateSkillShop(mapId, name, row, keptId) is not null) placed++;
+            else if (keptId is { } lost) Remove(lost);
+        }
+        return new ShopRefresh(placed, removed, Unplaced);
     }
 
     public bool Remove(ushort entityId)

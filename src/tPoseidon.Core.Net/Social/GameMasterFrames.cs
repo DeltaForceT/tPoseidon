@@ -15,6 +15,7 @@ public static class GameMasterFrames
     public const ushort TeleportToChrOk = 0x145C;
     public const ushort TeleportToChrFail = 0x145D;
     public const ushort TeleportToZone = 0x145E;
+    public const ushort TeleportToZoneOk = 0x145F;
     public const ushort TeleportToZoneFail = 0x1460;
     public const ushort Immortal = 0x1461;
     public const ushort ImmortalOk = 0x1462;
@@ -48,10 +49,16 @@ public static class GameMasterFrames
     public const int PresentDeliveryLength = sizeof(byte) + sizeof(ushort);
     public const ushort PresentItemOk = 0x150A;
     public const ushort PresentItemFail = 0x1481;
+    public const ushort GmAttributeSet = 0x149A;
+    public const ushort GmAttributeSetFail = 0x149B;
     public const ushort RemoveMyCampById = 0x149C;
+    public const ushort RemoveMyCampOk = 0x149D;
     public const ushort RemoveMyCampUnknownZone = 0x149E;
+    public const ushort RemoveMyCampFail = RemoveMyCampUnknownZone;
     public const ushort RemoveMyCampByName = 0x149F;
     public const ushort RemovePersonalShop = 0x14A0;
+    public const ushort RemovePersonalShopOk = 0x14A1;
+    public const ushort RemovePersonalShopFail = 0x14A2;
     public const ushort RemoveInstantChat = 0x14A3;
     public const ushort InstantChatRemoved = 0x14A4;
     public const ushort InstantChatRemoveFail = 0x14A5;
@@ -129,6 +136,8 @@ public static class GameMasterFrames
     public const ushort OxGiveItemOk = 0x14C4;
     public const ushort OxGiveItemFail = 0x14C5;
     public const ushort MusicChange = 0x024C;
+    public const ushort ObjectRemoved = 0x0270;
+    public const ushort InvisibleState = 0x003D;
     public const ushort OxNotice = 0x0279;
     public const ushort OxTimerSound = 0x02E5;
     public const ushort OxAnswerSound = 0x02E4;
@@ -159,6 +168,11 @@ public static class GameMasterFrames
 
     public const ushort OrderSuperRun = 0x5B;
     public const ushort OrderCharInfo = 0x64;
+    public const ushort ReportTeleportToZone = 0x5C;
+    public const ushort ReportTeleportToChr = 0x5D;
+    public const ushort ReportSetGmAttribute = 0x5F;
+    public const ushort ReportRemoveMyCamp = 0x60;
+    public const ushort ReportRemovePersonalShop = 0x62;
     public const ushort ReportCharInfo = 0x61;
     public const ushort ReportSummonMonster = 0x63;
     public const ushort ReportSetIssueItem = 0x64;
@@ -174,6 +188,20 @@ public static class GameMasterFrames
     public const ushort ReportSetLevel = 0x6D;
     public const int NpcOnOffAckLength = 15;
     public const uint AckOk = 0;
+    public const byte TeleportToChrRelay = 0;
+    public const byte TeleportToChrDone = 1;
+    public const byte TeleportToChrFailed = 2;
+    public const byte GmAttributeReportOk = 0;
+    public const byte GmAttributeReportMissing = 1;
+    public const byte GmAttributeReportCleared = 3;
+    public const byte MyCampRemoved = 0;
+    public const byte MyCampMissing = 1;
+    public const byte MyCampBusy = 2;
+    public const byte PersonalShopClosed = 0;
+    public const byte PersonalShopMissing = 1;
+    public const int TeleportToChrReportLength = 26;
+    public const int MyCampReportLength = 11;
+    public const int PersonalShopReportLength = 9;
     public const uint AckBadMonsterType = 1;
     public const uint AckBadZone = 2;
     public const uint AckFailed = 4;
@@ -222,6 +250,7 @@ public static class GameMasterFrames
     public const ushort OrderSetFlight = 0x72;
     public const ushort OrderLearnSkill = 0x73;
     public const ushort OrderSetLevel = 0x74;
+    public const ushort OrderColorChat = 0x75;
 
     public const int MemoLength = 35;
     public const ushort FirstIndex = 1;
@@ -285,11 +314,17 @@ public static class GameMasterFrames
         OrderSetFlight,
         OrderLearnSkill,
         OrderSetLevel,
+        OrderColorChat,
     };
 
     public static ushort? ReportOf(ushort orderType) => orderType switch
     {
         OrderCharInfo => ReportCharInfo,
+        OrderTeleportToZone => ReportTeleportToZone,
+        OrderTeleportToChr => ReportTeleportToChr,
+        OrderSetGmAttribute => ReportSetGmAttribute,
+        OrderRemoveMyCamp => ReportRemoveMyCamp,
+        OrderRemovePersonalShop => ReportRemovePersonalShop,
         OrderPresentItem => ReportPresentItem,
         OrderSummonMonster => ReportSummonMonster,
         OrderSummonNpc => ReportSummonNpc,
@@ -1081,6 +1116,90 @@ public static class GameMasterFrames
         ArgumentNullException.ThrowIfNull(text);
         var w = new PacketWriter(file.Length * 2 + 1);
         w.WriteNulTerminated(file, text);
+        return w.ToArray();
+    }
+
+    public static byte[] InvisibleStatePacket(ushort entityId, bool invisible)
+    {
+        var w = new PacketWriter(sizeof(ushort) + sizeof(byte));
+        w.WriteUInt16(entityId);
+        w.WriteByte(invisible ? (byte)1 : (byte)0);
+        return w.ToArray();
+    }
+
+    public static byte[] ReportCode(byte code) => new[] { code };
+
+    public static bool TryReadReportCode(ReadOnlySpan<byte> data, out byte code)
+    {
+        code = 0;
+        if (data.Length < 1) return false;
+        code = data[0];
+        return true;
+    }
+
+    public static byte[] TeleportToChrReport(ulong who, ulong to, ushort zone, byte mode, ushort x, ushort y)
+    {
+        var w = new PacketWriter(TeleportToChrReportLength);
+        w.WriteUInt64(who);
+        w.WriteUInt64(to);
+        w.WriteUInt16(zone);
+        w.WriteUInt32(mode);
+        w.WriteUInt16(x);
+        w.WriteUInt16(y);
+        return w.ToArray();
+    }
+
+    public static bool TryReadTeleportToChrReport(ReadOnlySpan<byte> data, out ulong who, out ulong to, out byte mode)
+    {
+        who = 0;
+        to = 0;
+        mode = 0;
+        if (data.Length < TeleportToChrReportLength) return false;
+        var r = new PacketReader(data);
+        who = r.ReadUInt64();
+        to = r.ReadUInt64();
+        r.ReadUInt16();
+        mode = (byte)r.ReadUInt32();
+        return true;
+    }
+
+    public static byte[] MyCampReport(ulong owner, byte code)
+    {
+        var w = new PacketWriter(MyCampReportLength);
+        w.WriteUInt64(owner);
+        w.WriteUInt16(0);
+        w.WriteByte(code);
+        return w.ToArray();
+    }
+
+    public static bool TryReadMyCampReport(ReadOnlySpan<byte> data, out byte code)
+    {
+        code = 0;
+        if (data.Length < MyCampReportLength) return false;
+        code = data[MyCampReportLength - 1];
+        return true;
+    }
+
+    public static byte[] PersonalShopReport(ulong owner, byte result)
+    {
+        var w = new PacketWriter(PersonalShopReportLength);
+        w.WriteUInt64(owner);
+        w.WriteByte(result);
+        return w.ToArray();
+    }
+
+    public static bool TryReadPersonalShopReport(ReadOnlySpan<byte> data, out byte result)
+    {
+        result = 0;
+        if (data.Length < PersonalShopReportLength) return false;
+        result = data[PersonalShopReportLength - 1];
+        return true;
+    }
+
+    public static byte[] ObjectRemovedPacket(ushort id)
+    {
+        var w = new PacketWriter(sizeof(uint));
+        w.WriteUInt32(id);
         return w.ToArray();
     }
 

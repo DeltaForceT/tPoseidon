@@ -15,6 +15,7 @@ public enum PostureState : byte
 {
     Standing = 0,
     Sitting = 8,
+    CampSeat = 0x1D,
     Lying = 0x0F,
 }
 
@@ -85,6 +86,8 @@ public sealed class PlayerPosture
     private static byte FormNotice(BodyForm form) => form == BodyForm.Disguised ? FormNoticeDisguised : FormNoticeOther;
 
     public void StandUp() => Enter(PostureState.Standing);
+
+    public void SeatInCamp() => Enter(PostureState.CampSeat);
 
     public void Disturb() => _idleMs = 0;
 

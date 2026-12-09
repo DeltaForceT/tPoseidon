@@ -243,6 +243,8 @@ public sealed class MainWindow : Window
         security.Click += (_, _) => SecurityWindow.Toggle(_host.Paths);
         var gameMaster = Tokens.ToolbarButton(Glyph.Admin, "GM", "Game master tools: players, spawns, events, guilds and GM accounts");
         gameMaster.Click += (_, _) => GmWindow.Toggle(_host.Paths);
+        var shops = Tokens.ToolbarButton(Glyph.Shop, "Shops", "Shops: what every NPC seller on every map sells and at which prices, and the My Shop goods");
+        shops.Click += (_, _) => Tools.OpenShops();
         _client.Click += (_, _) => _host.LaunchClient();
         _playAccount.Classes.Add("flat");
         ToolTip.SetTip(_playAccount, "The account Play logs in with. Click to pick another one.");
@@ -291,6 +293,8 @@ public sealed class MainWindow : Window
 
         var guildCoins = new MenuItem { Header = "Guild coins per win..." };
         guildCoins.Click += (_, _) => Tools.EditGuildCoins();
+        var serverOptions = new MenuItem { Header = "Server options (Jump Up, bank limit)..." };
+        serverOptions.Click += (_, _) => Tools.EditServerOptions();
         var characterSlots = new MenuItem { Header = "Character slots per account..." };
         characterSlots.Click += (_, _) => Tools.EditCharacterSlots();
         var folder = new MenuItem { Header = "Open the data folder" };
@@ -323,6 +327,7 @@ public sealed class MainWindow : Window
                 gameWindow,
                 guildCoins,
                 characterSlots,
+                serverOptions,
                 folder,
                 helpDrawer,
                 firstDivider,
@@ -344,6 +349,8 @@ public sealed class MainWindow : Window
             updatesDrawer.IsEnabled = _host.IsSetUp;
             guildCoins.IsEnabled = _host.IsSetUp;
             characterSlots.IsEnabled = _host.IsSetUp;
+            serverOptions.IsEnabled = _host.IsSetUp;
+            shops.IsEnabled = _host.IsSetUp;
             language.IsEnabled = _host.IsSetUp;
             Tools.MarkLanguages();
             gameWindow.IsEnabled = _host.IsSetUp;
@@ -364,10 +371,11 @@ public sealed class MainWindow : Window
         right.Children.Add(logs);
         right.Children.Add(security);
         right.Children.Add(gameMaster);
+        right.Children.Add(shops);
         right.Children.Add(_bubbleToggle);
         right.Children.Add(menu);
         _toolbar = right;
-        foreach (var labelled in new ContentControl[] { _client, logs, security, gameMaster, _bubbleToggle })
+        foreach (var labelled in new ContentControl[] { _client, logs, security, gameMaster, shops, _bubbleToggle })
         {
             if (labelled.Content is StackPanel content)
             {

@@ -15,6 +15,8 @@ public sealed class PanelTools
     public const string LauncherChannelKey = "launcher-channel";
     public const string UpdateSettingsKey = "update-settings";
     public const string WhatsNewKey = "whats-new";
+    public const string ShopsKey = "shops";
+    public const string ServerOptionsKey = "server-options";
 
     private readonly Dictionary<string, Window> _open = [];
     private readonly Window _main;
@@ -74,6 +76,12 @@ public sealed class PanelTools
     public void OpenGameMaster() => GmWindow.Open(Host.Paths);
 
     public void OpenSecurity() => SecurityWindow.Open(Host.Paths);
+
+    public Window? OpenShops() =>
+        Host.IsSetUp ? Present(ShopsKey, () => new ShopsWindow(Host)) : null;
+
+    public Window? EditServerOptions() =>
+        Host.IsSetUp ? Present(ServerOptionsKey, () => new ServerOptionsWindow(Host)) : null;
 
     public WhatsNewWindow OpenWhatsNew(WhatsNewMode mode, Motion motion)
     {

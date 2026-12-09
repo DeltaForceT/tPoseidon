@@ -198,6 +198,19 @@ public static class QuestFrames
         return w.ToArray();
     }
 
+    public static byte[] AllRankQuests(IReadOnlyList<(int QuestId, string Name)> quests)
+    {
+        ArgumentNullException.ThrowIfNull(quests);
+        var w = new PacketWriter(2 + quests.Count * 24);
+        w.WriteByte((byte)quests.Count);
+        foreach (var (questId, name) in quests)
+        {
+            w.WriteUInt16((ushort)questId);
+            WriteText(w, name);
+        }
+        return w.ToArray();
+    }
+
     public static byte[] ZoneRankMonsters(int questId, string questName, IReadOnlyList<(int MonsterId, string Name)> monstersLastFirst)
     {
         ArgumentNullException.ThrowIfNull(monstersLastFirst);

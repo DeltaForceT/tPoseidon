@@ -11,4 +11,5 @@ public interface ICharStore
     bool SetCharacterPosition(ulong characterId, ushort mapId, ushort positionX, ushort positionY);
     bool SaveCharacterStats(ulong characterId, CharacterStatsSnapshot snapshot);
     uint EditCharacter(ulong characterId, CharacterEdit edit);
+    bool RecordCharacterLoad(ulong characterId);
 }

@@ -60,6 +60,8 @@ public sealed class VipShopService
 
     public void Leave() => IsOpen = false;
 
+    public static bool OverWeight(int bagWeight, int eggWeight, int eggCost, int maxWeight) => bagWeight + eggWeight * eggCost > maxWeight;
+
     public static byte[] List(IReadOnlyList<int> offerIds)
     {
         ArgumentNullException.ThrowIfNull(offerIds);
@@ -105,10 +107,10 @@ public sealed class VipShopService
             return;
         }
         var bagWeight = bag.Sum(item => (_catalog.GetById(item.ItemIndex)?.Weight ?? 0) * item.WeightUnits);
-        var grantWeight = (_catalog.GetById(offer.ItemId)?.Weight ?? 0) * offer.ItemCount;
-        if (bagWeight + grantWeight > _player.MaxWeight())
+        var eggWeight = _catalog.GetById(VipShopOffer.EggItemId)?.Weight ?? 0;
+        if (OverWeight(bagWeight, eggWeight, offer.EggCost, _player.MaxWeight()))
         {
-            await RefuseAsync(TooHeavy, $"offer {offerId}: weight {bagWeight} + {grantWeight} over {_player.MaxWeight()}", ct).ConfigureAwait(false);
+            await RefuseAsync(TooHeavy, $"offer {offerId}: weight {bagWeight} + {eggWeight * offer.EggCost} over {_player.MaxWeight()}", ct).ConfigureAwait(false);
             return;
         }
         if (offer.ItemId == 0 || !_exchange.AllKnown(new[] { offer.ItemId })

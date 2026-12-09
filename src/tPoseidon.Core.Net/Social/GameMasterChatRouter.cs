@@ -122,6 +122,8 @@ public sealed class GameMasterChatRouter
                 _service.Immortal(characterId, false, immortal),
             GameMasterChat.Invisible when args.Count == 1 && GameMasterChat.TryParseSwitch(args[0], out var invisible) =>
                 _service.Invisible(characterId, false, invisible),
+            GameMasterChat.Color when args.Count == 1 && GameMasterChat.TryParseSwitch(args[0], out var colour) =>
+                _service.ColorChat(characterId, false, colour),
             GameMasterChat.LearnSkill when args.Count is 2 or 3 && ushort.TryParse(args[0], out var skillId) && byte.TryParse(args[1], out var skillLevel) =>
                 GameMasterService.LearnSkill(characterId, args.Count == 3 ? args[2] : string.Empty, skillId, skillLevel, _online),
             GameMasterChat.SetLevel when args.Count is 1 or 2 && ushort.TryParse(args[0], out var targetLevel) =>

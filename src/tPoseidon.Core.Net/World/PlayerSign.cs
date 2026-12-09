@@ -37,6 +37,8 @@ public sealed class PlayerSign
     private static readonly ushort[] MicrophoneClearingActions =
         [0x0016, 0x0018, 0x001D, 0x0021, 0x002C, 0x0036, 0x013B, 0x014B, 0x01A1, 0x01D4, 0x01DD, 0x02C9, 0x0317, 0x0320];
 
+    private static readonly ushort[] SpeechActions = [0x0036, 0x01A1];
+
     public SignKind Kind { get; private set; }
 
     public IReadOnlyList<SignFrame> ShowHeadMessage(ushort entityId, string text, Encoding encoding)
@@ -98,6 +100,13 @@ public sealed class PlayerSign
         ClearCardBattleTitle(entityId, frames);
         ClearMicrophone(entityId, frames);
         return frames;
+    }
+
+    public IReadOnlyList<SignFrame> ClearForAction(ushort clientOpcode, ushort entityId)
+    {
+        if (SpeechActions.Contains(clientOpcode)) return ClearOnAction(entityId);
+        if (clientOpcode != MicrophoneRequest && ClearsMicrophone(clientOpcode)) return ClearMicrophoneOnAction(entityId);
+        return Array.Empty<SignFrame>();
     }
 
     public static bool ClearsMicrophone(ushort clientOpcode) => MicrophoneClearingActions.Contains(clientOpcode);

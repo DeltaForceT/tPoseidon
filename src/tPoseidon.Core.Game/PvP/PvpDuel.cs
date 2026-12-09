@@ -85,6 +85,7 @@ public sealed class PvpDuel
     public const int TimeoutMinutes = 10;
     public const byte Mode = 2;
     public const float ReviveHpRatio = 0.30f;
+    public const float ExpPerDamage = 1.1f;
 
     private readonly ulong[] _characters = new ulong[Seats];
     private readonly ushort[] _zones = new ushort[Seats];
@@ -92,6 +93,7 @@ public sealed class PvpDuel
     private readonly bool[] _timedOut = new bool[Seats];
     private readonly bool[] _won = new bool[Seats];
     private readonly int[] _gain = new int[Seats];
+    private readonly long[] _exp = new long[Seats];
     private int _prepareElapsed;
     private int _leaver = -1;
     private uint _winner = PvpDuelOutcome.WinnerNone;
@@ -110,6 +112,24 @@ public sealed class PvpDuel
 
     public PvpDuelPhase Phase { get; private set; } = PvpDuelPhase.Prepare;
     public int BattleElapsedMs { get; private set; }
+
+    public static uint ExpOfHit(long damage) =>
+        damage <= 0 ? 0u : (uint)Math.Min(int.MaxValue, MathF.Ceiling(damage * ExpPerDamage));
+
+    public void AddHit(ulong characterId, long damage)
+    {
+        var seat = SeatOf(characterId);
+        if (seat < 0) return;
+        var gained = ExpOfHit(damage);
+        long current;
+        long next;
+        do
+        {
+            current = Interlocked.Read(ref _exp[seat]);
+            next = Math.Min(int.MaxValue, current + gained);
+        }
+        while (Interlocked.CompareExchange(ref _exp[seat], next, current) != current);
+    }
 
     public ulong CharacterOf(int seat) => _characters[seat];
 
@@ -214,7 +234,7 @@ public sealed class PvpDuel
         {
             seats.Add(new PvpDuelSeatOutcome(
                 _characters[seat], _zones[seat], _timedOut[seat], _won[seat], cancelled ? PvpDuelOutcome.WinnerNone : _winner,
-                (uint)BattleElapsedMs, _records[seat], _gain[seat], 0, cancelled ? 0 : ResultCode(seat)));
+                (uint)BattleElapsedMs, _records[seat], _gain[seat], (uint)Interlocked.Read(ref _exp[seat]), cancelled ? 0 : ResultCode(seat)));
         }
         return new PvpDuelOutcome(cancelled, revivedSeat, seats);
     }

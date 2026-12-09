@@ -13,6 +13,8 @@ public static class ChatFrames
     public const ushort HeadMessage = 0x00B6;
     public const ushort HeadMessageShown = 0x00B6;
     public const ushort BoothSaid = 0x00B5;
+    public const ushort AdminSaid = 0x013C;
+    public const byte AdminSaidWithBubble = 0;
     public const ushort OxAnswer = 0x00B9;
     public const ushort FindPlayer = 0x0076;
     public const ushort PlayerFound = 0x0077;
@@ -27,6 +29,16 @@ public static class ChatFrames
         ArgumentNullException.ThrowIfNull(encoding);
         var end = body.IndexOf((byte)0);
         return encoding.GetString(end < 0 ? body : body[..end]);
+    }
+
+    public static byte[] AdminLine(ushort entityId, string name, string text, Encoding encoding)
+    {
+        var w = new PacketWriter(64);
+        w.WriteUInt16(entityId);
+        w.WriteNulTerminated(name, encoding);
+        w.WriteNulTerminated(text, encoding);
+        w.WriteByte(AdminSaidWithBubble);
+        return w.ToArray();
     }
 
     public static byte[] Line(ushort entityId, string name, string text, Encoding encoding)

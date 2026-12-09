@@ -10,6 +10,8 @@ public sealed partial class QuestTables
     private readonly Lazy<IReadOnlyList<QuestResultEntry>> _questResultTables;
     private readonly Lazy<IReadOnlyList<RandomResultTable>> _randomResultTables;
     private readonly Lazy<IReadOnlyList<PreCheckInfoEntry>> _preCheckInfo;
+    private readonly Lazy<IReadOnlyList<NpcLevelMessageEntry>> _npcLevelMessages;
+    private readonly Lazy<IReadOnlyList<PreCheckSkillEntry>> _preCheckSkill;
     private readonly Lazy<IReadOnlyList<PartyQuestInfoEntry>> _partyQuestInfo;
     private readonly Lazy<IReadOnlyList<float>> _partyQuestExpRatios;
     private readonly Lazy<IReadOnlyList<MonsterQuestResultEntry>> _partyQuestResultTables;
@@ -23,6 +25,8 @@ public sealed partial class QuestTables
         _questResultTables = new Lazy<IReadOnlyList<QuestResultEntry>>(reader.LoadAllQuestResultTables);
         _randomResultTables = new Lazy<IReadOnlyList<RandomResultTable>>(reader.LoadRandomResultTables);
         _preCheckInfo = new Lazy<IReadOnlyList<PreCheckInfoEntry>>(reader.LoadPreCheckInfo);
+        _npcLevelMessages = new Lazy<IReadOnlyList<NpcLevelMessageEntry>>(reader.LoadNpcCheckLvMsg);
+        _preCheckSkill = new Lazy<IReadOnlyList<PreCheckSkillEntry>>(reader.LoadPreCheckSkill);
         _partyQuestInfo = new Lazy<IReadOnlyList<PartyQuestInfoEntry>>(reader.LoadPartyQuestInfo);
         _partyQuestExpRatios = new Lazy<IReadOnlyList<float>>(reader.LoadPartyQuestExpRatios);
         _partyQuestResultTables = new Lazy<IReadOnlyList<MonsterQuestResultEntry>>(reader.LoadPartyQuestResultTables);
@@ -36,6 +40,10 @@ public sealed partial class QuestTables
     public IReadOnlyList<RandomResultTable> RandomResultTables => _randomResultTables.Value;
 
     public IReadOnlyList<PreCheckInfoEntry> PreCheckInfo => _preCheckInfo.Value;
+
+    public IReadOnlyList<NpcLevelMessageEntry> NpcLevelMessages => _npcLevelMessages.Value;
+
+    public IReadOnlyList<PreCheckSkillEntry> PreCheckSkill => _preCheckSkill.Value;
 
     public IReadOnlyList<PartyQuestInfoEntry> PartyQuestInfo => _partyQuestInfo.Value;
 

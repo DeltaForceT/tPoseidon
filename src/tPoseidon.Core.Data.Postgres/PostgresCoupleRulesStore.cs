@@ -148,6 +148,31 @@ public sealed class PostgresCoupleRulesStore : ICoupleRulesStore
         }
         foreach (var member in members)
         {
+            using (var questLog = new NpgsqlCommand("""
+                INSERT INTO couple_delete_quest_history_log
+                    (couple_code, char_uid, quest_type, quest_id, com_count, monster_id, kill_count, record_time, quest_completed_date, created_at)
+                SELECT @c, char_uid, quest_type, quest_id, com_count, monster_id, kill_count, record_time, quest_completed_date, @at
+                FROM quest_history WHERE char_uid = @u AND quest_id = ANY(@q)
+                """, conn, tx))
+            {
+                questLog.Parameters.AddWithValue("c", (long)coupleCode);
+                questLog.Parameters.AddWithValue("u", (long)member.CharacterId);
+                questLog.Parameters.AddWithValue("at", now.UtcDateTime);
+                questLog.Parameters.AddWithValue("q", questIds.ToArray());
+                questLog.ExecuteNonQuery();
+            }
+            using (var skillLog = new NpgsqlCommand("""
+                INSERT INTO couple_delete_skill_log (couple_code, char_uid, skill_id, skill_level, skill_updated, created_at)
+                SELECT @c, char_uid, skill_id, skill_level, skill_updated, @at
+                FROM skills WHERE char_uid = @u AND skill_id = ANY(@s)
+                """, conn, tx))
+            {
+                skillLog.Parameters.AddWithValue("c", (long)coupleCode);
+                skillLog.Parameters.AddWithValue("u", (long)member.CharacterId);
+                skillLog.Parameters.AddWithValue("at", now.UtcDateTime);
+                skillLog.Parameters.AddWithValue("s", skillIds.ToArray());
+                skillLog.ExecuteNonQuery();
+            }
             foreach (var sql in new[]
             {
                 "DELETE FROM quests WHERE char_uid = @u AND quest_id = ANY(@q)",

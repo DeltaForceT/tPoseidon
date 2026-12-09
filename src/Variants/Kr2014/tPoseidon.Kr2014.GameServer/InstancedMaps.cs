@@ -1,3 +1,5 @@
+using tPoseidon.Core.LibConfig;
+
 internal static class InstancedMaps
 {
     private const ushort FirstSoloRoomKey = 0xFFFE;
@@ -12,6 +14,16 @@ internal static class InstancedMaps
         var party = (partyMaps ?? Array.Empty<ushort>()).ToHashSet();
         Volatile.Write(ref _partyMaps, party);
         Volatile.Write(ref _maps, maps.Concat(party).ToHashSet());
+    }
+
+    public static IReadOnlyList<ushort> PlayerRoomsWithoutControllers(IEnumerable<MapKindEntry> kinds, IReadOnlySet<int> mapsWithContent)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(mapsWithContent);
+        return kinds
+            .Where(kind => kind.Id is > 0 and <= ushort.MaxValue && kind.KeyKind == InstanceKeyKind.PerPlayer && !mapsWithContent.Contains(kind.Id))
+            .Select(kind => (ushort)kind.Id)
+            .ToArray();
     }
 
     public static bool Contains(ushort mapId) => Volatile.Read(ref _maps).Contains(mapId);

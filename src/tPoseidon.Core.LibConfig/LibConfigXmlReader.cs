@@ -237,6 +237,40 @@ public sealed class LibConfigXmlReader
         return entries;
     }
 
+    public IReadOnlyList<NpcLevelMessageEntry> LoadNpcCheckLvMsg()
+    {
+        var entries = new List<NpcLevelMessageEntry>();
+        LoadTable("NpcCheckLvMsg", row =>
+        {
+            var bands = new List<NpcLevelBand>(NpcLevelMessageEntry.Slots);
+            for (var slot = 0; slot < NpcLevelMessageEntry.Slots; slot++)
+            {
+                bands.Add(new NpcLevelBand((ushort)ReadInt(row, $"Min{slot}"), (ushort)ReadInt(row, $"Max{slot}"), ReadInt(row, $"Msg{slot}")));
+            }
+            entries.Add(new NpcLevelMessageEntry(ReadInt(row, "ID"), bands, ReadInt(row, "RejectMsg")));
+        });
+        return entries;
+    }
+
+    public IReadOnlyList<PreCheckSkillEntry> LoadPreCheckSkill()
+    {
+        var entries = new List<PreCheckSkillEntry>();
+        LoadTable("PreCheckSkill", row =>
+        {
+            var slots = new List<PreCheckSkillSlot>(PreCheckSkillEntry.SlotCount);
+            for (var slot = 0; slot < PreCheckSkillEntry.SlotCount; slot++)
+            {
+                slots.Add(new PreCheckSkillSlot(
+                    (short)ReadInt(row, $"Skill_ID{slot}"),
+                    (short)ReadInt(row, $"Skill_Lv{slot}"),
+                    (short)ReadInt(row, $"DialogYes{slot}"),
+                    (short)ReadInt(row, $"DialogNo{slot}")));
+            }
+            entries.Add(new PreCheckSkillEntry(ReadInt(row, "ID"), (short)ReadInt(row, "PreCheckOP"), slots));
+        });
+        return entries;
+    }
+
     public IReadOnlyList<RandomResultTable> LoadRandomResultTables()
     {
         var tables = new List<RandomResultTable>();
@@ -1952,6 +1986,38 @@ public sealed class LibConfigXmlReader
                 items));
         });
         return gifts;
+    }
+
+    public JumpUpTables LoadJumpUpTables()
+    {
+        JumpUpInfo? info = null;
+        LoadTable(JumpUpTables.InfoTable, row =>
+        {
+            info ??= new JumpUpInfo(
+                ReadInt(row, "MinLv"),
+                ReadInt(row, "MaxLv"),
+                ReadInt(row, "TmLv"),
+                ReadString(row, "Sender").Trim(),
+                ReadString(row, "Title").Trim(),
+                ReadString(row, "Message").Trim(),
+                ReadString(row, "JumpItemTable").Trim());
+        });
+        var rewards = new List<JumpUpReward>(16);
+        if (info is not null && info.RewardTable.Length > 0)
+        {
+            LoadTable(info.RewardTable, row =>
+            {
+                var items = new List<(int ItemId, int Count)>();
+                for (var i = 0; row.ContainsKey($"ItemId_{i:D2}"); i++)
+                {
+                    var itemId = ReadInt(row, $"ItemId_{i:D2}");
+                    var count = ReadInt(row, $"ItemCnt_{i:D2}");
+                    if (itemId != 0 && count > 0) items.Add((itemId, count));
+                }
+                rewards.Add(new JumpUpReward(ReadInt(row, "ChrType"), items));
+            });
+        }
+        return info is null ? JumpUpTables.Empty : new JumpUpTables(info, rewards);
     }
 
     public IReadOnlyList<SetItemEntry> LoadSetItems()

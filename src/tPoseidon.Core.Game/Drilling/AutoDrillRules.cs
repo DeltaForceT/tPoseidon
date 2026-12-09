@@ -22,6 +22,8 @@ public static class AutoDrillRules
         return null;
     }
 
+    public static bool EndsInState(bool dead, bool postured, bool casting, bool attacking) => dead || postured || casting || attacking;
+
     public static bool IsBeforeCoolTime(int coolTimeMs, double elapsedMs) => coolTimeMs * 2 / 3 > elapsedMs;
 
     public static int FindTmExp(int tmExp, bool autoOn) => autoOn ? (int)(tmExp * 0.5) : tmExp;

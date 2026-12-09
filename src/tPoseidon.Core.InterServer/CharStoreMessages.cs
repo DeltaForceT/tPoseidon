@@ -16,6 +16,7 @@ public enum CharStoreSubOp : byte
     GetSnapshot = 0x08,
     SetCharacterHome = 0x09,
     EditCharacter = 0x0A,
+    RecordCharacterLoad = 0x0B,
 }
 
 public static class CharStoreWire

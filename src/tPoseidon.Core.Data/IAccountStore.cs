@@ -33,6 +33,8 @@ public interface IAccountStore
 
     uint EditCharacter(ulong characterId, CharacterEdit edit);
 
+    bool RecordCharacterLoad(ulong characterId);
+
         bool DeleteCharacter(ulong characterId, uint ownerAccountId);
 
         void UpsertAccount(Account account);
@@ -43,7 +45,7 @@ public interface IAccountStore
 
     void IssueGameAuthcode(uint accountId, long authcode, IPAddress clientIp);
 
-    void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid);
+    void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid, ushort loginIndex, uint loginCrc);
 
     bool TransitionToServerSelected(uint accountId, short world, short island);
 
@@ -53,7 +55,7 @@ public interface IAccountStore
 
     void RefreshLatestIp(uint accountId, IPAddress clientIp);
 
-    PendingGameJoin? FindPendingGameJoin(IPAddress peerIp, TimeSpan window);
+    PendingGameJoin? FindPendingGameJoin(ulong selectedCharUid, TimeSpan window);
 
     void TransitionToInGame(uint accountId, short island);
 
@@ -82,4 +84,4 @@ public sealed record PenaltyNotice(string Name, DateTimeOffset ReleaseAt);
 
 public sealed record AccountGameLogin(uint AccountId, long Authcode, short State);
 
-public sealed record PendingGameJoin(uint AccountId, long Authcode, short World, short Island, ulong SelectedCharacterId);
+public sealed record PendingGameJoin(uint AccountId, long Authcode, short World, short Island, ulong SelectedCharacterId, ushort LoginIndex, uint LoginCrc);

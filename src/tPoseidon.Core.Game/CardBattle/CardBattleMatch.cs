@@ -226,6 +226,7 @@ public sealed class BattleSide
     public ushort ClientId { get; }
     public string Name { get; }
     public int Level { get; }
+    public bool Left { get; set; }
     public ushort GameLevel { get; set; }
     public uint GameMoney { get; set; }
     public uint GameEntityId { get; set; }
@@ -302,6 +303,7 @@ public sealed class CardBattleMatch
     public ushort BattleId { get; }
     public BattleSide Master { get; }
     public BattleSide? Opponent { get; set; }
+    public bool Stranded { get; private set; }
     public BattleState State { get; set; } = BattleState.Asking;
     public byte Rule { get; set; }
     public int Round { get; private set; }
@@ -338,6 +340,13 @@ public sealed class CardBattleMatch
         Master.CharacterId == characterId ? Master : Opponent?.CharacterId == characterId ? Opponent : null;
 
     public BattleSide? Other(BattleSide side) => ReferenceEquals(side, Master) ? Opponent : Master;
+
+    public void Strand()
+    {
+        Stranded = true;
+        Master.StopTimer();
+        Opponent?.StopTimer();
+    }
 
     public bool BothDecks => Master.Deck.Length == CardBattleRules.DeckSize && Opponent?.Deck.Length == CardBattleRules.DeckSize;
 

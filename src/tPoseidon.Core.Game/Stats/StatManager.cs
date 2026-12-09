@@ -47,7 +47,7 @@ public sealed class StatManager
     public ulong CharacterId { get; }
 
     public long WalletLimit => ServerRates.CapsSection.WalletLimit(_capsProvider().MaxGalder);
-    public long BankLimit => ServerRates.CapsSection.Limit(_capsProvider().MaxBankGalder);
+    public long BankLimit => ServerRates.CapsSection.BankLimit(_capsProvider().MaxBankGalder);
 
     public long Money { get { lock (_lock) return _money; } }
     public ulong Exp { get { lock (_lock) return _exp; } }

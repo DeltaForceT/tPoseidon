@@ -337,7 +337,8 @@ var host = new TridentServerHost
             }
 
             var clientIp = ctx.Remote?.Address ?? System.Net.IPAddress.None;
-            accountStore.TransitionToWorldSelected(sessionAccountId.Value, clientIp, world: ChannelLogin.World, island: ChannelLogin.Island, selectedCharUid: selectedCharUid);
+            var (joinIndex, joinCrc) = tPoseidon.Core.Net.Trident.GameJoinReservation.Issue();
+            accountStore.TransitionToWorldSelected(sessionAccountId.Value, clientIp, world: ChannelLogin.World, island: ChannelLogin.Island, selectedCharUid: selectedCharUid, loginIndex: joinIndex, loginCrc: joinCrc);
             handedOff[ctx] = 0;
 
             var sessionToken = accountStore.IssueSessionToken(sessionAccountId.Value, TimeSpan.FromMinutes(5));
@@ -351,6 +352,8 @@ var host = new TridentServerHost
                 SelectedCharUid = selectedCharUid,
                 IpAddress = LocalHostIp,
                 GamePort = gameServerPort,
+                LoginIndex = joinIndex,
+                LoginCrc = joinCrc,
                 BlockMinutes = GmBlockRules.LoginBlockMinutes(runningBlock),
             };
             if (runningBlock is { } block)

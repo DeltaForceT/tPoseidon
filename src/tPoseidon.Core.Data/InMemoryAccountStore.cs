@@ -33,6 +33,8 @@ public sealed class InMemoryAccountStore : IAccountStore
         public short World;
         public short Island;
         public ulong SelectedCharacterId;
+        public ushort LoginIndex;
+        public uint LoginCrc;
         public DateTimeOffset? LatestLoginAt;
     }
 
@@ -241,6 +243,8 @@ public sealed class InMemoryAccountStore : IAccountStore
         return false;
     }
 
+    public bool RecordCharacterLoad(ulong characterId) => _charactersById.ContainsKey(characterId);
+
     public IReadOnlyCollection<string> ForbiddenNames { get; set; } = Array.Empty<string>();
 
     public uint EditCharacter(ulong characterId, CharacterEdit edit) =>
@@ -355,7 +359,7 @@ public sealed class InMemoryAccountStore : IAccountStore
         }
     }
 
-    public void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid)
+    public void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid, ushort loginIndex, uint loginCrc)
     {
         ArgumentNullException.ThrowIfNull(clientIp);
         var state = _accountGameStates.GetOrAdd(accountId, _ => new AccountGameState());
@@ -367,6 +371,8 @@ public sealed class InMemoryAccountStore : IAccountStore
             state.World = world;
             state.Island = island;
             state.SelectedCharacterId = selectedCharUid;
+            state.LoginIndex = loginIndex;
+            state.LoginCrc = loginCrc;
         }
     }
 
@@ -408,9 +414,9 @@ public sealed class InMemoryAccountStore : IAccountStore
         }
     }
 
-    public PendingGameJoin? FindPendingGameJoin(IPAddress peerIp, TimeSpan window)
+    public PendingGameJoin? FindPendingGameJoin(ulong selectedCharUid, TimeSpan window)
     {
-        ArgumentNullException.ThrowIfNull(peerIp);
+        if (selectedCharUid == 0) return null;
         var cutoff = _clock.GetUtcNow() - window;
 
         foreach (var kvp in _accountGameStates)
@@ -418,10 +424,9 @@ public sealed class InMemoryAccountStore : IAccountStore
             var state = kvp.Value;
             lock (state)
             {
-                if (state.State != 4 || state.SelectedCharacterId == 0) continue;
-                if (state.LatestIp is null || !state.LatestIp.Equals(peerIp)) continue;
+                if (state.State != 4 || state.SelectedCharacterId != selectedCharUid) continue;
                 if (state.StateChangedAt < cutoff) continue;
-                return new PendingGameJoin(kvp.Key, state.Authcode, state.World, state.Island, state.SelectedCharacterId);
+                return new PendingGameJoin(kvp.Key, state.Authcode, state.World, state.Island, state.SelectedCharacterId, state.LoginIndex, state.LoginCrc);
             }
         }
         return null;

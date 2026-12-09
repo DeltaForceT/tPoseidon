@@ -112,7 +112,7 @@ public sealed record GuildRosterEntry(
     int Level,
     int Job,
     DateTimeOffset JoinedAt,
-    DateTimeOffset LastLogoutAt);
+    DateTimeOffset LastLoginAt);
 
 public sealed record GuildApplicant(ulong CharacterId, string CharName, int Level, int Job, DateTimeOffset AppliedAt);
 

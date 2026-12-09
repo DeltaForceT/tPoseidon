@@ -127,6 +127,10 @@ public sealed class CharStoreHandler : IInterServerHandler
                 return payload.ToArray();
             }
 
+            case CharStoreSubOp.RecordCharacterLoad:
+                _chars.RecordCharacterLoad(charUid);
+                return Array.Empty<byte>();
+
             case CharStoreSubOp.EditCharacter:
             {
                 var code = _chars.EditCharacter(charUid, CharStoreWire.DecodeEdit(body));

@@ -13,12 +13,14 @@ internal sealed class PkController
     private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
     private readonly Encoding _text;
     private readonly string _logTag;
+    private readonly Func<bool> _allServerPk;
     private readonly Random _rng = new();
 
     public PkController(
         Func<ushort, MapKindEntry?> mapKind, Func<PkInfoTables> info, IPkInfoStore store, Func<IReadOnlyCollection<InGameSessionState>> sessions,
-        Func<ushort, Opcode, byte[], Task> sendToMap, Encoding text, string logTag)
+        Func<ushort, Opcode, byte[], Task> sendToMap, Encoding text, string logTag, Func<bool>? allServerPk = null)
     {
+        _allServerPk = allServerPk ?? (() => false);
         _mapKind = mapKind ?? throw new ArgumentNullException(nameof(mapKind));
         _info = info ?? throw new ArgumentNullException(nameof(info));
         _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -103,12 +105,29 @@ internal sealed class PkController
     public async Task EnteredZoneAsync(InGameSessionState st, bool modeOffAlreadySent)
     {
         ArgumentNullException.ThrowIfNull(st);
+        await ApplyZoneModeAsync(st, modeOffAlreadySent).ConfigureAwait(false);
+        await SendRecordAsync(st).ConfigureAwait(false);
+    }
+
+    private async Task SendRecordAsync(InGameSessionState st)
+    {
+        if (st.Character is not { } character) return;
+        var record = _store.GetOrCreate(character.CharacterId);
+        await SendAsync(st, Opcode.GAME_UNK_3A6, RecordFrame(record)).ConfigureAwait(false);
+        var today = new tPoseidon.Core.Net.PacketWriter(4);
+        today.WriteUInt16(st.PlayerEntityId);
+        today.WriteUInt16((ushort)Math.Clamp(record.KillTodayCount, 0, ushort.MaxValue));
+        await _sendToMap(st.MapId, Opcode.ENTITY_ID_ECHO, today.ToArray()).ConfigureAwait(false);
+    }
+
+    private async Task ApplyZoneModeAsync(InGameSessionState st, bool modeOffAlreadySent)
+    {
         var kind = _mapKind(st.MapId);
         if (kind is { Type: PkRules.DuelZoneType })
         {
             Console.WriteLine($"{_logTag} [pk] 0x{st.PlayerEntityId:X4} entered duel zone {st.MapId}: the duel zone path is not built");
         }
-        var entry = PkRules.ZoneEntry(kind?.Type ?? 0, kind?.Option ?? 0);
+        var entry = PkRules.ZoneEntry(kind?.Type ?? 0, kind?.Option ?? 0, _allServerPk());
         st.PvpMode = entry.PvpMode;
         st.PkRecordMode = entry.RecordMode;
         if (entry.PvpMode == PkRules.NoPvp)

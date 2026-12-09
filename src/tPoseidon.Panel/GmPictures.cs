@@ -57,7 +57,7 @@ public static class GmBitmaps
 
 public sealed class GmPictureSlot : Border
 {
-    private readonly GmModel _model;
+    private readonly Func<ClientArtLibrary?> _library;
     private readonly Image _image = new() { Stretch = Stretch.Fill, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
     private readonly double _box;
     private readonly int _maxZoom;
@@ -66,9 +66,14 @@ public sealed class GmPictureSlot : Border
     private Task _ready = Task.CompletedTask;
 
     public GmPictureSlot(GmModel model, double box, int maxZoom, GmArt? art = null)
+        : this(LibraryOf(model), box, maxZoom, art)
     {
-        ArgumentNullException.ThrowIfNull(model);
-        _model = model;
+    }
+
+    public GmPictureSlot(Func<ClientArtLibrary?> library, double box, int maxZoom, GmArt? art = null)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        _library = library;
         _box = box;
         _maxZoom = maxZoom;
         _art = art;
@@ -82,6 +87,12 @@ public sealed class GmPictureSlot : Border
             _ready = Refresh();
         };
         DetachedFromVisualTree += (_, _) => _attached = false;
+    }
+
+    private static Func<ClientArtLibrary?> LibraryOf(GmModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return () => model.Art;
     }
 
     public Task Ready => _ready;
@@ -103,7 +114,7 @@ public sealed class GmPictureSlot : Border
     private async Task Refresh()
     {
         var art = _art;
-        if (art is null || _model.Art is not { } library || _image.Source is not null)
+        if (art is null || _library() is not { } library || _image.Source is not null)
         {
             return;
         }

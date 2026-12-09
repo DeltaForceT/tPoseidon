@@ -1,3 +1,4 @@
+using tPoseidon.Core.Game;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.LibConfig;
 
@@ -77,7 +78,7 @@ public sealed class NpcIdleCycle
 
     private TimeSpan Act(NpcEntity npc, List<NpcIdleEvent> events)
     {
-        switch (_rng.Next(ChoiceCount))
+        switch (KrRand.Below(_rng, ChoiceCount))
         {
             case ChoiceFace135:
                 events.Add(new NpcFacingEvent(npc.EntityId, DirectionAt135Degrees));
@@ -96,12 +97,12 @@ public sealed class NpcIdleCycle
         var steps = profile.Script?.Steps;
         if (steps is null || steps.Count == 0) return profile.WaitWithoutMotion;
 
-        var step = steps[_rng.Next(steps.Count)];
+        var step = steps[KrRand.Below(_rng, steps.Count)];
         events.Add(new NpcMotionEvent(npc.EntityId, step));
         return TimeSpan.FromSeconds(step.AniTime);
     }
 
-    private TimeSpan IdleWait() => TimeSpan.FromMilliseconds(_rng.Next(IdleWaitMinMs, IdleWaitMaxMs));
+    private TimeSpan IdleWait() => TimeSpan.FromMilliseconds(IdleWaitMinMs + KrRand.Below(_rng, IdleWaitMaxMs - IdleWaitMinMs));
 
     private sealed class Slot
     {

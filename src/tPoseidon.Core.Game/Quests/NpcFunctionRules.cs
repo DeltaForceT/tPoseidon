@@ -1,5 +1,10 @@
 namespace tPoseidon.Core.Game.Quests;
 
+public static class NpcFunctionRules
+{
+    public const long GelderCap = 2100000000;
+}
+
 public static class NpcEventTalk
 {
     public const int Talk = 0;

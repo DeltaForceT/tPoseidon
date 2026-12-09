@@ -450,12 +450,24 @@ public sealed class GuildGameRooms
         return w.ToArray();
     }
 
-    public byte[] RoomList(GuildRoomCaptions captions, Func<uint, byte> rankOf)
+    public static byte? ReadListType(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < sizeof(uint)) return null;
+        var requested = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload);
+        return requested switch
+        {
+            GuildGameOrders.DeathMatchType => GuildGameOrders.DeathMatchType,
+            GuildGameOrders.MonsterMatchType => GuildGameOrders.MonsterMatchType,
+            _ => GuildGameOrders.TeamMatchType,
+        };
+    }
+
+    public byte[] RoomList(GuildRoomCaptions captions, Func<uint, byte> rankOf, byte? gameType = null)
     {
         ArgumentNullException.ThrowIfNull(captions);
         ArgumentNullException.ThrowIfNull(rankOf);
         GuildRoomEntry[] rooms;
-        lock (_gate) rooms = _rooms.Values.ToArray();
+        lock (_gate) rooms = _rooms.Values.Where(room => gameType is null || room.GameType == gameType).ToArray();
         var w = new PacketWriter(16 + rooms.Length * 128);
         w.WriteNulTerminated(rooms.Any(room => room.Settings.Mode == EventMode) ? captions.EventBattle : captions.Battle, _text);
         w.WriteUInt16((ushort)Math.Min(rooms.Length, ushort.MaxValue));

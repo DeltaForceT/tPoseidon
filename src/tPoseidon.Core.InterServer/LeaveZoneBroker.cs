@@ -12,10 +12,11 @@ public sealed class LeaveZoneRequest
     public required byte ChangeType { get; init; }
     public uint Token { get; init; }
     public ushort PlayerEntityId { get; init; }
+    public byte[] Carried { get; init; } = Array.Empty<byte>();
 
     public byte[] EncodeBody()
     {
-        var writer = new PacketWriter(24);
+        var writer = new PacketWriter(24 + (Carried.Length == 0 ? 0 : sizeof(uint) + Carried.Length));
         writer.WriteUInt32((uint)(CharUid & 0xFFFFFFFF));
         writer.WriteUInt32((uint)(CharUid >> 32));
         writer.WriteUInt16(FromZone);
@@ -25,6 +26,11 @@ public sealed class LeaveZoneRequest
         writer.WriteByte(ChangeType);
         writer.WriteUInt32(Token);
         writer.WriteUInt16(PlayerEntityId);
+        if (Carried.Length > 0)
+        {
+            writer.WriteUInt32((uint)Carried.Length);
+            writer.WriteBytes(Carried);
+        }
         return writer.ToArray();
     }
 
@@ -40,6 +46,7 @@ public sealed class LeaveZoneRequest
         var changeType = reader.ReadByte();
         uint token = body.Length >= 22 ? reader.ReadUInt32() : 0;
         ushort eid = body.Length >= 24 ? reader.ReadUInt16() : (ushort)0;
+        var carried = body.Length >= 28 ? reader.ReadBytes(checked((int)reader.ReadUInt32())) : Array.Empty<byte>();
         return new LeaveZoneRequest
         {
             CharUid = lo | (hi << 32),
@@ -50,6 +57,7 @@ public sealed class LeaveZoneRequest
             ChangeType = changeType,
             Token = token,
             PlayerEntityId = eid,
+            Carried = carried,
         };
     }
 }

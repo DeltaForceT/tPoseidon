@@ -1,9 +1,17 @@
+using tPoseidon.Core.Data;
 using tPoseidon.Core.InterServer;
 
 namespace tPoseidon.Kr2014.MasterServer.Dispatcher.Handlers;
 
 public sealed class LeaveZoneAckHandler : IInterServerHandler
 {
+    private readonly ICharStore _chars;
+
+    public LeaveZoneAckHandler(ICharStore chars)
+    {
+        _chars = chars ?? throw new ArgumentNullException(nameof(chars));
+    }
+
     public async ValueTask HandleAsync(MasterServerSession session, InterServerFrame frame, MasterContext ctx, CancellationToken ct)
     {
         LeaveZoneRequest leave;
@@ -38,6 +46,8 @@ public sealed class LeaveZoneAckHandler : IInterServerHandler
             ctx.Log($"LeaveZone char 0x{leave.CharUid:X16} -> zone {leave.ToZone} refused; sent McmdLeaveZoneAckCancel");
             return;
         }
+
+        _chars.RecordCharacterLoad(leave.CharUid);
 
         var leaveAck = new LeaveZoneAck
         {
@@ -77,6 +87,7 @@ public sealed class LeaveZoneAckHandler : IInterServerHandler
                 Token = leave.Token,
                 StartX = leave.StartX,
                 StartY = leave.StartY,
+                Carried = leave.Carried,
             };
             var prepFrame = new InterServerFrame
             {

@@ -29,6 +29,7 @@ public sealed class EquipmentService
     private readonly EquipmentPlayer _player;
     private readonly Random _rng;
     private readonly string _logTag;
+    private ulong _campPetUid;
 
     public EquipmentService(
         TridentSessionContext ctx,
@@ -174,6 +175,61 @@ public sealed class EquipmentService
         await SendReleasedAsync(target, ct).ConfigureAwait(false);
         await _player.EquipmentChanged().ConfigureAwait(false);
         Console.WriteLine($"{_logTag} {_remote()}   released item {target.Item.ItemIndex} (0x{uid:X}) from slot {target.Slot}");
+    }
+
+    public async Task<bool> ReleasePetTemporarilyAsync(CancellationToken ct)
+    {
+        if (_player.Character() is not { } character) return true;
+        var worn = EquipmentRules.WornBy(_items, _catalog, character.CharacterId);
+        if (worn.FirstOrDefault(held => held.Slot == EquipmentSlot.Pet) is not { } pet)
+        {
+            if (_campPetUid != 0) Console.Error.WriteLine($"{_logTag} {_remote()}   pet 0x{_campPetUid:X} is already released for the camp");
+            return true;
+        }
+        if (_campPetUid != 0) Console.Error.WriteLine($"{_logTag} {_remote()}   pet 0x{_campPetUid:X} was still held for the camp while pet 0x{pet.Item.ItemUid:X} is worn");
+        if (EquipmentRules.CheckRelease(pet, EquipmentSlot.Pet, worn, character.Level) is not null || !MoveToBag(character.CharacterId, pet.Item.ItemUid))
+        {
+            Console.Error.WriteLine($"{_logTag} {_remote()}   pet 0x{pet.Item.ItemUid:X} could not be released for the camp");
+            return false;
+        }
+        _campPetUid = pet.Item.ItemUid;
+        await SendReleasedAsync(pet, ct).ConfigureAwait(false);
+        await _player.EquipmentChanged().ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_remote()}   pet item {pet.Item.ItemIndex} (0x{pet.Item.ItemUid:X}) released for the camp");
+        return true;
+    }
+
+    public async Task<bool> RestorePetAsync(bool announce, CancellationToken ct)
+    {
+        var uid = _campPetUid;
+        if (uid == 0) return true;
+        _campPetUid = 0;
+        if (_player.Character() is not { } character) return false;
+        var item = _items.FindByUid(uid);
+        if (item is null
+            || item.CharacterId != character.CharacterId
+            || item.SlotKind != SlotKind.Inventory
+            || _catalog.GetById(item.ItemIndex) is not { } definition
+            || EquipmentRules.SlotOfType(definition.Type) != EquipmentSlot.Pet)
+        {
+            Console.Error.WriteLine($"{_logTag} {_remote()}   pet 0x{uid:X} is no longer in the bag; not restored");
+            return false;
+        }
+        var worn = EquipmentRules.WornBy(_items, _catalog, character.CharacterId);
+        if (EquipmentRules.CheckEquip(definition, item, EquipmentSlot.Pet, worn, character.Level, tPoseidon.Core.Game.Characters.LookChangeRules.BodyTypeOf(character), _player.StatTotals(), _player.HoldsAbility) is { } refusal
+            || EquipmentRules.ReleasesBeforeEquip(definition, EquipmentSlot.Pet, worn) is not { Count: 0 }
+            || !_items.MoveToSlot(uid, SlotKind.Equipment, EquipmentSlot.Pet))
+        {
+            Console.Error.WriteLine($"{_logTag} {_remote()}   pet 0x{uid:X} could not be put back after the camp");
+            return false;
+        }
+        if (!announce) return true;
+        await SendAsync(Opcode.S2C_EQUIP_ITEM_ACK, EquipmentFrames.ItemInSlot(BagItemIds.OnWire(uid), EquipmentSlot.Pet), ct).ConfigureAwait(false);
+        await _player.SendToMap(_player.MapId(), Opcode.S2C_LOOK_ITEM_ADDED,
+            EquipmentFrames.LookAdded(_player.EntityId(), (uint)item.ItemIndex, (uint)item.ItemIndex)).ConfigureAwait(false);
+        await _player.EquipmentChanged().ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_remote()}   pet item {item.ItemIndex} (0x{uid:X}) put back after the camp");
+        return true;
     }
 
     public async Task ReleaseListAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)

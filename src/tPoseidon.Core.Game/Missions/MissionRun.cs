@@ -103,11 +103,29 @@ public sealed class MissionRun
         ReturnY = returnY;
     }
 
+    public static MissionRun Restore(
+        MissionInfoEntry mission, IReadOnlyList<MissionWave> waves, ushort returnMap, ushort returnX, ushort returnY,
+        MissionPhase phase, int waveIndex, DateTimeOffset endsAt, DateTimeOffset exitAt, byte? result, IEnumerable<ushort> waveMonsters)
+    {
+        ArgumentNullException.ThrowIfNull(waveMonsters);
+        var run = new MissionRun(mission, waves, returnMap, returnX, returnY)
+        {
+            Phase = phase,
+            WaveIndex = waveIndex,
+            EndsAt = endsAt,
+            ExitAt = exitAt,
+            Result = result,
+        };
+        run._waveMonsters.AddRange(waveMonsters);
+        return run;
+    }
+
     public MissionInfoEntry Mission { get; }
     public IReadOnlyList<MissionWave> Waves { get; }
     public ushort ReturnMap { get; }
     public ushort ReturnX { get; }
     public ushort ReturnY { get; }
+    public ushort SceneKey { get; set; }
     public MissionPhase Phase { get; private set; } = MissionPhase.Travelling;
     public int WaveIndex { get; private set; } = -1;
     public DateTimeOffset EndsAt { get; private set; }

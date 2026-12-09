@@ -36,6 +36,21 @@ public sealed class InMemoryNpcTalkLookup : INpcTalkLookup
     }
 
 
+    public void Add(NpcTalkEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _byPosAndMap[(entry.PosId, entry.MapName)] = entry;
+        _firstByType.TryAdd(entry.Type, entry);
+        if (!_byMap.TryGetValue(entry.MapName, out var list))
+        {
+            list = new List<NpcTalkEntry>();
+            _byMap[entry.MapName] = list;
+        }
+        list.RemoveAll(row => row.PosId == entry.PosId);
+        list.Add(entry);
+        list.Sort((left, right) => left.PosId.CompareTo(right.PosId));
+    }
+
     public NpcTalkEntry? GetByPosOnMap(int posId, string mapName)
     {
         return _byPosAndMap.TryGetValue((posId, mapName), out var entry) ? entry : null;

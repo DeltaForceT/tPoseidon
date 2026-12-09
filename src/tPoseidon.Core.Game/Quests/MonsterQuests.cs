@@ -42,6 +42,8 @@ public static class MonsterQuests
         return quest.MaxCount < 1 ? DefaultMaxCount : quest.MaxCount & 0xFF;
     }
 
+    public static bool CanTake(int completed, int maxCount) => QuestRules.CanTake(completed, maxCount);
+
     public static bool IsLevelValid(MonsterQuestInfoEntry quest, int level)
     {
         ArgumentNullException.ThrowIfNull(quest);

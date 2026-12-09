@@ -23,10 +23,12 @@ internal static class MailError
     public const uint ContentTooLong = 8;
     public const uint NameTooLong = 9;
     public const uint TooManyItems = 0x0A;
+    public const uint NoItemInfo = 0x0C;
     public const uint NotEnoughMoney = 0x0B;
     public const uint WrongType = 0x0D;
     public const uint BagFull = 0x0F;
     public const uint WrongState = 0x10;
+    public const uint OverTheDay = 0x11;
     public const uint BelowMinimum = 0x1C;
 }
 
@@ -48,11 +50,15 @@ internal sealed class MailController
     private readonly IReadOnlyDictionary<int, int> _setup;
     private readonly Encoding _text;
     private readonly string _logTag;
+    private readonly Func<ushort, int> _mapOption;
+    private readonly Func<InGameSessionState, int> _condition;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
-    public MailController(MasterPosts master, IItemStore items, IItemParamLookup catalog, IReadOnlyDictionary<int, int> setup, Encoding text, string logTag)
+    public MailController(MasterPosts master, IItemStore items, IItemParamLookup catalog, IReadOnlyDictionary<int, int> setup, Encoding text, string logTag, Func<ushort, int> mapOption, Func<InGameSessionState, int> condition)
     {
+        _mapOption = mapOption ?? throw new ArgumentNullException(nameof(mapOption));
+        _condition = condition ?? throw new ArgumentNullException(nameof(condition));
         _master = master ?? throw new ArgumentNullException(nameof(master));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -60,6 +66,8 @@ internal sealed class MailController
         _text = text ?? throw new ArgumentNullException(nameof(text));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
+
+    private bool ClosedHere(InGameSessionState player) => (_mapOption(player.MapId) & MapKindEntry.PostBoxClosedOption) != 0;
 
     public int Setup(int row) => _setup.TryGetValue(row, out var value) ? (ushort)value : 0;
 
@@ -110,6 +118,20 @@ internal sealed class MailController
         }
     }
 
+    public async Task<bool> SendJumpGiftAsync(InGameSessionState player, Character character, JumpUpInfo info, JumpUpReward reward)
+    {
+        var items = reward.Items.Select(item => new GiftItem(
+            item.ItemId,
+            _catalog.GetById(item.ItemId)?.ObjectClass ?? 1,
+            (short)Math.Clamp(item.Count, short.MinValue, short.MaxValue),
+            0)).ToList();
+        var result = await _master.SendGmGiftAsync(new GmGift(info.Title, info.Message, character.CharacterId, info.Sender, items), default).ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} [mail] jump up gift for 0x{player.PlayerEntityId:X4}: {(result.Succeeded ? $"post {result.Value!.PostUid}" : $"error {result.Error}")}");
+        if (!result.Succeeded) return false;
+        await SyncAsync(player).ConfigureAwait(false);
+        return true;
+    }
+
     public async Task<byte[]?> CountFrameAsync(ulong characterId) =>
         await _master.CountAsync(characterId, default).ConfigureAwait(false) is { } counts ? PostFrames.Counts(counts) : null;
 
@@ -142,6 +164,11 @@ internal sealed class MailController
         }
         try
         {
+            if (ClosedHere(player))
+            {
+                await SendAsync(player, PostFrames.ListFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+                return;
+            }
             var result = await _master.ListAsync(character.CharacterId, new PostListMessage(character.OwnerAccountId, listType, 0, ListPageRows), default).ConfigureAwait(false);
             if (!result.Succeeded)
             {
@@ -167,6 +194,11 @@ internal sealed class MailController
         }
         try
         {
+            if (ClosedHere(player))
+            {
+                await SendAsync(player, PostFrames.OpenFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+                return;
+            }
             if (!player.Mail.Box.TryGetValue(postUid, out var row))
             {
                 await SendAsync(player, PostFrames.OpenFailed, PostFrames.Error(MailError.NotFound)).ConfigureAwait(false);
@@ -206,6 +238,11 @@ internal sealed class MailController
     public async Task TakeAsync(InGameSessionState player, ReadOnlyMemory<byte> body)
     {
         if (player.Character is not { } character || player.Stats is not { } stats || !PostFrames.TryReadPostUid(body.Span, out var postUid)) return;
+        if (_condition(player) != 0)
+        {
+            await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.OtherWork)).ConfigureAwait(false);
+            return;
+        }
         if (Interlocked.CompareExchange(ref player.Mail.Busy, 1, 0) != 0)
         {
             await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.OtherWork)).ConfigureAwait(false);
@@ -213,9 +250,19 @@ internal sealed class MailController
         }
         try
         {
+            if (ClosedHere(player))
+            {
+                await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+                return;
+            }
             if (!player.Mail.Box.TryGetValue(postUid, out var row))
             {
                 await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.NotFound)).ConfigureAwait(false);
+                return;
+            }
+            if (row.PostSubType != PostRules.NormalLetter && row.ReturnDate < DateTime.UtcNow)
+            {
+                await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.OverTheDay)).ConfigureAwait(false);
                 return;
             }
             if (row.PostType == PostRules.MailBox && row.PostSubType is PostRules.NormalLetter or 6)
@@ -234,10 +281,10 @@ internal sealed class MailController
                 await TakeGiftAsync(player, character, row, bag).ConfigureAwait(false);
                 return;
             }
-            if (row.PostSubType == PostRules.PaymentRequest && row.PostState == PostRules.Unread
-                && player.Mail.Money.TryGetValue(postUid, out var price) && stats.Money < price)
+            var wallet = await WalletRefusalAsync(player, character, stats, row).ConfigureAwait(false);
+            if (wallet is { } walletError)
             {
-                await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.NotEnoughMoney)).ConfigureAwait(false);
+                await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(walletError)).ConfigureAwait(false);
                 return;
             }
             if (_items.BagSlotsInUse(character.CharacterId) >= tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity)
@@ -270,6 +317,24 @@ internal sealed class MailController
             Volatile.Write(ref player.Mail.Busy, 0);
         }
         await SyncAsync(player).ConfigureAwait(false);
+    }
+
+    private async Task<uint?> WalletRefusalAsync(InGameSessionState player, Character character, tPoseidon.Core.Game.Stats.StatManager stats, PostListRow row)
+    {
+        if (row.PostSubType is not (PostRules.PaymentRequest or PostRules.GiftLetter or PostRules.Payment)) return null;
+        if (!player.Mail.Money.TryGetValue(row.PostUid, out var money))
+        {
+            var detail = await _master.DetailAsync(character.CharacterId, new PostDetailMessage(character.OwnerAccountId, row.PostUid, row.PostType), default).ConfigureAwait(false);
+            if (!detail.Succeeded) return (uint)detail.Error;
+            money = detail.Value!.Money;
+            player.Mail.Money[row.PostUid] = money;
+        }
+        if (money <= 0) return null;
+        if (row.PostSubType == PostRules.PaymentRequest)
+        {
+            return row.PostState == PostRules.Unread && stats.Money < money ? MailError.NotEnoughMoney : null;
+        }
+        return stats.Money + money > stats.WalletLimit ? MailError.NotEnoughMoney : null;
     }
 
     private Dictionary<ulong, DateTimeOffset> TrackTimed(InGameSessionState player, IReadOnlyList<BagOperation> operations)
@@ -315,14 +380,24 @@ internal sealed class MailController
     {
         if (player.Character is not { } character || player.Stats is not { } stats) return;
         if (!PostFrames.TryReadSend(body.Span, _text, out var form) || form is null) return;
+        if (_condition(player) != 0)
+        {
+            await SendAsync(player, PostFrames.SendFailed, PostFrames.Error(MailError.OtherWork)).ConfigureAwait(false);
+            return;
+        }
         if (Interlocked.CompareExchange(ref player.Mail.Busy, 1, 0) != 0)
         {
-            await SendAsync(player, PostFrames.SendFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+            await SendAsync(player, PostFrames.SendFailed, PostFrames.Error(MailError.OtherWork)).ConfigureAwait(false);
             return;
         }
         var charged = 0;
         try
         {
+            if (ClosedHere(player))
+            {
+                await SendAsync(player, PostFrames.SendFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+                return;
+            }
             var refusal = Validate(character, form, out var attached, out var fee);
             if (refusal is { } code)
             {
@@ -371,6 +446,10 @@ internal sealed class MailController
     {
         attached = new List<(Item, ushort)>();
         fee = 0;
+        if (_text.GetByteCount(form.Title) > TitleLength) return MailError.NoSuchItem;
+        if (_text.GetByteCount(form.Content) > ContentLength) return MailError.ContentTooLong;
+        if (_text.GetByteCount(form.ToCharName) > RecipientLength) return MailError.NameTooLong;
+        if (form.PostSubType is PostRules.PaidGift or PostRules.GmGift or 6) return MailError.WrongType;
         if (form.Items.Count >= PostFrames.MaxAttachments) return MailError.TooManyItems;
         var values = new List<(int Value, int Count)>();
         foreach (var item in form.Items)
@@ -378,16 +457,13 @@ internal sealed class MailController
             var held = _items.FindByUid(BagItemIds.Stored(item.ItemUid));
             if (held is null || held.CharacterId != character.CharacterId || held.SlotKind != SlotKind.Inventory) return MailError.NoSuchItem;
             var definition = _catalog.GetById(held.ItemIndex);
-            if (held.BreakedAt > new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)) return MailError.CannotAttach;
+            if (definition is { ExistType: tPoseidon.Core.Game.Items.ItemRechargeRules.TimeLimitedExistType } || held.BreakedAt > new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)) return MailError.CannotAttach;
             if (definition is not null && (definition.Options & NotTradableOptions) != 0) return MailError.CannotAttach;
             if (item.Count == 0 || item.Count > held.WeightUnits) return MailError.TooManyItems;
+            if (definition is null) return MailError.NoItemInfo;
             attached.Add((held, item.Count));
-            values.Add((definition?.Value ?? 0, item.Count));
+            values.Add((definition.Value, item.Count));
         }
-        if (_text.GetByteCount(form.Title) > TitleLength) return MailError.NoSuchItem;
-        if (_text.GetByteCount(form.Content) > ContentLength) return MailError.ContentTooLong;
-        if (_text.GetByteCount(form.ToCharName) > RecipientLength) return MailError.NameTooLong;
-        if (form.PostSubType is PostRules.PaidGift or PostRules.GmGift or 6) return MailError.WrongType;
         if (form.PostSubType == PostRules.NormalLetter && form.Money > 0) return MailError.WrongType;
         fee = Fee(form.PostSubType, form.Money, values);
         if (form.PostSubType == PostRules.NormalLetter) fee = 0;
@@ -405,6 +481,11 @@ internal sealed class MailController
         }
         try
         {
+            if (ClosedHere(player))
+            {
+                await SendAsync(player, PostFrames.DeleteFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
+                return;
+            }
             if (!player.Mail.Box.ContainsKey(postUid))
             {
                 await SendAsync(player, PostFrames.DeleteFailed, PostFrames.Error(MailError.NotFound)).ConfigureAwait(false);

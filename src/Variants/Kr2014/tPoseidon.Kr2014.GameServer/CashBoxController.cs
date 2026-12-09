@@ -31,6 +31,8 @@ internal sealed class CashBoxController
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
+    public static bool BagHasRoom(int slotsInUse) => slotsInUse < tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity;
+
     public async Task<int> OpenAsync(InGameSessionState player)
     {
         await SendAsync(player, Opcode.C2S_TRIGGER_75, Array.Empty<byte>()).ConfigureAwait(false);
@@ -75,7 +77,7 @@ internal sealed class CashBoxController
             var common = entry.ItemClass == ChargedItemRules.CommonClass;
             var bag = _items.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Inventory);
             var joinStack = common && bag.Any(item => item.ItemClass == ChargedItemRules.CommonClass && item.ItemIndex == entry.ItemIndex);
-            if (!joinStack && _items.BagSlotsInUse(character.CharacterId) >= tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity)
+            if (!BagHasRoom(_items.BagSlotsInUse(character.CharacterId)))
             {
                 await RefuseAsync(player, $"item {entry.ItemIndex}: bag full").ConfigureAwait(false);
                 return;

@@ -215,8 +215,8 @@ public sealed class ChatServer
                 await SendAsync(ctx, WhisperFrames.WhisperTargetMissing, WhisperFrames.ToSenderByName(roomId, request.TargetName, _text), ct).ConfigureAwait(false);
                 return;
             }
-            await SendAsync(ctx, WhisperFrames.WhisperSent, WhisperFrames.ToSenderByName(roomId, request.TargetName, _text), ct).ConfigureAwait(false);
             await NotifyAsync(target, WhisperFrames.WhisperReceived, WhisperFrames.ToTargetByName(roomId, sender.Character.Name, request.Text, _text), ct).ConfigureAwait(false);
+            await SendAsync(ctx, WhisperFrames.WhisperSent, WhisperFrames.ToSenderByName(roomId, request.TargetName, _text), ct).ConfigureAwait(false);
             _log($"[chat] '{sender.Character.Name}' whispers to '{target.Character.Name}' (room {roomId})");
             Whispered?.Invoke(sender.Character.CharacterId, target.Character.CharacterId);
             return;

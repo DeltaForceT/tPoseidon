@@ -13,6 +13,9 @@ public static class GiftItemRules
     public const int MessageLength = 100;
     public const byte ChargedBoxCategory = 0;
     public const int ListRowLimit = 100;
+    public const int MyCampPackageGoodsCode = 133049;
+    public const long MyCampPackageSellCode = 2000000100;
+    public static readonly IReadOnlyList<int> MyCampPackageItems = [1049, 18001, 18002, 18002];
 }
 
 public sealed record GiftReceivedRow(uint GoodsCode, DateTimeOffset TakeDate, string SenderName, string GiftMessage, short SenderType);

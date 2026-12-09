@@ -85,6 +85,7 @@ public enum NpcScriptOperation
     OpenPetReinforceReset,
     Couple,
     MonsterQuestZoneRank,
+    MonsterQuestAllRank,
     MissionCheck,
     HarconDefEnter,
     HarconPlay,
@@ -107,6 +108,8 @@ public enum NpcScriptOperation
     SkillListCheck,
     NotifySkillRank,
     NotifyStatusRank,
+    JumpCheck,
+    JumpDo,
 }
 
 public readonly record struct NpcTmQuestInfo(int Id, short MinTmLevel, short MaxTmLevel)
@@ -153,6 +156,7 @@ public static class NpcScript
         >= 250 and <= 253 => new(NpcScriptOperation.MonsterQuestContinue, (int)functionId - 249),
         11 => new(NpcScriptOperation.MonsterQuestQuit, 0),
         83 => new(NpcScriptOperation.MonsterQuestState, 0),
+        12 => new(NpcScriptOperation.MonsterQuestAllRank, 0),
         13 => new(NpcScriptOperation.MonsterQuestZoneRank, 0),
         >= 122 and <= 126 => new(NpcScriptOperation.ScenarioQuestCheck, (int)functionId - 122),
         >= 127 and <= 131 => new(NpcScriptOperation.ScenarioQuestAccept, (int)functionId - 127),
@@ -225,6 +229,8 @@ public static class NpcScript
         HarconDefence.HarconRules.EnterFunction => new(NpcScriptOperation.HarconDefEnter, 0),
         HarconDefence.HarconRules.ShopFunction => new(NpcScriptOperation.OpenHarconShop, 0),
         HarconDefence.HarconRules.CannonFunction or HarconDefence.HarconRules.SkillFunction or HarconDefence.HarconRules.CannonCheckFunction => new(NpcScriptOperation.HarconPlay, (int)functionId),
+        JumpUp.JumpUpRules.FunctionCheck => new(NpcScriptOperation.JumpCheck, 0),
+        JumpUp.JumpUpRules.FunctionJump => new(NpcScriptOperation.JumpDo, 0),
         267 => new(NpcScriptOperation.OpenSlotExtend, 0),
         21 => new(NpcScriptOperation.NotifyCardBattleRank, 0),
         117 => new(NpcScriptOperation.WarpGate, 0),
@@ -238,7 +244,7 @@ public static class NpcScript
         257 => new(NpcScriptOperation.WarpGate, 1),
         78 => new(NpcScriptOperation.OpenChargeTimer, 0),
         53 => new(NpcScriptOperation.GuildSetupCheck, 0),
-        >= 54 and <= 58 or >= 79 and <= 81 => new(NpcScriptOperation.GuildWindow, (int)functionId),
+        >= 54 and <= 58 or 67 or 68 or 70 or >= 79 and <= 81 or 174 => new(NpcScriptOperation.GuildWindow, (int)functionId),
         224 => new(NpcScriptOperation.CheckSympathizing, 0),
         223 => new(NpcScriptOperation.EventTalk, NpcEventTalk.Talk),
         254 => new(NpcScriptOperation.EventTalk, NpcEventTalk.Scene),

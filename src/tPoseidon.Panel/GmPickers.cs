@@ -111,16 +111,16 @@ public static class GmPickers
         return picker;
     }
 
-    private static GmArt? Icon(ItemParamEntry definition) =>
+    public static GmArt? Icon(ItemParamEntry definition) =>
         definition.InvFileName.Length == 0 || definition.InvBundleNum < 0 ? null : GmArt.Icon(definition.InvFileName, definition.InvBundleNum);
 
-    private static GmArt? CampIcon(MyCampItemEntry item) =>
+    public static GmArt? CampIcon(MyCampItemEntry item) =>
         item.IconFile.Length == 0 || item.IconBundle < 0 ? null : GmArt.Icon(item.IconFile, item.IconBundle);
 
     private static GmArt? SkillIcon(CatalogSkill skill) =>
         skill.IconFile.Length == 0 || skill.IconBundle < 0 ? null : GmArt.Icon(skill.IconFile, skill.IconBundle);
 
-    private static GmArt? Sprite(string file) => file.Length == 0 ? null : GmArt.Sprite(file);
+    public static GmArt? Sprite(string file) => file.Length == 0 ? null : GmArt.Sprite(file);
 
     private static StackPanel Range(TextBox minimum, TextBox maximum)
     {

@@ -1,9 +1,20 @@
 namespace tPoseidon.Core.LibConfig;
 
+public enum InstanceKeyKind
+{
+    Shared,
+    PerPlayer,
+    Party,
+    Guild,
+    Couple,
+}
+
 public readonly record struct MapKindEntry(int Id, int Type, int Class, int Option = 0, int ParallelZoneType = 0, int WorldMapRegion = 0, int Group = 0)
 {
     public const int PerPlayerInstanceZoneType = 1;
     public const int PartyInstanceZoneType = 2;
+    public const int GuildInstanceZoneType = 3;
+    public const int CoupleInstanceZoneType = 4;
     public const int ParallelClass = 2;
     public const int MonsterQuestGroup = 16;
 
@@ -13,6 +24,7 @@ public readonly record struct MapKindEntry(int Id, int Type, int Class, int Opti
     public const int NoReturnOnArrivalClass = 5;
 
     public const int LogoutToReturnMapOption = 0x4;
+    public const int PostBoxClosedOption = 0x4;
     public static readonly int[] LogoutToReturnMapTypes = { 6, 8 };
 
     public const int NoRebirthItemOption = 0x20;
@@ -28,6 +40,17 @@ public readonly record struct MapKindEntry(int Id, int Type, int Class, int Opti
 
     public bool LogsOutToReturnMap =>
         Array.IndexOf(LogoutToReturnMapTypes, Type) >= 0 || Class == NoReturnClass || (Option & LogoutToReturnMapOption) != 0;
+
+    public InstanceKeyKind KeyKind => Class != ParallelClass
+        ? InstanceKeyKind.Shared
+        : ParallelZoneType switch
+        {
+            PerPlayerInstanceZoneType => InstanceKeyKind.PerPlayer,
+            PartyInstanceZoneType => InstanceKeyKind.Party,
+            GuildInstanceZoneType => InstanceKeyKind.Guild,
+            CoupleInstanceZoneType => InstanceKeyKind.Couple,
+            _ => InstanceKeyKind.Shared,
+        };
 
     public bool IsPerPlayerInstance => ParallelZoneType == PerPlayerInstanceZoneType;
 

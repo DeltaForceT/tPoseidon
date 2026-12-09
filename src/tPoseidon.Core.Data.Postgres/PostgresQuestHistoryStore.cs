@@ -110,7 +110,8 @@ public sealed class PostgresQuestHistoryStore : IQuestHistoryStore
     {
         ArgumentNullException.ThrowIfNull(row);
         using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand(
+        using var tx = conn.BeginTransaction();
+        using (var cmd = new NpgsqlCommand(
             """
             INSERT INTO quest_history_log
                 (char_uid, quest_type, quest_id, com_count, monster_id,
@@ -119,9 +120,26 @@ public sealed class PostgresQuestHistoryStore : IQuestHistoryStore
                 (@char_uid, @quest_type, @quest_id, @com_count, @monster_id,
                  @kill_count, @record_time, @completed_at)
             """,
-            conn);
-        BindHistoryParameters(cmd, row);
-        cmd.ExecuteNonQuery();
+            conn, tx))
+        {
+            BindHistoryParameters(cmd, row);
+            cmd.ExecuteNonQuery();
+        }
+        using (var guild = new NpgsqlCommand(
+            """
+            WITH member AS (SELECT guild_code FROM guild_member WHERE char_uid = @c),
+            bumped AS (
+                UPDATE guild SET guild_point = guild_point + 1, guild_point_increase = guild_point_increase + 1
+                WHERE guild_code IN (SELECT guild_code FROM member) RETURNING guild_code)
+            INSERT INTO guild_point_history (char_uid, add_guild_point, history_type, guild_code)
+            SELECT @c, 1, 2, guild_code FROM bumped
+            """,
+            conn, tx))
+        {
+            guild.Parameters.AddWithValue("c", unchecked((long)row.CharacterId));
+            guild.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     public bool CompletedToday(ulong characterId, byte questType, int questId, int monsterId, DateTime referenceUtc)

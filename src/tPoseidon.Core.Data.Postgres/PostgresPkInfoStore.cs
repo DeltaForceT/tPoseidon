@@ -20,8 +20,11 @@ public sealed class PostgresPkInfoStore : IPkInfoStore
             VALUES (@char_uid)
             ON CONFLICT (char_uid) DO UPDATE
                 SET char_uid = EXCLUDED.char_uid
-            RETURNING char_uid, kill_today_count, kill_total_count,
-                      death_today_count, death_total_count, latest_update_at
+            RETURNING char_uid,
+                      CASE WHEN latest_update_at::date = CURRENT_DATE THEN kill_today_count ELSE 0 END,
+                      kill_total_count,
+                      CASE WHEN latest_update_at::date = CURRENT_DATE THEN death_today_count ELSE 0 END,
+                      death_total_count, latest_update_at
             """,
             conn);
         cmd.Parameters.AddWithValue("char_uid", unchecked((long)characterId));
@@ -38,7 +41,8 @@ public sealed class PostgresPkInfoStore : IPkInfoStore
             INSERT INTO pkinfo (char_uid, kill_today_count, kill_total_count, latest_update_at)
             VALUES (@char_uid, 1, 1, NOW())
             ON CONFLICT (char_uid) DO UPDATE
-                SET kill_today_count  = pkinfo.kill_today_count + 1,
+                SET kill_today_count  = CASE WHEN pkinfo.latest_update_at::date = CURRENT_DATE THEN pkinfo.kill_today_count ELSE 0 END + 1,
+                    death_today_count = CASE WHEN pkinfo.latest_update_at::date = CURRENT_DATE THEN pkinfo.death_today_count ELSE 0 END,
                     kill_total_count  = pkinfo.kill_total_count + 1,
                     latest_update_at  = NOW()
             RETURNING char_uid, kill_today_count, kill_total_count,
@@ -59,7 +63,8 @@ public sealed class PostgresPkInfoStore : IPkInfoStore
             INSERT INTO pkinfo (char_uid, death_today_count, death_total_count, latest_update_at)
             VALUES (@char_uid, 1, 1, NOW())
             ON CONFLICT (char_uid) DO UPDATE
-                SET death_today_count = pkinfo.death_today_count + 1,
+                SET death_today_count = CASE WHEN pkinfo.latest_update_at::date = CURRENT_DATE THEN pkinfo.death_today_count ELSE 0 END + 1,
+                    kill_today_count  = CASE WHEN pkinfo.latest_update_at::date = CURRENT_DATE THEN pkinfo.kill_today_count ELSE 0 END,
                     death_total_count = pkinfo.death_total_count + 1,
                     latest_update_at  = NOW()
             RETURNING char_uid, kill_today_count, kill_total_count,
@@ -98,31 +103,6 @@ public sealed class PostgresPkInfoStore : IPkInfoStore
         using var reader = cmd.ExecuteReader();
         reader.Read();
         return Read(reader);
-    }
-
-    public bool ResetTodayCounts(ulong characterId)
-    {
-        using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand(
-            """
-            UPDATE pkinfo
-            SET kill_today_count  = 0,
-                death_today_count = 0,
-                latest_update_at  = NOW()
-            WHERE char_uid = @char_uid
-            """,
-            conn);
-        cmd.Parameters.AddWithValue("char_uid", unchecked((long)characterId));
-        return cmd.ExecuteNonQuery() == 1;
-    }
-
-    public int ResetAllTodayCounts()
-    {
-        using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand(
-            "UPDATE pkinfo SET kill_today_count = 0, death_today_count = 0, latest_update_at = NOW()",
-            conn);
-        return cmd.ExecuteNonQuery();
     }
 
     public void AppendLog(PkInfo snapshot)

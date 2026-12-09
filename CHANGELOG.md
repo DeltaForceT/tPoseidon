@@ -2,6 +2,77 @@
 
 Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
 
+## 0.92.0-beta
+
+A bundle release: the quicker systems of the full check against the KR Server in one release (PvP and the guild game, GM tools, mail and chat, storage and bank, trade and shops, guilds and My Camp, quests, NPCs and missions, movement and map changes), the Shops window in the control panel (issue 265) and the Jump Up event as a server option (issue 347). **This release changes the database:** migrations 100 (Jump Up records), 101 (couple delete logs) and 102 (game login ticket). Back up your database before updating.
+
+Next: the full check of skills, then a cleanup pass of the rows still open from earlier rounds.
+
+### Added
+
+- Control panel Shops window (Shops next to GM, or the Shops tool of the bubble): goods, prices and sellers of every NPC shop and skill shop on every map, and the My Shop goods, with item icons, the seller's sprite and a shop window preview drawn from your own client's art. Goods can be dragged to arrange them; My Shop goods can be dropped onto another tab. NPC shop goods are listed cheapest first by the game itself, so the order only decides between goods of equal price. The running game server picks up the changes (data/shop_overrides.json).
+- Jump Up event at GM Adler (NPC point 5 of map 1) as a server option, off by default (issue 347); one jump per account, level-up gifts are mailed.
+- Server options window in the panel menu: Jump Up and the bank limit.
+- GM coloured chat: `@color on|off` for the GM session (requested by JJ).
+
+### Fixed
+
+#### PvP, guild game and card battles
+
+- The daily PK counters read zero when the last update was on an earlier day.
+- Arrival record frames, arena respawn protection, item loss on death, duel experience and the world PK flag follow the KR Server.
+- Card battle ask, answer and leave follow the KR refusals; only a leaving master sends the leave frame.
+
+#### GM tools
+
+- GM teleport, attribute, My Camp and personal shop reports answer the GM.
+- GM remove object takes only the monsters the GM created and removes NPCs by id.
+- GM invisibility broadcasts the state frame and the GM keeps seeing others.
+
+#### Mail, gifts and chat
+
+- Post box actions are refused on maps whose option forbids them and while a player condition is held; a busy send answers the busy code.
+- Mail payments and mail money are checked against the wallet in the game server and the store.
+- Whisper by name notifies the target before answering the sender.
+- Saying something or sending a chat-bar line clears the head message and card battle title.
+
+#### Storage and bank
+
+- The bank balance stays below 100,000,000 (MaxBankGalder 0 now means 99,999,999), and a withdrawal that would reach the wallet limit is refused.
+- Warehouse moves refuse an item that would bring the destination tab above the player's maximum weight.
+- A full bag refuses a cash box item even when it would join a stack.
+
+#### Trade and shops
+
+- An attack by a trading player ends the trade; the trade invite checks the target's action state.
+- The egg shop weight check follows the KR line count, and opening an NPC shop ends the running attack.
+- The price board count is divided by 100 as written.
+- A seller whose map point is missing is not placed and is logged, instead of standing at 600,600.
+
+#### Guilds and My Camp
+
+- Guild points: one per member per day at character load and one per finished quest; the member list shows the last login.
+- Guild create and apply no longer check the penalty rows; a deleted couple keeps copies of the removed quest history and skill rows.
+- The guild war room list filters by game type.
+- My Camp: pets leave the field for camps and the purchase shop, the owner shop mode keeps guests, owner packets check the object id, and a camp seat sets the action state.
+
+#### Quests, NPCs and missions
+
+- Every quest and item script function checks the player condition word as the KR Server does.
+- Quest accept refuses a seventh active quest of one type; quests with MaxCount 99 or more repeat without end; quest continue functions answer the refusal.
+- Quest rewards, NPC idle moves, Random_Move and Random_Msg use the KR random roll.
+- Quest items with a QuestItemInfo row must be held at exactly the row's refine level.
+- NPC greeting pre-checks (level band, skill) and PreCheckInfo clauses follow the KR numbering; a request for another NPC disconnects the player.
+- Take_Gelder and Give_Gelder, AllRank and the four guild game windows are served; NPC moves start 2000 ms of protection.
+- Antares missions: one run per party on the mission map, and the daily limit is recorded at the clear (reconstructed: the KR Server has no code for this mission zone type).
+
+#### Movement and map changes
+
+- Berserk holds its condition for its duration: walking, portals, party follow, melee, pickup, skills, non-potion items and digging are refused as on the KR Server; a walk click under stun, freeze, Bunker or charging gets the stop frame.
+- Game login matches the reserved character's login ticket (uid, index and crc) instead of the peer address; the zone landing checks the echoed token.
+- A zone change to another game server process carries the active effects, disguise, secret-map spot, crazy gauge, Fiesta return zone, mission run and party-follow resume.
+- Transformed players run without the weight rule; sitting is refused while casting; a zone request and the player tick end auto dig; the leave order follows the KR Server; per-player and party maps take their key from the map type, with 27 more maps keyed.
+
 ## 0.91.5-beta
 
 A fix release: the third round of the full check against the KR Server, items, with the Recycle Robot report (issue 473, kurotabi-dev) and the MyCamp guest report (issue 208, kurotabi-dev). Thank you. This release does not change the database.

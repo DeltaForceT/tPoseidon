@@ -1,3 +1,4 @@
+using System.Text;
 using tPoseidon.Core.Game.Posture;
 
 namespace tPoseidon.Core.Game.MyCamp;
@@ -8,6 +9,8 @@ public static class MyCampRules
     public const ushort OwnerY = 330;
     public const int MaxGuests = 16;
     public const int TitleLength = 32;
+    public const int TitleBytes = TitleLength - 1;
+    public const int BanCapacity = 16;
     public const ushort DefaultModel = 0x759B;
     public const ushort ShellZoneBase = 0xF000;
     public const int InventoryCap = 1799;
@@ -59,6 +62,23 @@ public static class MyCampRules
     public static bool IsShellZone(ushort mapId) => mapId >= ShellZoneBase;
 
     public static bool InNormalState(PostureState posture) => posture == PostureState.Standing;
+
+    public static string FitText(string value, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.GetByteCount(value) <= TitleBytes) return value;
+        var kept = new StringBuilder();
+        var used = 0;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var size = text.GetByteCount(rune.ToString());
+            if (used + size > TitleBytes) break;
+            kept.Append(rune.ToString());
+            used += size;
+        }
+        return kept.ToString();
+    }
 
     public static byte? OpenRefusal(bool busy, bool hasCamp, int zoneType, bool inShell, byte? placement, byte floor)
     {
@@ -170,10 +190,10 @@ public sealed class MyCampShell
     public MyCampTimerTracker Timers { get; } = new();
     public MyCampSeating Seating { get; } = new();
 
-    public void SetChat(string title, byte maxGuests, bool hasPassword, string password)
+    public void SetChat(string title, byte maxGuests, bool hasPassword, string password, bool clampMaxGuests = true)
     {
-        Title = Truncate(title ?? string.Empty, MyCampRules.TitleLength);
-        MaxGuests = (byte)Math.Clamp((int)maxGuests, 0, MyCampRules.MaxGuests);
+        Title = title ?? string.Empty;
+        MaxGuests = clampMaxGuests ? (byte)Math.Clamp((int)maxGuests, 0, MyCampRules.MaxGuests) : maxGuests;
         HasPassword = hasPassword;
         Password = hasPassword ? password ?? string.Empty : string.Empty;
     }
@@ -205,9 +225,9 @@ public sealed class MyCampShell
         if (Mode != MyCampRules.Chat) return MyCampRules.EnterNotOpen;
         var isOwner = guestId == OwnerId;
         if (isOwner && !OwnerAway) return MyCampRules.EnterFailed;
-        if (HasPassword && !skipPassword && !isOwner && !string.Equals(Password, password, StringComparison.Ordinal)) return MyCampRules.EnterWrongPassword;
+        if (!isOwner && IsBanned(guestId, now)) return MyCampRules.EnterBanned;
         if (!isOwner && (_guests.Count >= MaxGuests || _guests.Count >= MyCampRules.MaxGuests)) return MyCampRules.EnterFull;
-        if (!isOwner && _bans.TryGetValue(guestId, out var until) && now < until) return MyCampRules.EnterBanned;
+        if (HasPassword && !skipPassword && !isOwner && !string.Equals(Password, password, StringComparison.Ordinal)) return MyCampRules.EnterWrongPassword;
         return null;
     }
 
@@ -215,7 +235,27 @@ public sealed class MyCampShell
 
     public bool RemoveGuest(ulong guestId) => _guests.Remove(guestId);
 
-    public void Ban(ulong guestId, DateTimeOffset now) => _bans[guestId] = now + MyCampRules.KickBan;
+    public bool Ban(ulong guestId, DateTimeOffset now)
+    {
+        if (_bans.Count >= MyCampRules.BanCapacity)
+        {
+            foreach (var expired in _bans.Where(entry => entry.Value <= now).Select(entry => entry.Key).ToArray()) _bans.Remove(expired);
+            if (_bans.Count >= MyCampRules.BanCapacity) return false;
+        }
+        _bans[guestId] = now + MyCampRules.KickBan;
+        return true;
+    }
+
+    private bool IsBanned(ulong guestId, DateTimeOffset now)
+    {
+        if (!_bans.TryGetValue(guestId, out var until)) return false;
+        if (until <= now)
+        {
+            _bans.Remove(guestId);
+            return false;
+        }
+        return true;
+    }
 
     public void LoadLayout(IEnumerable<MyCampItemRecord> records)
     {
@@ -231,6 +271,4 @@ public sealed class MyCampShell
     }
 
     public IReadOnlyList<MyCampItemRecord> Placed() => _layout.Values.Where(record => record.State == MyCampRules.StatePlaced).ToArray();
-
-    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 }

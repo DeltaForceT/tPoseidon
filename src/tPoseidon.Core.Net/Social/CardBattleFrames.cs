@@ -130,6 +130,8 @@ public static class CardBattleFrames
     public const byte AlreadyInBattle = 3;
     public const byte NoBattle = 2;
     public const byte NotStandby = 5;
+    public const byte NotMaster = 5;
+    public const byte BattleFull = 6;
     public const byte TargetNotFound = 7;
     public const byte TargetBusy = 8;
     public const byte Refused = 9;

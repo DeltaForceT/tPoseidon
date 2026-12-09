@@ -2,6 +2,7 @@ using System.Text;
 using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.InterServer;
+using tPoseidon.Core.Game.Trade;
 using tPoseidon.Core.Net.World;
 
 internal sealed class TradeSide
@@ -78,8 +79,7 @@ internal sealed class TradeController
     {
         if (self.Character is not { } character || !TradeFrames.TryReadInvite(body.Span, out var targetId)) return;
         var target = _playerOnMap(self.MapId, targetId);
-        if (target is null || ReferenceEquals(target, self) || target.Trade is not null || target.InCardBattle || target.IsDead
-            || tPoseidon.Core.Game.PlayerShop.PlayerShopRules.BusyInShop(target.Stall is not null, target.VisitingKeeper is not null))
+        if (target is null || ReferenceEquals(target, self) || TradeInviteRules.InviterRefused(self.IsDead) || !TradeInviteRules.TargetFree(ParticipantOf(target)))
         {
             await SendAsync(self, Opcode.TRADE_UNAVAILABLE).ConfigureAwait(false);
             return;
@@ -101,6 +101,17 @@ internal sealed class TradeController
         Console.WriteLine($"{_logTag} [trade] 0x{self.PlayerEntityId:X4} invites 0x{target.PlayerEntityId:X4}");
         await SendAsync(target, Opcode.TRADE_INVITE, TradeFrames.Invite(self.PlayerEntityId, character.Name, _text)).ConfigureAwait(false);
     }
+
+    private static TradeParticipant ParticipantOf(InGameSessionState player) => new(
+        player.Posture.State,
+        player.IsDead,
+        player.Trade is not null,
+        player.InCardBattle,
+        player.Stall is not null,
+        player.VisitingKeeper is not null,
+        player.InDialog,
+        player.Dig is not null,
+        player.CardIdentify || player.WorldMapOpen || player.CoupleMaking is not null || player.CoupleSelecting || player.MarriageExchange);
 
     public async Task AcceptAsync(InGameSessionState self)
     {
@@ -135,6 +146,13 @@ internal sealed class TradeController
         Console.WriteLine($"{_logTag} [trade] 0x{self.PlayerEntityId:X4} closes the trade with 0x{opposite.PlayerEntityId:X4}");
         await SendAsync(self, Opcode.TRADE_CLOSED).ConfigureAwait(false);
         await SendAsync(opposite, Opcode.TRADE_CLOSED).ConfigureAwait(false);
+    }
+
+    public async Task InterruptAsync(InGameSessionState self)
+    {
+        if (self.Trade is null) return;
+        Console.WriteLine($"{_logTag} [trade] 0x{self.PlayerEntityId:X4} acts: trade interrupted");
+        await CloseAsync(self).ConfigureAwait(false);
     }
 
     public async Task LeaveAsync(InGameSessionState self)

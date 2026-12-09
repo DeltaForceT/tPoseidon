@@ -14,10 +14,11 @@ public sealed class PrepareEnteringZone
     public ushort PlayerEntityId { get; init; }
     public ushort StartX { get; init; }
     public ushort StartY { get; init; }
+    public byte[] Carried { get; init; } = Array.Empty<byte>();
 
     public byte[] EncodeBody()
     {
-        var writer = new PacketWriter(26);
+        var writer = new PacketWriter(26 + (Carried.Length == 0 ? 0 : sizeof(uint) + Carried.Length));
         writer.WriteUInt16(FromZone);
         writer.WriteUInt16(ToZone);
         writer.WriteUInt16(ZoneType);
@@ -29,6 +30,11 @@ public sealed class PrepareEnteringZone
         writer.WriteUInt16(PlayerEntityId);
         writer.WriteUInt16(StartX);
         writer.WriteUInt16(StartY);
+        if (Carried.Length > 0)
+        {
+            writer.WriteUInt32((uint)Carried.Length);
+            writer.WriteBytes(Carried);
+        }
         return writer.ToArray();
     }
 
@@ -46,6 +52,7 @@ public sealed class PrepareEnteringZone
         ushort eid = body.Length >= 22 ? reader.ReadUInt16() : (ushort)0;
         ushort startX = body.Length >= 24 ? reader.ReadUInt16() : (ushort)0;
         ushort startY = body.Length >= 26 ? reader.ReadUInt16() : (ushort)0;
+        var carried = body.Length >= 30 ? reader.ReadBytes(checked((int)reader.ReadUInt32())) : Array.Empty<byte>();
         return new PrepareEnteringZone
         {
             FromZone = from,
@@ -58,6 +65,7 @@ public sealed class PrepareEnteringZone
             PlayerEntityId = eid,
             StartX = startX,
             StartY = startY,
+            Carried = carried,
         };
     }
 }

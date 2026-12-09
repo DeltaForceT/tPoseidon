@@ -66,7 +66,7 @@ public sealed class GmServices
             Membership = new DatabaseMembershipBook(settings.Database),
             Players = new DatabasePlayerAccountBook(settings.Database),
             Catalog = () => GameCatalog.For(settings),
-            Art = new ClientArtLibrary(settings.ClientFolder, message => LogHub.Post(LogHub.PanelSource, LogLevel.Warn, message)),
+            Art = ClientArt.For(settings.ClientFolder),
         };
     }
 
@@ -76,6 +76,12 @@ public sealed class GmServices
         Catalog = () => GameCatalog.Empty(problem),
         SetupProblem = problem,
     };
+}
+
+public static class ClientArt
+{
+    public static ClientArtLibrary? For(string? clientFolder) =>
+        string.IsNullOrWhiteSpace(clientFolder) ? null : new ClientArtLibrary(clientFolder, message => LogHub.Post(LogHub.PanelSource, LogLevel.Warn, message));
 }
 
 public sealed class GmModel : IDisposable

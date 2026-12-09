@@ -23,6 +23,7 @@ public sealed class GameMasterChat
     public const string Speed = "Speed";
     public const string Immortal = "Immortal";
     public const string Invisible = "Invisible";
+    public const string Color = "Color";
     public const string Fly = "Fly";
     public const string LearnSkill = "LearnSkill";
     public const string SetLevel = "Level";
@@ -61,6 +62,8 @@ public sealed class GameMasterChat
     public const string ImmortalOffText = "GM_ImmortalStateOff";
     public const string InvisibleOnText = "GM_InvisibleStateOn";
     public const string InvisibleOffText = "GM_InvisibleStateOff";
+    public const string ColorOnText = "GM_ColorOnOk";
+    public const string ColorOffText = "GM_ColorOffOk";
     public const string RemovePersonalShopText = "GM_RemovePersonalShop";
     public const string RemoveMyCampText = "GM_RemoveMyCamp";
     public const string RemoveInstantChatText = "GM_RemoveInstantChat";
@@ -137,6 +140,7 @@ public sealed class GameMasterChat
         new GameMasterChatUsage(Speed, "<1..4>", "Set your movement speed (1 is normal)."),
         new GameMasterChatUsage(Immortal, "on|off", "Turn your immortal mode on or off."),
         new GameMasterChatUsage(Invisible, "on|off", "Turn your invisible mode on or off."),
+        new GameMasterChatUsage(Color, "on|off", "GM talking (on: your chat lines show in the Admin colour to everyone near you) or normal talking (off), for this GM session."),
         new GameMasterChatUsage(LearnSkill, "<skillId> <level> [name]", "Teach yourself, or the named online character, a skill at a level (1 up to the skill's maximum); no TM points are spent. A skill already held at that level or higher is left as it is."),
         new GameMasterChatUsage(SetLevel, "<level> [name]", "Raise yourself, or the named online character, to a level (up to 400). It does what that many natural level-ups do: bonus points, stat growth, full HP and MP, the level-up gifts and the client frames, and the exp starts at the beginning of the new level. A lower level is refused; the original has no way to lower a level."),
         new GameMasterChatUsage(Fly, "on|off", "Give your GM eagle its flying form (on) or its walking form with sword and shield (off)."),

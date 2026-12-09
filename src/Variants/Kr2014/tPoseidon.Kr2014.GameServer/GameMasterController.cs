@@ -11,14 +11,14 @@ using tPoseidon.Kr2014.Wire;
 
 internal sealed record GameMasterWorldActions(
     Func<InGameSessionState, SummonAreaRequest, Task<uint>> SummonMonsters,
-    Func<ushort, ushort, Task<int>> RemoveObjects,
+    Func<ushort, ushort, Task<bool>> RemoveObjects,
     Func<ulong, Task<int>> RemoveOwnMonsters,
     Func<ushort, ushort, bool, Task<int?>> SetNpcActive,
     Func<ushort, Task> RefreshNpcs,
     Func<ushort, ushort, uint, ushort, bool> SetIssueItem,
     Func<InGameSessionState, uint, byte, Task<uint>> OxGiveItem,
     Func<InGameSessionState, Task> CloseShop,
-    Func<InGameSessionState, Task> CloseCamp,
+    Func<ulong, Task<byte>> CloseCamp,
     Func<InGameSessionState, uint, IReadOnlyList<string>, Task> SummonNpc);
 
 internal sealed class GameMasterController : IDisposable
@@ -39,6 +39,8 @@ internal sealed class GameMasterController : IDisposable
     private readonly string _logTag;
 
     public GameMasterWorldActions? World { get; set; }
+
+    public Func<ulong, bool>? OwnsCamp { get; set; }
 
     public GameMasterRates Rates { get; } = new();
 
@@ -396,7 +398,7 @@ internal sealed class GameMasterController : IDisposable
                 break;
             case GameMasterFrames.OrderCharInfo when GameMasterFrames.TryReadCharacterId(order.Data, out var subjectId):
                 var info = _playerById(subjectId) is { Character: { } subject } subjectState
-                    ? new GameMasterFrames.CharacterInfo(subject.Name, subject.CharacterId, subjectState.MapId, subject.Level, subject.Money, false, false)
+                    ? new GameMasterFrames.CharacterInfo(subject.Name, subject.CharacterId, subjectState.MapId, subject.Level, subject.Money, false, OwnsCamp?.Invoke(subject.CharacterId) ?? false)
                     : new GameMasterFrames.CharacterInfo(string.Empty, subjectId, 0, 0, 0, true, false);
                 await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportCharInfo, Data = GameMasterFrames.CharInfoReport(info, _text) }, ct).ConfigureAwait(false);
                 break;
@@ -453,24 +455,40 @@ internal sealed class GameMasterController : IDisposable
                 break;
             case GameMasterFrames.OrderRemoveObject when GameMasterFrames.TryReadObjectId(order.Data, out var removedId):
                 if (_playerById(order.CharacterId) is not { } remover || World is null) return;
-                var removedCount = await World.RemoveObjects(remover.MapId, removedId).ConfigureAwait(false);
-                Console.WriteLine($"{_logTag} [gm] removed {removedCount} object(s) on map {remover.MapId} (id {removedId})");
-                await AcknowledgeAsync(order, GameMasterFrames.ReportRemoveObject, removedId == 0 || removedCount > 0 ? GameMasterFrames.AckOk : GameMasterFrames.AckRemoveObjectFailed, ct).ConfigureAwait(false);
+                var removedAnswered = await World.RemoveObjects(remover.MapId, removedId).ConfigureAwait(false);
+                Console.WriteLine($"{_logTag} [gm] remove object {removedId} on map {remover.MapId}: {(removedAnswered ? "ok" : "no such object")}");
+                await AcknowledgeAsync(order, GameMasterFrames.ReportRemoveObject, removedAnswered ? GameMasterFrames.AckOk : GameMasterFrames.AckRemoveObjectFailed, ct).ConfigureAwait(false);
                 break;
             case GameMasterFrames.OrderRemovePersonalShop when GameMasterFrames.TryReadCharacterId(order.Data, out var shopKeeperId):
-                if (_playerById(shopKeeperId) is not { } keeper || World is null) return;
-                Console.WriteLine($"{_logTag} [gm] closes the personal shop of 0x{shopKeeperId:X}");
-                await World.CloseShop(keeper).ConfigureAwait(false);
+                if (World is null) return;
+                var shopResult = GameMasterFrames.PersonalShopMissing;
+                if (_playerById(shopKeeperId) is { } keeper)
+                {
+                    Console.WriteLine($"{_logTag} [gm] closes the personal shop of 0x{shopKeeperId:X}");
+                    await World.CloseShop(keeper).ConfigureAwait(false);
+                    shopResult = GameMasterFrames.PersonalShopClosed;
+                }
+                else
+                {
+                    Console.WriteLine($"{_logTag} [gm] personal shop of 0x{shopKeeperId:X}: owner not on this server");
+                }
+                await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportRemovePersonalShop, Data = GameMasterFrames.PersonalShopReport(shopKeeperId, shopResult) }, ct).ConfigureAwait(false);
                 break;
             case GameMasterFrames.OrderRemoveMyCamp when GameMasterFrames.TryReadCharacterId(order.Data, out var campOwnerId):
-                if (_playerById(campOwnerId) is not { } campOwner || World is null) return;
-                Console.WriteLine($"{_logTag} [gm] closes the My Camp of 0x{campOwnerId:X}");
-                await World.CloseCamp(campOwner).ConfigureAwait(false);
+                if (World is null) return;
+                var campResult = await World.CloseCamp(campOwnerId).ConfigureAwait(false);
+                Console.WriteLine($"{_logTag} [gm] My Camp of 0x{campOwnerId:X}: {(campResult == GameMasterFrames.MyCampRemoved ? "closed" : $"refused (code {campResult})")}");
+                await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportRemoveMyCamp, Data = GameMasterFrames.MyCampReport(campOwnerId, campResult) }, ct).ConfigureAwait(false);
                 break;
             case GameMasterFrames.OrderImmortal when GameMasterFrames.TryReadToggle(order.Data, out var immortal):
                 if (_playerById(order.CharacterId) is not { } protectedPlayer) return;
                 protectedPlayer.GameMasterImmortal = immortal;
                 Console.WriteLine($"{_logTag} [gm] 0x{order.CharacterId:X} immortal {(immortal ? "on" : "off")}");
+                break;
+            case GameMasterFrames.OrderColorChat when GameMasterFrames.TryReadToggle(order.Data, out var colourChat):
+                if (_playerById(order.CharacterId) is not { } colourSpeaker) return;
+                colourSpeaker.GameMasterColorChat = colourChat;
+                Console.WriteLine($"{_logTag} [gm] 0x{order.CharacterId:X} colour chat {(colourChat ? "on" : "off")}");
                 break;
             case GameMasterFrames.OrderInvisible when GameMasterFrames.TryReadToggle(order.Data, out var invisible):
                 if (_playerById(order.CharacterId) is not { } hidden) return;
@@ -485,7 +503,12 @@ internal sealed class GameMasterController : IDisposable
                     Console.WriteLine($"{_logTag} [gm] teleport 0x{order.CharacterId:X} to zone {zone}: not on this server");
                     return;
                 }
-                if (moved.MapId == zone) return;
+                if (moved.MapId == zone)
+                {
+                    Console.WriteLine($"{_logTag} [gm] teleport 0x{order.CharacterId:X} to zone {zone}: already there");
+                    await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportTeleportToZone, Data = GameMasterFrames.ReportCode(0) }, ct).ConfigureAwait(false);
+                    return;
+                }
                 Console.WriteLine($"{_logTag} [gm] teleport 0x{order.CharacterId:X} to zone {zone}");
                 await toZone(new ZoneChangeRequest(zone, TeleportToZoneChangeType, null, TimeSpan.Zero), ct).ConfigureAwait(false);
                 break;
@@ -499,6 +522,7 @@ internal sealed class GameMasterController : IDisposable
                     }
                     Console.WriteLine($"{_logTag} [gm] relayed teleport 0x{whoId:X} to 0x{toId:X}: zone {relayZone} ({relayX},{relayY})");
                     await relayed(new ZoneChangeRequest(relayZone, TeleportArrival.ChangeZoneType, null, TimeSpan.Zero, (relayX, relayY)), ct).ConfigureAwait(false);
+                    await _link.ReportAsync(order with { CharacterId = toId, OrderType = GameMasterFrames.ReportTeleportToChr, Data = GameMasterFrames.TeleportToChrReport(whoId, toId, relayZone, GameMasterFrames.TeleportToChrDone, relayX, relayY) }, ct).ConfigureAwait(false);
                     return;
                 }
                 if (_playerById(toId) is not { } anchor)
@@ -514,6 +538,7 @@ internal sealed class GameMasterController : IDisposable
                 }
                 Console.WriteLine($"{_logTag} [gm] teleport 0x{whoId:X} to 0x{toId:X}: zone {anchor.MapId} ({anchor.PlayerX},{anchor.PlayerY})");
                 await toChr(new ZoneChangeRequest(anchor.MapId, TeleportArrival.ChangeZoneType, null, TimeSpan.Zero, (anchor.PlayerX, anchor.PlayerY)), ct).ConfigureAwait(false);
+                await _link.ReportAsync(order with { CharacterId = toId, OrderType = GameMasterFrames.ReportTeleportToChr, Data = GameMasterFrames.TeleportToChrReport(whoId, toId, anchor.MapId, GameMasterFrames.TeleportToChrDone, anchor.PlayerX, anchor.PlayerY) }, ct).ConfigureAwait(false);
                 break;
         }
     }
@@ -536,6 +561,7 @@ internal sealed class GameMasterController : IDisposable
         if (_playerById(order.CharacterId) is not { } player)
         {
             Console.WriteLine($"{_logTag} [gm] set-GM order for 0x{order.CharacterId:X}: character is not on this server");
+            if (on) await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportSetGmAttribute, Data = GameMasterFrames.ReportCode(GameMasterFrames.GmAttributeReportMissing) }, CancellationToken.None).ConfigureAwait(false);
             return;
         }
         player.GameMasterAttribute = on;
@@ -543,5 +569,6 @@ internal sealed class GameMasterController : IDisposable
         Console.WriteLine($"{_logTag} [gm] 0x{order.CharacterId:X} GM attribute {(on ? "set" : "cleared")}");
         if (player.SwapGmSkills is { } swapSkills) await swapSkills(on, CancellationToken.None).ConfigureAwait(false);
         if (player.Character is not null) await _respawnToViewers(player).ConfigureAwait(false);
+        if (on) await _link.ReportAsync(order with { OrderType = GameMasterFrames.ReportSetGmAttribute, Data = GameMasterFrames.ReportCode(GameMasterFrames.GmAttributeReportOk) }, CancellationToken.None).ConfigureAwait(false);
     }
 }

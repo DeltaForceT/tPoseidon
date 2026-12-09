@@ -153,6 +153,9 @@ public sealed class PostgresAccountStore : IAccountStore
     public uint EditCharacter(ulong characterId, CharacterEdit edit) =>
         _chars.EditCharacter(characterId, edit);
 
+    public bool RecordCharacterLoad(ulong characterId) =>
+        _chars.RecordCharacterLoad(characterId);
+
     public bool DeleteCharacter(ulong characterId, uint ownerAccountId) =>
         _chars.DeleteCharacter(characterId, ownerAccountId);
 
@@ -302,7 +305,7 @@ public sealed class PostgresAccountStore : IAccountStore
         cmd.ExecuteNonQuery();
     }
 
-    public void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid)
+    public void TransitionToWorldSelected(uint accountId, IPAddress clientIp, short world, short island, ulong selectedCharUid, ushort loginIndex, uint loginCrc)
     {
         ArgumentNullException.ThrowIfNull(clientIp);
         using var conn = _dataSource.OpenConnectionForActiveSchema();
@@ -312,12 +315,16 @@ public sealed class PostgresAccountStore : IAccountStore
                 acc_game_latest_ip          = @ip,
                 acc_game_latest_world       = @w,
                 acc_game_latest_island      = @i,
-                acc_game_selected_char_uid  = @cuid
+                acc_game_selected_char_uid  = @cuid,
+                acc_game_login_index        = @lidx,
+                acc_game_login_crc          = @lcrc
               WHERE account_id = @id AND acc_game_state = 4", conn);
         cmd.Parameters.AddWithValue("ip", clientIp);
         cmd.Parameters.AddWithValue("w", world);
         cmd.Parameters.AddWithValue("i", island);
         cmd.Parameters.AddWithValue("cuid", (long)selectedCharUid);
+        cmd.Parameters.AddWithValue("lidx", (int)loginIndex);
+        cmd.Parameters.AddWithValue("lcrc", unchecked((int)loginCrc));
         cmd.Parameters.AddWithValue("id", (long)accountId);
         cmd.ExecuteNonQuery();
     }
@@ -368,20 +375,20 @@ public sealed class PostgresAccountStore : IAccountStore
         cmd.ExecuteNonQuery();
     }
 
-    public PendingGameJoin? FindPendingGameJoin(IPAddress peerIp, TimeSpan window)
+    public PendingGameJoin? FindPendingGameJoin(ulong selectedCharUid, TimeSpan window)
     {
-        ArgumentNullException.ThrowIfNull(peerIp);
+        if (selectedCharUid == 0) return null;
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
-            @"SELECT account_id, acc_game_authcode, acc_game_latest_world, acc_game_latest_island, acc_game_selected_char_uid
+            @"SELECT account_id, acc_game_authcode, acc_game_latest_world, acc_game_latest_island, acc_game_selected_char_uid,
+                     acc_game_login_index, acc_game_login_crc
               FROM accounts
               WHERE acc_game_state = 4
-                AND acc_game_selected_char_uid IS NOT NULL
-                AND acc_game_latest_ip = @ip
+                AND acc_game_selected_char_uid = @cuid
                 AND acc_game_state_changed_at > NOW() - @win
               ORDER BY acc_game_state_changed_at DESC
               LIMIT 1", conn);
-        cmd.Parameters.AddWithValue("ip", peerIp);
+        cmd.Parameters.AddWithValue("cuid", (long)selectedCharUid);
         cmd.Parameters.Add(new NpgsqlParameter("win", NpgsqlTypes.NpgsqlDbType.Interval) { Value = window });
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) return null;
@@ -389,8 +396,10 @@ public sealed class PostgresAccountStore : IAccountStore
         var authcode = reader.GetInt64(1);
         var world = reader.IsDBNull(2) ? (short)0 : reader.GetInt16(2);
         var island = reader.IsDBNull(3) ? (short)0 : reader.GetInt16(3);
-        var selectedCharUid = reader.IsDBNull(4) ? 0UL : unchecked((ulong)reader.GetInt64(4));
-        return new PendingGameJoin(accountId, authcode, world, island, selectedCharUid);
+        var uid = reader.IsDBNull(4) ? 0UL : unchecked((ulong)reader.GetInt64(4));
+        var loginIndex = reader.IsDBNull(5) ? (ushort)0 : unchecked((ushort)reader.GetInt32(5));
+        var loginCrc = reader.IsDBNull(6) ? 0u : unchecked((uint)reader.GetInt32(6));
+        return new PendingGameJoin(accountId, authcode, world, island, uid, loginIndex, loginCrc);
     }
 
     public void TransitionToInGame(uint accountId, short island)

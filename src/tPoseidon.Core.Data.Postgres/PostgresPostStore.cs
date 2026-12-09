@@ -178,13 +178,13 @@ public sealed class PostgresPostStore : IPostStore
         if (request.Money < 0 || request.MoneyTax < 0 || request.Money > PostRules.MaxMoney) return PostResult.Fail<PostSent>(104);
         using (var cmd = new NpgsqlCommand("""
             SELECT COUNT(*) FROM post a JOIN post_date b ON a.post_uid = b.post_uid
-            WHERE b.account_id = @a AND b.char_uid = @c AND b.user_type = 0
+            WHERE b.account_id = @a AND b.char_uid = @c AND b.user_type = 0 AND b.post_state = 0 AND a.post_type < 3
               AND a.created_at >= date_trunc('day', NOW()) AND a.created_at < date_trunc('day', NOW()) + INTERVAL '1 day'
             """, conn, tx))
         {
             cmd.Parameters.AddWithValue("a", (long)request.FromAccountId);
             cmd.Parameters.AddWithValue("c", unchecked((long)request.FromCharUid));
-            if ((long)cmd.ExecuteScalar()! >= PostRules.DailySendLimit) return PostResult.Fail<PostSent>(105);
+            if ((long)cmd.ExecuteScalar()! >= PostRules.DailySendLimit) return PostResult.Fail<PostSent>(PostRules.SendLimitReached);
         }
         using (var cmd = new NpgsqlCommand($"""
             SELECT COUNT(*) FROM ({Latest("d.account_id = @a AND d.char_uid = @c AND p.post_type = 0")}) a
@@ -238,10 +238,11 @@ public sealed class PostgresPostStore : IPostStore
         long fromAccount, fromChar;
         string fromName;
         int fromLevel;
+        short fromAuthority;
         DateTime sendAt, returnAt;
         using (var cmd = new NpgsqlCommand("""
             SELECT a.post_type, a.post_sub_type, a.post_state, a.post_money, a.post_money_tax, a.post_money_take_at IS NOT NULL,
-                   b.account_id, b.char_uid, b.char_name, c.level, b.send_at, b.return_at
+                   b.account_id, b.char_uid, b.char_name, c.level, b.send_at, b.return_at, c.char_authority
             FROM post a
             JOIN post_date b ON a.post_uid = b.post_uid AND a.post_state = b.post_state
             JOIN characters c ON c.character_id = b.char_uid
@@ -265,6 +266,7 @@ public sealed class PostgresPostStore : IPostStore
             fromLevel = reader.GetInt32(9);
             sendAt = reader.GetDateTime(10);
             returnAt = reader.GetDateTime(11);
+            fromAuthority = reader.GetInt16(12);
         }
         if (state != request.PostState) return PostResult.Fail<PostReceived>(102);
         var now = Now(conn, tx);
@@ -274,6 +276,7 @@ public sealed class PostgresPostStore : IPostStore
         ulong? paymentChar = null;
         if (subType == PostRules.PaymentRequest && money > 0 && !moneyTaken)
         {
+            if (fromAuthority != 0) return PostResult.Fail<PostReceived>(PostRules.SenderUnavailable);
             if (state == PostRules.Unread)
             {
                 moneyChange = -money;
@@ -305,6 +308,13 @@ public sealed class PostgresPostStore : IPostStore
         {
             moneyChange = money;
         }
+        if (moneyChange != 0)
+        {
+            var wallet = ReadWallet(conn, tx, request.ToCharUid);
+            if (wallet is null) return PostResult.Fail<PostReceived>(PostRules.WalletUnavailable);
+            if (wallet.Value + moneyChange < 0) return PostResult.Fail<PostReceived>(PostRules.NotEnoughMoney);
+            if (wallet.Value + moneyChange > int.MaxValue) return PostResult.Fail<PostReceived>(PostRules.MoneyOverflow);
+        }
         var received = new List<PostReceivedItem>();
         if (!TakeItems(conn, tx, request, received, out var itemError)) return PostResult.Fail<PostReceived>(itemError);
         var setMoney = money > 0 ? ", post_money_take_at = NOW()" : "";
@@ -320,6 +330,13 @@ public sealed class PostgresPostStore : IPostStore
             : ReadOptions(conn, tx, "SELECT pi.item_seq, pi.item_uid FROM post_item pi WHERE pi.post_uid = @p AND pi.item_class = 2 AND pi.item_uid > 0", request.PostUid);
         tx.Commit();
         return PostResult.Ok<PostReceived>(new PostReceived(subType, moneyChange, received, options, paymentAccount, paymentChar));
+    }
+
+    private static long? ReadWallet(NpgsqlConnection conn, NpgsqlTransaction tx, ulong charUid)
+    {
+        using var cmd = new NpgsqlCommand("SELECT money FROM characters WHERE character_id = @c FOR UPDATE", conn, tx);
+        cmd.Parameters.AddWithValue("c", unchecked((long)charUid));
+        return cmd.ExecuteScalar() is long money ? money : null;
     }
 
     public PostResult<PostListRow?> Delete(uint postUid, uint accountId, ulong charUid, long lastDateSeq)

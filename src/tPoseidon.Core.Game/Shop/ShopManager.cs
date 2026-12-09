@@ -5,6 +5,10 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Shop;
 
+public sealed record UnplacedSeller(ushort MapId, string MapName, int NpcType, int PosId);
+
+public sealed record ShopRefresh(int Placed, int Removed, IReadOnlyList<UnplacedSeller> Unplaced);
+
 public sealed class ShopManager
 {
     public const string ShopTablePrefix = "Shop_";
@@ -13,6 +17,7 @@ public sealed class ShopManager
     private readonly INpcPointProvider _points;
     private readonly IdAllocator _ids;
     private readonly Action<string>? _log;
+    private readonly List<UnplacedSeller> _unplaced = new();
 
     private readonly ConcurrentDictionary<ushort, ShopEntity> _byEntityId = new();
     private readonly ConcurrentDictionary<(ushort MapId, int NpcType, int PosId), ushort> _entityIdByKey = new();
@@ -31,6 +36,14 @@ public sealed class ShopManager
 
     public int Count => _byEntityId.Count;
 
+    public IReadOnlyList<UnplacedSeller> Unplaced
+    {
+        get
+        {
+            lock (_unplaced) return _unplaced.ToArray();
+        }
+    }
+
     public ShopEntity? Get(ushort entityId) =>
         _byEntityId.TryGetValue(entityId, out var s) ? s : null;
 
@@ -47,7 +60,7 @@ public sealed class ShopManager
         return null;
     }
 
-    public ShopEntity? CreateShop(ushort mapId, string libconfigMapName, ShopZoneEntry row)
+    public ShopEntity? CreateShop(ushort mapId, string libconfigMapName, ShopZoneEntry row, ushort? reuseEntityId = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(libconfigMapName);
         ArgumentNullException.ThrowIfNull(row);
@@ -55,11 +68,12 @@ public sealed class ShopManager
         if (!_points.TryGet(mapId, (ushort)row.PosId, out var point))
         {
             _log?.Invoke(
-                $"ShopManager: not found Shop Point, MapId={mapId}, MapName={libconfigMapName}, NpcType={row.NpcType}, PosId={row.PosId} — fallback to Origin");
-            point = NpcPoint.Origin();
+                $"ShopManager: not found Shop Point, MapId={mapId}, MapName={libconfigMapName}, NpcType={row.NpcType}, PosId={row.PosId} — not placed (no map point)");
+            lock (_unplaced) _unplaced.Add(new UnplacedSeller(mapId, libconfigMapName, row.NpcType, row.PosId));
+            return null;
         }
 
-        var entityId = _ids.NewId();
+        var entityId = reuseEntityId ?? _ids.NewId();
         var entity = new ShopEntity
         {
             EntityId = entityId,
@@ -101,6 +115,35 @@ public sealed class ShopManager
             return Array.Empty<ShopEntity>();
         }
         return PreloadMap(mapId, shopTable[ShopTablePrefix.Length..]);
+    }
+
+    public ShopRefresh Refresh(IEnumerable<(ushort MapId, string ShopTable)> maps)
+    {
+        ArgumentNullException.ThrowIfNull(maps);
+        lock (_unplaced) _unplaced.Clear();
+        var wanted = new List<(ushort MapId, string MapName, ShopZoneEntry Row)>();
+        foreach (var (mapId, table) in maps)
+        {
+            if (!table.StartsWith(ShopTablePrefix, StringComparison.Ordinal) || table.Length == ShopTablePrefix.Length) continue;
+            var name = table[ShopTablePrefix.Length..];
+            foreach (var row in _shopCatalog.GetByMap(name)) wanted.Add((mapId, name, row));
+        }
+        var keys = wanted.Select(entry => (entry.MapId, entry.Row.NpcType, entry.Row.PosId)).ToHashSet();
+        var removed = 0;
+        foreach (var existing in _byEntityId.Values.ToArray())
+        {
+            if (keys.Contains((existing.MapId, existing.NpcType, existing.PosId))) continue;
+            Remove(existing.EntityId);
+            removed++;
+        }
+        var placed = 0;
+        foreach (var (mapId, name, row) in wanted)
+        {
+            var keptId = _entityIdByKey.TryGetValue((mapId, row.NpcType, row.PosId), out var existingId) ? existingId : (ushort?)null;
+            if (CreateShop(mapId, name, row, keptId) is not null) placed++;
+            else if (keptId is { } lost) Remove(lost);
+        }
+        return new ShopRefresh(placed, removed, Unplaced);
     }
 
     public bool Remove(ushort entityId)

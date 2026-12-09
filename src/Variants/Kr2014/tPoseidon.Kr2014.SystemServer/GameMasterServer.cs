@@ -371,6 +371,11 @@ public sealed class GameMasterServer
         var outbox = report.OrderType switch
         {
             GameMasterFrames.ReportCharInfo => _gameMasters.CharInfoReported(request.GameMaster, report.Data, _room.Find(report.CharacterId)?.Character.AccountLabel ?? string.Empty),
+            GameMasterFrames.ReportTeleportToZone => _gameMasters.TeleportToZoneReported(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), OnlineName(report.CharacterId) ?? string.Empty, report.Data),
+            GameMasterFrames.ReportTeleportToChr => _gameMasters.TeleportToChrReported(request.GameMaster, report.Data, id => OnlineName(id) ?? string.Empty),
+            GameMasterFrames.ReportSetGmAttribute => GameMasterService.GmAttributeReported(request.GameMaster, report.Data),
+            GameMasterFrames.ReportRemoveMyCamp => GameMasterService.RemoveMyCampReported(request.GameMaster, report.Data),
+            GameMasterFrames.ReportRemovePersonalShop => GameMasterService.RemovePersonalShopReported(request.GameMaster, report.Data),
             GameMasterFrames.ReportNpcOnOff => _gameMasters.NpcOnOffReported(request.GameMaster, report.Data),
             GameMasterFrames.ReportNpcRefresh => GameMasterService.NpcRefreshReported(request.GameMaster, request.Zone, report.Data),
             GameMasterFrames.ReportSetFlight when GameMasterFrames.TryReadAckResult(report.Data, out var flightResult) =>

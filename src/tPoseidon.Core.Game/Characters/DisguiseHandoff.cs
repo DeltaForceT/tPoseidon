@@ -15,6 +15,11 @@ public sealed class DisguiseHandoff
         }
     }
 
+    public void StoreShown(ulong characterId, int shownType, DateTimeOffset now)
+    {
+        lock (_gate) _held[characterId] = (now, shownType);
+    }
+
     public int? Take(ulong characterId, DateTimeOffset now, TimeSpan timeToLive)
     {
         (DateTimeOffset At, int ShownType) held;

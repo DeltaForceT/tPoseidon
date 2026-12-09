@@ -79,7 +79,7 @@ public sealed class MonsterManager : IMonsterEntityProvider
     public MonsterEntity? Spawn(int monsterParamId, ushort mapId, ushort x, ushort y, ushort? spawnPointId, ushort? explicitEntityId)
         => Spawn(monsterParamId, mapId, x, y, spawnPointId, explicitEntityId, regionId: 0);
 
-    public MonsterEntity? Spawn(int monsterParamId, ushort mapId, ushort x, ushort y, ushort? spawnPointId, ushort? explicitEntityId, int regionId, ushort instanceKey = 0)
+    public MonsterEntity? Spawn(int monsterParamId, ushort mapId, ushort x, ushort y, ushort? spawnPointId, ushort? explicitEntityId, int regionId, ushort instanceKey = 0, bool gameMasterCreated = false)
     {
         var def = _catalog.GetById(monsterParamId);
         if (def is null) return null;
@@ -106,6 +106,7 @@ public sealed class MonsterManager : IMonsterEntityProvider
             SpawnPointId = spawnPointId ?? 0,
             RegionId = regionId,
             InstanceKey = instanceKey,
+            GameMasterCreated = gameMasterCreated,
             IsBoss = isBoss,
             Atype = atype,
             AiViewRange = def.AiViewRange,

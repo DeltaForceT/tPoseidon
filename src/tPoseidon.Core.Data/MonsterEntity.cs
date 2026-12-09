@@ -57,6 +57,7 @@ public sealed class MonsterEntity
     public required int Level { get; init; }
 
     public ushort SpawnPointId { get; init; }
+    public bool GameMasterCreated { get; init; }
     public int RegionId { get; init; }
     public ushort InstanceKey { get; init; }
     public bool IsBoss { get; init; }

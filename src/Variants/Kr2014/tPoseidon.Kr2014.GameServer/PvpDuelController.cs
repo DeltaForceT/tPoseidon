@@ -52,6 +52,12 @@ internal sealed class PvpDuelController : IDisposable
         return ReferenceEquals(attackerDuel, victimDuel);
     }
 
+    public void NoteHit(InGameSessionState attacker, long damage)
+    {
+        if (attacker.Character is not { } character || !_byCharacter.TryGetValue(character.CharacterId, out var active)) return;
+        active.Duel.AddHit(character.CharacterId, damage);
+    }
+
     public Task RequestAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
         if (st.Character is not { } requester || !PvpDuelFrames.TryReadName(payload.Span, _text, out var targetName)) return;

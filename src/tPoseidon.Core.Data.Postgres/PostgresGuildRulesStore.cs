@@ -37,10 +37,6 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         {
             return GuildResult.Fail<GuildFounded>(103);
         }
-        if (ActivePenalty(conn, tx, character, onlyTypes: true) is { } penalty)
-        {
-            return GuildResult.Fail<GuildFounded>(104, penalty);
-        }
         var code = Scalar<long>(conn, tx, """
             INSERT INTO guild (guild_name, guild_password, master_account_id, master_char_uid, guild_point, guild_members, guild_intro,
                 guild_pw, guild_ranking, guild_max_members)
@@ -96,10 +92,6 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
             return GuildResult.Fail<bool>(104);
         }
         if (size.Members >= size.Max) return GuildResult.Fail<bool>(105);
-        if (ActivePenalty(conn, tx, character, onlyTypes: false) is { } penalty)
-        {
-            return GuildResult.Fail<bool>(103, penalty);
-        }
         Execute(conn, tx, "INSERT INTO guild_member_standby (guild_code, char_uid, standby_state) VALUES (@g, @c, 0)", ("g", guild), ("c", character));
         SetCharacterGuild(conn, tx, character, 0, GuildRules.Applying, chief: false);
         tx.Commit();
@@ -185,7 +177,7 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         if (Execute(conn, tx, "DELETE FROM guild_member WHERE guild_code = @g AND char_uid = @c", ("g", guild), ("c", character)) != 1) return 103;
         if (Execute(conn, tx, "DELETE FROM guild_member_standby WHERE guild_code = @g AND char_uid = @c AND standby_state = 1", ("g", guild), ("c", character)) != 1) return 104;
         if (Execute(conn, tx, "UPDATE guild SET guild_members = guild_members - 1 WHERE guild_code = @g", ("g", guild)) != 1) return 106;
-        var release = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(GuildRules.LeavePenaltyDays), TimeSpan.Zero);
+        var release = new DateTimeOffset(DateTime.Today.AddDays(GuildRules.LeavePenaltyDays));
         if (!AddPenalty(conn, tx, character, guildName, GuildRules.LeavePenalty, release)) return 105;
         SetCharacterGuild(conn, tx, character, 0, GuildRules.NotInGuild, chief: false);
         tx.Commit();
@@ -247,7 +239,7 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         Execute(conn, tx, "DELETE FROM guild_log WHERE guild_code = @g", ("g", guild));
         Execute(conn, tx, "DELETE FROM guild_state WHERE guild_code = @g", ("g", guild));
         if (Execute(conn, tx, "DELETE FROM guild WHERE guild_code = @g", ("g", guild)) != 1) return 107;
-        if (!AddPenalty(conn, tx, chief, found.Name, GuildRules.DissolvePenalty, DateTimeOffset.UtcNow.AddMonths(GuildRules.DissolvePenaltyMonths))) return 108;
+        if (!AddPenalty(conn, tx, chief, found.Name, GuildRules.DissolvePenalty, new DateTimeOffset(DateTime.Today.AddMonths(GuildRules.DissolvePenaltyMonths)))) return 108;
         tx.Commit();
         return GuildRules.Ok;
     }
@@ -449,7 +441,7 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         using var tx = conn.BeginTransaction();
         return Rows(conn, tx, $"""
             SELECT m.char_uid, c.name, m.member_nick, m.grade_code, m.member_point, m.member_right, c.level, {CharacterSql.Job}, m.member_created_at,
-                c.logout_time
+                c.login_time
             FROM guild_member m JOIN characters c ON c.character_id = m.char_uid
             WHERE m.guild_code = @g ORDER BY m.grade_code, m.member_created_at
             """, r => new GuildRosterEntry((ulong)r.GetInt64(0), r.GetString(1), r.GetString(2), (byte)r.GetInt16(3), r.GetInt32(4),
@@ -466,22 +458,6 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
             WHERE s.guild_code = @g AND s.standby_state = 0 ORDER BY s.standby_at
             """, r => new GuildApplicant((ulong)r.GetInt64(0), r.GetString(1), r.GetInt32(2), r.GetInt16(3), r.GetFieldValue<DateTimeOffset>(4)),
             ("g", (long)guildCode));
-    }
-
-    private static GuildPenalty? ActivePenalty(NpgsqlConnection conn, NpgsqlTransaction tx, long character, bool onlyTypes)
-    {
-        var filter = onlyTypes ? $" AND penalty_type IN ({GuildRules.DissolvePenalty}, {GuildRules.GmPenalty})" : string.Empty;
-        return Row(conn, tx, $"""
-            SELECT guild_name, penalty_type, secede_at, release_at FROM guild_penalty
-            WHERE char_uid = @c AND release_at > NOW(){filter} ORDER BY release_at DESC LIMIT 1
-            """, r => new GuildPenalty
-            {
-                CharacterId = (ulong)character,
-                GuildName = r.GetString(0),
-                PenaltyType = (byte)r.GetInt16(1),
-                SecedeAt = r.GetFieldValue<DateTimeOffset>(2),
-                ReleaseAt = r.GetFieldValue<DateTimeOffset>(3),
-            }, ("c", character));
     }
 
     private static bool AddPenalty(NpgsqlConnection conn, NpgsqlTransaction tx, long character, string guildName, byte type, DateTimeOffset release) =>
@@ -746,15 +722,7 @@ public sealed class PostgresGuildRulesStore : IGuildRulesStore
         if (guilds.Count != 1) return GuildRules.MissingGuild;
         var changed = Execute(conn, tx, "UPDATE guild_member SET member_point = LEAST(member_point + @p, 99999) WHERE char_uid = @c", ("p", guilds[0].Point), ("c", character));
         if (changed != 1) return GuildRules.MemberNotFound;
-        Execute(conn, tx, "UPDATE guild SET guild_point = LEAST(guild_point + @p, 99999) WHERE guild_code = @g", ("p", guilds[0].Point), ("g", guilds[0].Guild));
-        Execute(conn, tx, """
-            UPDATE guild_member m SET grade_code = CASE
-                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 4) THEN 4
-                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 5) THEN 5
-                WHEN m.member_point >= (SELECT grade_point FROM guild_grade WHERE guild_code = m.guild_code AND grade_code = 6) THEN 6
-                ELSE 7 END
-            WHERE m.char_uid = @c AND m.grade_code >= 4
-            """, ("c", character));
+        Execute(conn, tx, GuildMemberSql.RegradeByPoint, ("c", character));
         tx.Commit();
         return GuildRules.Ok;
     }

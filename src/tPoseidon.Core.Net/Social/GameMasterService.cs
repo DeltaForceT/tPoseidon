@@ -54,6 +54,8 @@ public sealed class GameMasterService
         public bool Immortal { get; set; }
 
         public bool Invisible { get; set; }
+
+        public bool ColorChat { get; set; }
     }
 
     private readonly IGmAuthorityStore _authority;
@@ -535,6 +537,69 @@ public sealed class GameMasterService
             ok ? successOpcode : failureOpcode,
             ok || !withReason ? Array.Empty<byte>() : new[] { (byte)result }));
         outbox.Notes.Add(ok ? $"{label}: done" : $"{label}: refused (reason {result})");
+        return outbox;
+    }
+
+    public GameMasterOutbox? TeleportToZoneReported(ulong gameMaster, ReadOnlySpan<byte> orderData, string movedName, ReadOnlySpan<byte> report)
+    {
+        ArgumentNullException.ThrowIfNull(movedName);
+        if (!GameMasterFrames.TryReadReportCode(report, out var code) || !GameMasterFrames.TryReadZone(orderData, out var zone)) return null;
+        var outbox = new GameMasterOutbox();
+        var ok = code == 0;
+        outbox.Messages.Add(new CoupleMessage(gameMaster, ok ? GameMasterFrames.TeleportToZoneOk : GameMasterFrames.TeleportToZoneFail, GameMasterFrames.NameAndZone(movedName, zone, _text)));
+        outbox.Notes.Add(ok ? $"teleport '{movedName}' to zone {zone}: done" : $"teleport '{movedName}' to zone {zone}: refused");
+        return outbox;
+    }
+
+    public GameMasterOutbox? TeleportToChrReported(ulong gameMaster, ReadOnlySpan<byte> report, Func<ulong, string> nameOf)
+    {
+        ArgumentNullException.ThrowIfNull(nameOf);
+        if (!GameMasterFrames.TryReadTeleportToChrReport(report, out var who, out var to, out var mode)) return null;
+        if (mode is not (GameMasterFrames.TeleportToChrDone or GameMasterFrames.TeleportToChrFailed)) return null;
+        var outbox = new GameMasterOutbox();
+        var ok = mode == GameMasterFrames.TeleportToChrDone;
+        outbox.Messages.Add(new CoupleMessage(gameMaster, ok ? GameMasterFrames.TeleportToChrOk : GameMasterFrames.TeleportToChrFail, GameMasterFrames.TwoNames(nameOf(who), nameOf(to), _text)));
+        outbox.Notes.Add(ok ? $"teleport 0x{who:X} to 0x{to:X}: done" : $"teleport 0x{who:X} to 0x{to:X}: refused");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? GmAttributeReported(ulong gameMaster, ReadOnlySpan<byte> report)
+    {
+        if (!GameMasterFrames.TryReadReportCode(report, out var code)) return null;
+        var outbox = new GameMasterOutbox();
+        if (code == GameMasterFrames.GmAttributeReportCleared)
+        {
+            outbox.Notes.Add("GM attribute cleared");
+            return outbox;
+        }
+        var ok = code == GameMasterFrames.GmAttributeReportOk;
+        outbox.Messages.Add(new CoupleMessage(gameMaster, ok ? GameMasterFrames.GmAttributeSet : GameMasterFrames.GmAttributeSetFail, Array.Empty<byte>()));
+        outbox.Notes.Add(ok ? "GM attribute set: done" : "GM attribute set: the character is not in the game");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? RemoveMyCampReported(ulong gameMaster, ReadOnlySpan<byte> report)
+    {
+        if (!GameMasterFrames.TryReadMyCampReport(report, out var code)) return null;
+        var outbox = new GameMasterOutbox();
+        if (code == GameMasterFrames.MyCampRemoved)
+        {
+            outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.RemoveMyCampOk, Array.Empty<byte>()));
+            outbox.Notes.Add("remove My Camp: done");
+            return outbox;
+        }
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.RemoveMyCampFail, GameMasterFrames.BlockType(code)));
+        outbox.Notes.Add($"remove My Camp: refused (code {code})");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? RemovePersonalShopReported(ulong gameMaster, ReadOnlySpan<byte> report)
+    {
+        if (!GameMasterFrames.TryReadPersonalShopReport(report, out var result)) return null;
+        var outbox = new GameMasterOutbox();
+        var ok = result == GameMasterFrames.PersonalShopClosed;
+        outbox.Messages.Add(new CoupleMessage(gameMaster, ok ? GameMasterFrames.RemovePersonalShopOk : GameMasterFrames.RemovePersonalShopFail, Array.Empty<byte>()));
+        outbox.Notes.Add(ok ? "remove personal shop: done" : "remove personal shop: owner not found");
         return outbox;
     }
 
@@ -1393,6 +1458,20 @@ public sealed class GameMasterService
         return outbox;
     }
 
+    public GameMasterOutbox ColorChat(ulong characterId, bool tool, bool on)
+    {
+        var outbox = new GameMasterOutbox();
+        lock (_gate)
+        {
+            if (!_sessions.ContainsKey((characterId, tool))) return outbox;
+            SwitchesOf(characterId).ColorChat = on;
+        }
+        outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderColorChat, 0, GameMasterFrames.Toggle(on)));
+        outbox.Texts.Add(new GameMasterText(on ? GameMasterChat.ColorOnText : GameMasterChat.ColorOffText, Array.Empty<string>()));
+        outbox.Notes.Add($"colour chat {(on ? "on" : "off")}");
+        return outbox;
+    }
+
     public GameMasterOutbox Invisible(ulong characterId, bool tool, bool on)
     {
         var outbox = new GameMasterOutbox();
@@ -1463,6 +1542,7 @@ public sealed class GameMasterService
         }
         if (active.Immortal) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderImmortal, 0, GameMasterFrames.Toggle(true)));
         if (active.Invisible) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderInvisible, 0, GameMasterFrames.Toggle(true)));
+        if (active.ColorChat) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderColorChat, 0, GameMasterFrames.Toggle(true)));
     }
 
     private void LogOut(Session session, ulong characterId, bool tool, GameMasterOutbox outbox)
@@ -1478,6 +1558,7 @@ public sealed class GameMasterService
                 }
                 if (active.Immortal) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderImmortal, 0, GameMasterFrames.Toggle(false)));
                 if (active.Invisible) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderInvisible, 0, GameMasterFrames.Toggle(false)));
+                if (active.ColorChat) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderColorChat, 0, GameMasterFrames.Toggle(false)));
             }
             if (!tool) outbox.Orders.Add(new PartyOrder(characterId, GameMasterFrames.OrderSetGmAttribute, 0, GameMasterFrames.GmAttribute(false)));
         }

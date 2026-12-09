@@ -87,7 +87,7 @@ public sealed class ItemPriceBoard
                 if (node.Sum > CompactionThreshold)
                 {
                     node.Sum /= CompactionDivisor;
-                    node.Count = Math.Max(1, node.Count / CompactionDivisor);
+                    node.Count /= CompactionDivisor;
                 }
                 writer.Write(string.Create(CultureInfo.InvariantCulture, $"{itemId}|{node.Sum}|{node.Count}|{node.Average}|{node.Minimum}|{node.Maximum}\n"));
             }

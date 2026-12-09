@@ -75,6 +75,8 @@ public sealed class InMemoryCharStore : ICharStore
         return _byId.TryUpdate(characterId, updated, existing);
     }
 
+    public bool RecordCharacterLoad(ulong characterId) => _byId.ContainsKey(characterId);
+
     public IReadOnlyCollection<string> ForbiddenNames { get; set; } = Array.Empty<string>();
 
     public uint EditCharacter(ulong characterId, CharacterEdit edit) =>

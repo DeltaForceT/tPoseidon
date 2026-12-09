@@ -242,6 +242,66 @@ public sealed class PostgresCharStore : ICharStore
         return cmd.ExecuteNonQuery() == 1;
     }
 
+    public bool RecordCharacterLoad(ulong characterId)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        var character = unchecked((long)characterId);
+        bool firstLoadToday;
+        using (var read = new NpgsqlCommand(
+            "SELECT login_time < date_trunc('day', NOW()) FROM characters WHERE character_id = @c FOR UPDATE",
+            conn, tx))
+        {
+            read.Parameters.AddWithValue("c", character);
+            if (read.ExecuteScalar() is not bool due) return false;
+            firstLoadToday = due;
+        }
+        using (var stamp = new NpgsqlCommand("UPDATE characters SET login_time = NOW() WHERE character_id = @c", conn, tx))
+        {
+            stamp.Parameters.AddWithValue("c", character);
+            stamp.ExecuteNonQuery();
+        }
+        long? guildCode = null;
+        int joinPoint = 0;
+        using (var guild = new NpgsqlCommand(
+            "SELECT g.guild_code, g.guild_join_point FROM guild_member m JOIN guild g ON g.guild_code = m.guild_code WHERE m.char_uid = @c",
+            conn, tx))
+        {
+            guild.Parameters.AddWithValue("c", character);
+            using var reader = guild.ExecuteReader();
+            if (reader.Read())
+            {
+                guildCode = reader.GetInt64(0);
+                joinPoint = reader.GetInt16(1);
+            }
+        }
+        if (guildCode is long code)
+        {
+            if (firstLoadToday)
+            {
+                using var points = new NpgsqlCommand(
+                    "UPDATE guild SET guild_point = guild_point + 1, guild_point_increase = guild_point_increase + 1 WHERE guild_code = @g",
+                    conn, tx);
+                points.Parameters.AddWithValue("g", code);
+                points.ExecuteNonQuery();
+                using var history = new NpgsqlCommand(
+                    "INSERT INTO guild_point_history (char_uid, add_guild_point, created_at, history_type, guild_code) VALUES (@c, 1, NOW(), 1, @g)",
+                    conn, tx);
+                history.Parameters.AddWithValue("c", character);
+                history.Parameters.AddWithValue("g", code);
+                history.ExecuteNonQuery();
+            }
+            using var member = new NpgsqlCommand(
+                "UPDATE guild_member SET member_point = LEAST(member_point + @p, 99999) WHERE char_uid = @c",
+                conn, tx);
+            member.Parameters.AddWithValue("p", joinPoint);
+            member.Parameters.AddWithValue("c", character);
+            member.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return true;
+    }
+
     public uint EditCharacter(ulong characterId, CharacterEdit edit)
     {
         ArgumentNullException.ThrowIfNull(edit);

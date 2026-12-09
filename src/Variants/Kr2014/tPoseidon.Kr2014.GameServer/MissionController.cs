@@ -16,7 +16,8 @@ internal sealed class MissionController
     private readonly Func<IReadOnlyCollection<InGameSessionState>> _sessions;
     private readonly Func<MonsterEntity, byte[]> _spawnFrame;
     private readonly Func<ushort, byte[]> _despawnFrame;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<ushort, ushort, Opcode, byte[], Task> _sendToScene;
+    private readonly Func<InGameSessionState, ushort> _partyOf;
     private readonly Func<ushort, ushort, Task> _clearFloor;
     private readonly string _logTag;
     private readonly Random _rng = new();
@@ -24,7 +25,7 @@ internal sealed class MissionController
     public MissionController(
         Func<MissionTables> tables, Func<IQuestHistoryStore> history, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame,
-        Func<ushort, Opcode, byte[], Task> sendToMap, Func<ushort, ushort, Task> clearFloor, string logTag)
+        Func<ushort, ushort, Opcode, byte[], Task> sendToScene, Func<ushort, ushort, Task> clearFloor, Func<InGameSessionState, ushort> partyOf, string logTag)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _history = history ?? throw new ArgumentNullException(nameof(history));
@@ -33,7 +34,8 @@ internal sealed class MissionController
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _spawnFrame = spawnFrame ?? throw new ArgumentNullException(nameof(spawnFrame));
         _despawnFrame = despawnFrame ?? throw new ArgumentNullException(nameof(despawnFrame));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
+        _partyOf = partyOf ?? throw new ArgumentNullException(nameof(partyOf));
         _clearFloor = clearFloor ?? throw new ArgumentNullException(nameof(clearFloor));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
@@ -68,14 +70,15 @@ internal sealed class MissionController
             return;
         }
         var level = LevelOf(st);
-        var mapTaken = _sessions().Any(other => other.Mission is not null && other.Mission.Mission.PlayMapId == mission.PlayMapId);
+        var party = _partyOf(st);
+        var mapTaken = party != 0 && _sessions().Any(other => !ReferenceEquals(other, st) && other.Mission is not null
+            && other.Mission.Mission.PlayMapId == mission.PlayMapId && _partyOf(other) == party);
         var limitReached = LimitReached(st, mission);
         if (!MissionRules.InBand(mission, level) || limitReached || st.Mission is not null || st.IsDead || st.Trade is not null || mapTaken)
         {
             await RefuseAsync(st, $"mission {mission.Id} refused (level {level}, daily limit {(limitReached ? "reached" : "open")}, map {mission.PlayMapId} {(mapTaken ? "in use" : "free")})").ConfigureAwait(false);
             return;
         }
-        MissionDailyLimit.Record(_history(), character.CharacterId, mission, DateTime.UtcNow);
         st.MissionOffer = null;
         st.Mission = new MissionRun(mission, waves, st.MapId, st.PlayerX, st.PlayerY);
         await SendAsync(st, Opcode.S2C_MISSION_GUIDE_CLOSED, Array.Empty<byte>()).ConfigureAwait(false);
@@ -102,7 +105,8 @@ internal sealed class MissionController
             return;
         }
         if (run.Start(DateTimeOffset.UtcNow) is not { } wave) return;
-        await _clearFloor((ushort)run.Mission.PlayMapId, st.InstanceKey).ConfigureAwait(false);
+        run.SceneKey = st.InstanceKey;
+        await _clearFloor((ushort)run.Mission.PlayMapId, run.SceneKey).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MISSION_STARTED, Array.Empty<byte>()).ConfigureAwait(false);
         await SpawnAsync(run, wave).ConfigureAwait(false);
     }
@@ -128,6 +132,7 @@ internal sealed class MissionController
                 }
                 else
                 {
+                    if (st.Character is { } clearer) MissionDailyLimit.Record(_history(), clearer.CharacterId, run.Mission, DateTime.UtcNow);
                     await SendAsync(st, Opcode.S2C_MISSION_RESULT, new[] { MissionRules.Succeeded }).ConfigureAwait(false);
                     Log(st, $"mission {run.Mission.Id} cleared");
                 }
@@ -165,9 +170,9 @@ internal sealed class MissionController
                 Console.WriteLine($"{_logTag} [mission] map {mapId} has no place {regionId} for monster {monsterId}");
                 continue;
             }
-            if (_monsters.Spawn(monsterId, mapId, (ushort)place.X, (ushort)place.Y, null, null, regionId) is not { } monster) continue;
+            if (_monsters.Spawn(monsterId, mapId, (ushort)place.X, (ushort)place.Y, null, null, regionId, run.SceneKey) is not { } monster) continue;
             spawned.Add(monster.EntityId);
-            await _sendToMap(mapId, Opcode.NPC_SPAWN, _spawnFrame(monster)).ConfigureAwait(false);
+            await _sendToScene(mapId, run.SceneKey, Opcode.NPC_SPAWN, _spawnFrame(monster)).ConfigureAwait(false);
         }
         run.Spawned(spawned);
         Console.WriteLine($"{_logTag} [mission] mission {run.Mission.Id} wave {wave.Wave}: {spawned.Count} monsters");
@@ -179,7 +184,7 @@ internal sealed class MissionController
         foreach (var id in run.WaveMonsters.ToArray())
         {
             if (!_monsters.Remove(id)) continue;
-            await _sendToMap(mapId, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(id)).ConfigureAwait(false);
+            await _sendToScene(mapId, run.SceneKey, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(id)).ConfigureAwait(false);
         }
     }
 

@@ -32,7 +32,7 @@ public sealed record GuildMemberRow(
     int MemberPoint,
     DateTimeOffset JoinedAt,
     string Name,
-    DateTimeOffset? LastLogoutAt,
+    DateTimeOffset? LastLoginAt,
     string Alias,
     string GradeName,
     ushort Right);
@@ -454,7 +454,7 @@ public static class GuildFrames
             WriteText(w, member.Alias, MemberEditAliasLength, text);
             WriteText(w, ShortDate(member.JoinedAt), DateLength, text);
             WriteText(w, member.Name, CharacterNameLength, text);
-            WriteText(w, member.LastLogoutAt is { } loggedOut ? ShortDate(loggedOut) : string.Empty, DateLength, text);
+            WriteText(w, member.LastLoginAt is { } loggedOut ? ShortDate(loggedOut) : string.Empty, DateLength, text);
             WriteText(w, member.GradeName, MemberGradeNameLength, text);
             w.WriteUInt16(member.GradeIndex > MemberRightLastGrade ? (ushort)0 : member.Right);
             w.WriteZero(MemberEntryLength - MemberRightOffset - sizeof(ushort));

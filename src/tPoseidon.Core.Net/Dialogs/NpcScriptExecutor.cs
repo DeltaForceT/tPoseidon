@@ -1,5 +1,6 @@
 using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
+using tPoseidon.Core.Game;
 using tPoseidon.Core.Game.Items;
 using tPoseidon.Core.Game.Monsters;
 using tPoseidon.Core.Game.Progression;
@@ -22,6 +23,9 @@ public sealed record NpcScriptCatalogs
     public required IMonsterQuestResultTables MonsterQuestResults { get; init; }
     public IRandomResultTables RandomResults { get; init; } = InMemoryRandomResultLookup.Empty;
     public IReadOnlyDictionary<int, PreCheckInfoEntry> PreChecks { get; init; } = new Dictionary<int, PreCheckInfoEntry>();
+    public IReadOnlyDictionary<int, NpcLevelMessageEntry> GreetingLevelBands { get; init; } = new Dictionary<int, NpcLevelMessageEntry>();
+    public IReadOnlyDictionary<int, PreCheckSkillEntry> GreetingSkillTables { get; init; } = new Dictionary<int, PreCheckSkillEntry>();
+    public IReadOnlyDictionary<int, IReadOnlyList<QuestItemInfoEntry>> QuestItemRefines { get; init; } = new Dictionary<int, IReadOnlyList<QuestItemInfoEntry>>();
     public IMonsterQuestResultTables PartyQuestResults { get; init; } = new InMemoryMonsterQuestResultLookup(Array.Empty<MonsterQuestResultEntry>());
     public required INpcMsgLookup NpcMessages { get; init; }
     public required IItemParamLookup Items { get; init; }
@@ -93,9 +97,12 @@ public sealed record NpcScriptPlayer
     public Func<IReadOnlyList<ushort>, CancellationToken, Task<int>>? MissionCheck { get; init; }
     public Func<IReadOnlyList<ushort>, CancellationToken, Task<int>>? HarconDefEnter { get; init; }
     public Func<int, CancellationToken, Task<int>>? OpenHarconShop { get; init; }
+    public Func<CancellationToken, Task<int>>? JumpCheck { get; init; }
+    public Func<CancellationToken, Task<int>>? JumpDo { get; init; }
     public Func<int, CancellationToken, Task>? SummonMonsters { get; init; }
     public Func<int, CancellationToken, Task<int>>? StartNpcSkill { get; init; }
     public Func<ushort, CancellationToken, Task<int?>>? ZoneUserCount { get; init; }
+    public Func<int>? Condition { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<BossKillRecord>?>>? LatestBossKills { get; init; }
 
     public Func<int, IReadOnlyList<ushort>, NpcEntity?, CancellationToken, Task<int>>? HarconPlay { get; init; }
@@ -330,24 +337,39 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         _npcEntityId = 0;
     }
 
-    public Task ShowMessageAsync(ushort entityId, int index, CancellationToken ct)
+    public async Task ShowMessageAsync(ushort entityId, int index, CancellationToken ct)
     {
-        if (!IsEngagedWith(entityId)) return Task.CompletedTask;
-        return SendMessageAsync(index, QuestInSlot(0) ?? 0, ct);
+        if (await RejectedAsync(entityId, $"message {index}", ct).ConfigureAwait(false)) return;
+        await SendMessageAsync(index, QuestInSlot(0) ?? 0, ct).ConfigureAwait(false);
+    }
+
+    private async Task<bool> RejectedAsync(ushort entityId, string request, CancellationToken ct)
+    {
+        if (_talk is null)
+        {
+            await SendAsync(Opcode.S2C_NPC_DIALOG_REFUSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
+            Console.WriteLine($"{_logTag} {_ctx.Remote}   {request} for 0x{entityId:X4}: no NPC is being talked to; refused");
+            return true;
+        }
+        if (_npcEntityId == entityId) return false;
+        Console.Error.WriteLine($"{_logTag} {_ctx.Remote}   {request} for 0x{entityId:X4} while talking to 0x{_npcEntityId:X4}: npc is illegal; disconnected");
+        _ctx.Session.Abort();
+        return true;
     }
 
     public async Task CallAsync(ushort entityId, uint functionId, IReadOnlyList<ushort> args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (!IsEngagedWith(entityId))
-        {
-            await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
-            Console.WriteLine($"{_logTag} {_ctx.Remote}   script function {functionId} for 0x{entityId:X4}: not talking to it; dialog closed");
-            return;
-        }
+        if (await RejectedAsync(entityId, $"script function {functionId}", ct).ConfigureAwait(false)) return;
         var call = NpcScript.Classify(functionId);
         var questId = QuestInSlot(call.Operation is NpcScriptOperation.QuestActive or NpcScriptOperation.ScenarioQuestActive ? 0 : call.Slot) ?? 0;
         Console.WriteLine($"{_logTag} {_ctx.Remote}   script function {functionId} ({call.Operation}, slot {call.Slot}, quest {questId}) args [{string.Join(",", args)}]");
+        if (NpcScriptGates.Of(functionId) is { } gate && NpcScriptGates.Holds(gate, _player.Condition?.Invoke() ?? 0))
+        {
+            Console.WriteLine($"{_logTag} {_ctx.Remote}   script function {functionId} refused by the held condition 0x{(uint)(_player.Condition?.Invoke() ?? 0):X}");
+            if (gate.HitResult != NpcScriptGates.Silent) await FinishAsync(gate.HitResult, args, questId, ct).ConfigureAwait(false);
+            return;
+        }
         int result;
         switch (call.Operation)
         {
@@ -367,15 +389,19 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = await QuestCheckAsync(call.Slot, args, QuestTypes.Scenario, ct).ConfigureAwait(false);
                 break;
             case NpcScriptOperation.QuestAccept:
-            case NpcScriptOperation.QuestContinue:
                 result = await QuestAcceptAsync(call.Slot, args, QuestTypes.Normal, oncePerDay: false, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.QuestContinue:
+                result = ContinueResult(await QuestAcceptAsync(call.Slot, args, QuestTypes.Normal, oncePerDay: false, ct).ConfigureAwait(false));
                 break;
             case NpcScriptOperation.QuestAcceptOncePerDay:
                 result = await QuestAcceptAsync(call.Slot, args, QuestTypes.Normal, oncePerDay: true, ct).ConfigureAwait(false);
                 break;
             case NpcScriptOperation.ScenarioQuestAccept:
-            case NpcScriptOperation.ScenarioQuestContinue:
                 result = await QuestAcceptAsync(call.Slot, args, QuestTypes.Scenario, oncePerDay: false, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.ScenarioQuestContinue:
+                result = ContinueResult(await QuestAcceptAsync(call.Slot, args, QuestTypes.Scenario, oncePerDay: false, ct).ConfigureAwait(false));
                 break;
             case NpcScriptOperation.QuestComplete:
             case NpcScriptOperation.QuestCompleteWithoutHistory:
@@ -404,8 +430,10 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = await MonsterQuestCheckAsync(call.Slot, args, ct).ConfigureAwait(false);
                 break;
             case NpcScriptOperation.MonsterQuestAccept:
-            case NpcScriptOperation.MonsterQuestContinue:
                 result = await MonsterQuestAcceptAsync(call.Slot, args, oncePerDay: false, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.MonsterQuestContinue:
+                result = ContinueResult(await MonsterQuestAcceptAsync(call.Slot, args, oncePerDay: false, ct).ConfigureAwait(false));
                 break;
             case NpcScriptOperation.MonsterQuestAcceptOncePerDay:
                 result = await MonsterQuestAcceptAsync(call.Slot, args, oncePerDay: true, ct).ConfigureAwait(false);
@@ -450,7 +478,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                     result = NpcScript.Refused;
                     break;
                 }
-                lock (_rng) result = _rng.Next(NpcScript.RandomMessageArgs) + 1;
+                lock (_rng) result = KrRand.Below(_rng, NpcScript.RandomMessageArgs) + 1;
                 break;
             case NpcScriptOperation.CheckGender:
                 result = _player.Character() is { } gendered
@@ -618,6 +646,12 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                     return;
                 }
                 break;
+            case NpcScriptOperation.JumpCheck:
+                result = _player.JumpCheck is { } jumpCheck ? await jumpCheck(ct).ConfigureAwait(false) : NpcScript.Refused;
+                break;
+            case NpcScriptOperation.JumpDo:
+                result = _player.JumpDo is { } jumpDo ? await jumpDo(ct).ConfigureAwait(false) : NpcScript.Refused;
+                break;
             case NpcScriptOperation.HarconPlay:
                 result = _player.HarconPlay is { } harconPlay ? await harconPlay(call.Slot, args, _npc, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
@@ -629,6 +663,13 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 break;
             case NpcScriptOperation.MonsterQuestZoneRank:
                 result = await ZoneRankAsync(ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.MonsterQuestAllRank:
+                result = await AllRankAsync(ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TakeGelder:
+            case NpcScriptOperation.GiveGelder:
+                result = await NpcGelderAsync(call.Operation == NpcScriptOperation.GiveGelder, ct).ConfigureAwait(false);
                 break;
             case NpcScriptOperation.Couple:
                 result = _player.CoupleFunction is { } coupleFunction ? await coupleFunction(call.Slot, ct).ConfigureAwait(false) : NpcScript.Refused;
@@ -757,16 +798,18 @@ public sealed partial class NpcScriptExecutor : IJobQuests
 
     public async Task ParamCallAsync(NpcParamScriptRequest request, CancellationToken ct)
     {
-        if (!IsEngagedWith(request.NpcEntityId))
-        {
-            Console.WriteLine($"{_logTag} {_ctx.Remote}   parameter script function {request.FunctionId} for 0x{request.NpcEntityId:X4} ignored: not talking to it");
-            return;
-        }
+        if (await RejectedAsync(request.NpcEntityId, $"parameter script function {request.FunctionId}", ct).ConfigureAwait(false)) return;
         Console.WriteLine($"{_logTag} {_ctx.Remote}   parameter script function {request.FunctionId} with {request.Parameters.Count} parameters, args [{string.Join(",", request.Args)}]");
         if (NpcScript.Classify(request.FunctionId).Operation == NpcScriptOperation.Exit)
         {
             await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
             Close();
+            return;
+        }
+        if (NpcScriptGates.ForParameterScript(request.FunctionId) is { } paramGate && NpcScriptGates.Holds(paramGate, _player.Condition?.Invoke() ?? 0))
+        {
+            Console.WriteLine($"{_logTag} {_ctx.Remote}   parameter script function {request.FunctionId} refused by the held condition");
+            await FinishAsync(paramGate.HitResult, request.Args, questId: 0, ct).ConfigureAwait(false);
             return;
         }
         if (request.FunctionId == SkillQuestRules.CheckFunction)
@@ -1202,7 +1245,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         {
             if (Money < quest.SrcGelder) return 5;
             if (Arg(args, 1) is not ushort allowedMessage || Arg(args, 4) is not ushort refusedMessage) return NpcScript.Refused;
-            var allowed = HistoryCount(characterId, type, questId) < QuestRules.MaxCountOf(quest);
+            var allowed = QuestRules.CanTake(HistoryCount(characterId, type, questId), QuestRules.MaxCountOf(quest));
             await SendMessageAsync(allowed ? allowedMessage : refusedMessage, questId, ct).ConfigureAwait(false);
             return NpcScript.Pending;
         }
@@ -1215,6 +1258,8 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         }
         return HoldsRequiredItems(characterId, quest, type) ? 2 : 3;
     }
+
+    private static int ContinueResult(int acceptResult) => acceptResult == NpcScript.Pending ? NpcScript.Pending : NpcScript.Refused;
 
     private async Task<int> QuestAcceptAsync(int slot, IReadOnlyList<ushort> args, byte type, bool oncePerDay, CancellationToken ct)
     {
@@ -1236,8 +1281,9 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 return NpcScript.Pending;
             }
         }
+        if (_stores.Quests.CountActiveOfType(characterId, type) >= QuestRules.MaxActivePerType) return NpcScript.Refused;
         var history = HistoryCount(characterId, type, questId);
-        if (history >= QuestRules.MaxCountOf(quest)) return NpcScript.Refused;
+        if (!QuestRules.CanTake(history, QuestRules.MaxCountOf(quest))) return NpcScript.Refused;
         var count = Math.Min(history + 1, HistoryCap);
         _stores.Quests.AddActive(new Quest
         {
@@ -1262,7 +1308,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         if (_stores.Quests.FindActive(characterId, type, questId, monsterId: 0) is not { } entry) return NpcScript.Refused;
         if (type == QuestTypes.Scenario && !QuestRules.IsLevelValid(quest, Level)) return 4;
         var rows = _catalogs.QuestResults.RowsOf(quest.ResultTable);
-        var required = QuestTurnIn.Required(quest, _catalogs.Items);
+        var required = RefinedRequired(quest);
         var bag = _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
         QuestResultEntry? row;
         if (type != QuestTypes.Scenario && quest.Options == QuestRules.UserChoiceOption)
@@ -1387,7 +1433,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 var grade = MonsterQuests.GradeForLevel(grades, Level);
                 if (grade == MonsterQuests.NoGrade || !MonsterQuests.IsLevelValid(quest, Level)) return 5;
                 if (Arg(args, 1) is not ushort allowedMessage || Arg(args, 4) is not ushort refusedMessage) return NpcScript.Refused;
-                var allowed = MonsterHistoryCount(characterId, questId, grades[grade].Monster) < MonsterQuests.MaxCountOf(quest);
+                var allowed = MonsterQuests.CanTake(MonsterHistoryCount(characterId, questId, grades[grade].Monster), MonsterQuests.MaxCountOf(quest));
                 sendMessage = allowed ? allowedMessage : refusedMessage;
             }
             else if (MonsterQuests.MaxCountOf(quest) < entry.Count)
@@ -1495,7 +1541,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
             }
         }
         var history = MonsterHistoryCount(characterId, questId, monster);
-        if (history >= MonsterQuests.MaxCountOf(quest)) return NpcScript.Refused;
+        if (!MonsterQuests.CanTake(history, MonsterQuests.MaxCountOf(quest))) return NpcScript.Refused;
         var count = Math.Min(history + 1, HistoryCap);
         _stores.Quests.AddActive(new Quest
         {
@@ -1761,7 +1807,19 @@ public sealed partial class NpcScriptExecutor : IJobQuests
     {
         var argument = talk.PreCheckArg;
         if (talk.PreCheckType == NpcGreeting.Always) return 0;
+        if (talk.PreCheckType == NpcPreCheck.GreetingSkillTable)
+        {
+            if (argument == 0) return 0;
+            _catalogs.GreetingSkillTables.TryGetValue(argument, out var skillTable);
+            if (skillTable is null) Console.WriteLine($"{_logTag} {_ctx.Remote}   PreCheckSkill row {argument} does not exist; message 0 used");
+            return NpcPreCheck.SkillMessage(skillTable, _player.Skills());
+        }
         if (argument == 0) return talk.PreCheckNo;
+        if (talk.PreCheckType == NpcPreCheck.GreetingLevelBands)
+        {
+            _catalogs.GreetingLevelBands.TryGetValue(argument, out var levelBands);
+            return NpcPreCheck.LevelMessage(levelBands, Level, talk.PreCheckNo);
+        }
         if (talk.PreCheckType == NpcPreCheck.GreetingMultiCheck) return MultiCheckIndex(characterId, argument);
         bool? passed = GreetingHolds(characterId, talk.PreCheckType, argument);
         if (passed is null)
@@ -1782,6 +1840,16 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         _ => null,
     };
 
+    private bool? PreCheckClauseHolds(ulong characterId, int type, int argument) => type switch
+    {
+        NpcPreCheckClause.QuestDone => HistoryCount(characterId, QuestTypes.Normal, argument) >= 1,
+        NpcPreCheckClause.QuestActive => IsNormalListActive(argument),
+        NpcPreCheckClause.ItemHeld => _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory).Any(item => item.ItemIndex == argument),
+        NpcPreCheckClause.FTypeIs => _player.Character() is { } character && StatGrowth.TypeIndexOf(character.FType) == argument,
+        NpcPreCheckClause.ScenarioQuestDone => HistoryCount(characterId, QuestTypes.Scenario, argument) >= 1,
+        _ => null,
+    };
+
     private int MultiCheckIndex(ulong characterId, int checkId)
     {
         if (!_catalogs.PreChecks.TryGetValue(checkId, out var entry))
@@ -1791,15 +1859,19 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         }
         return NpcPreCheck.Evaluate(entry, clause =>
         {
-            if (GreetingHolds(characterId, clause.Type, clause.Argument) is { } held) return held;
-            Console.WriteLine($"{_logTag} {_ctx.Remote}   PreCheckInfo row {checkId} clause type {clause.Type} is not implemented; it does not hold");
+            if (PreCheckClauseHolds(characterId, clause.Type, clause.Argument) is { } held) return held;
+            Console.WriteLine($"{_logTag} {_ctx.Remote}   PreCheckInfo row {checkId} clause type {clause.Type} does not hold");
             return false;
         });
     }
 
+    private IReadOnlyList<RequiredItem> RefinedRequired(QuestInfoEntry quest) =>
+        QuestTurnIn.WithRefineLevels(QuestTurnIn.Required(quest, _catalogs.Items),
+            _catalogs.QuestItemRefines.TryGetValue(quest.Id, out var refines) ? refines : Array.Empty<QuestItemInfoEntry>());
+
     private bool HoldsRequiredItems(ulong characterId, QuestInfoEntry quest, byte type)
     {
-        var required = QuestTurnIn.Required(quest, _catalogs.Items);
+        var required = type is QuestTypes.Normal or QuestTypes.Scenario ? RefinedRequired(quest) : QuestTurnIn.Required(quest, _catalogs.Items);
         var bag = _stores.Items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
         if (type == QuestTypes.Normal && quest.Options == QuestRules.UserChoiceOption)
         {
@@ -1822,7 +1894,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         if (rowItems is null) return Array.Empty<RewardItem>();
         var all = QuestRules.RewardItems(rowItems, _catalogs.Items);
         if (rowType == 0 || all.Count < 2) return all;
-        lock (_rng) return new[] { all[_rng.Next(all.Count)] };
+        lock (_rng) return new[] { QuestRules.PickOne(all, _rng) };
     }
 
     private IReadOnlyList<RewardItem>? Rewards(IEnumerable<(int ItemIndex, int Count)>? rowItems, int rowType, IReadOnlyList<int>? randomTables)
@@ -1830,7 +1902,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         var fixedRewards = Rewards(rowItems, rowType);
         if (randomTables is null or { Count: 0 }) return fixedRewards;
         IReadOnlyList<RewardItem>? drawn;
-        lock (_rng) drawn = QuestRandomRewards.Draw(randomTables, rowType, _catalogs.RandomResults, _rng.Next);
+        lock (_rng) drawn = QuestRandomRewards.Draw(randomTables, rowType, _catalogs.RandomResults, limit => KrRand.Below(_rng, limit));
         return drawn is null ? null : fixedRewards.Concat(drawn).ToList();
     }
 
@@ -1909,6 +1981,36 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         return 1;
     }
 
+    private async Task<int> AllRankAsync(CancellationToken ct)
+    {
+        var quests = _catalogs.MonsterQuests.All().Select(quest => (quest.Id, quest.Name)).ToList();
+        await SendAsync(NpcFunctionFrames.MonsterQuestRankQuests, QuestFrames.AllRankQuests(quests), ct).ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_ctx.Remote}   monster quest rank window with {quests.Count} quests");
+        return 1;
+    }
+
+    private async Task<int> NpcGelderAsync(bool given, CancellationToken ct)
+    {
+        if (_talk is null || _npc is not { } npc || _player.Stats() is not { } stats) return NpcScript.Refused;
+        var amount = given ? _talk.GiveGelder : _talk.TakeGelder;
+        if (amount < 0) return NpcScript.Refused;
+        if (given)
+        {
+            var total = stats.Money + amount;
+            if (total < 0 || total > NpcFunctionRules.GelderCap) return 2;
+            stats.GrantMoney(amount, StatChangeSource.Quest);
+        }
+        else
+        {
+            if (stats.Money < amount) return 2;
+            stats.GrantMoney(-amount, StatChangeSource.Quest);
+        }
+        await SendAsync(Opcode.S2C_MONEY, GroundItemFrames.Money(stats.Money), ct).ConfigureAwait(false);
+        await SendAsync(NpcFunctionFrames.GelderChanged, NpcFunctionFrames.GelderChange(npc.ChrType, given, amount, stats.Money), ct).ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_ctx.Remote}   NPC {(given ? "gives" : "takes")} {amount} gelder");
+        return 1;
+    }
+
     private int ItemStatCheck(int column)
     {
         if (_talk is not { } talk || column >= talk.ItemStatIds.Count || CharacterId is not ulong characterId) return NpcScript.Refused;
@@ -1946,7 +2048,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
     {
         if (args.Count < NpcCheckRules.RandomMoveZones) return NpcScript.Refused;
         int pick;
-        lock (_rng) pick = _rng.Next(NpcCheckRules.RandomMoveZones);
+        lock (_rng) pick = KrRand.Below(_rng, NpcCheckRules.RandomMoveZones);
         var zone = args[pick];
         Console.WriteLine($"{_logTag} {_ctx.Remote}   random move to zone {zone}");
         if (TeleportRules.IsZone(zone) && ZoneChangeRequested is { } move)
@@ -2143,8 +2245,6 @@ public sealed partial class NpcScriptExecutor : IJobQuests
 
     private static ushort? Arg(IReadOnlyList<ushort> args, int position) =>
         position >= 1 && position <= args.Count && args[position - 1] >= 1 ? args[position - 1] : null;
-
-    private bool IsEngagedWith(ushort entityId) => _talk is not null && _npcEntityId == entityId;
 
     private ulong? CharacterId => _player.Character()?.CharacterId;
 

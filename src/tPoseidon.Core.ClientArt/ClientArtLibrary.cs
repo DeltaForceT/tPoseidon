@@ -7,6 +7,7 @@ public sealed class ClientArtLibrary
     public const int PictureLimit = 4096;
     public const int OpenFileLimit = 8;
     private const int SpriteFrame = -1;
+    private const int FirstImageFrame = -2;
 
     private readonly string _clientFolder;
     private readonly Action<string> _unreadable;
@@ -31,11 +32,19 @@ public sealed class ClientArtLibrary
         return frame < 0 ? null : Fetch(file, frame);
     }
 
+    public ClientPicture? Image(string file, int index)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return index < 0 ? null : Fetch(file, ImageFrame(index));
+    }
+
     public ClientPicture? Sprite(string file)
     {
         ArgumentNullException.ThrowIfNull(file);
         return Fetch(file, SpriteFrame);
     }
+
+    private static int ImageFrame(int index) => FirstImageFrame - index;
 
     private ClientPicture? Fetch(string file, int frame)
     {
@@ -68,7 +77,7 @@ public sealed class ClientArtLibrary
         try
         {
             var sprite = Open(file);
-            return frame == SpriteFrame ? sprite.ReadStanding() : sprite.ReadBundle(frame);
+            return frame == SpriteFrame ? sprite.ReadStanding() : frame <= FirstImageFrame ? sprite.ReadImage(FirstImageFrame - frame) : sprite.ReadBundle(frame);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

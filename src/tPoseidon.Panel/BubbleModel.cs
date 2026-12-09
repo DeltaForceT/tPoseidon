@@ -105,6 +105,7 @@ public static class BubbleCatalog
     public const string RestartAll = "restart-all";
     public const string Logs = "logs";
     public const string GameMaster = "game-master";
+    public const string Shops = "shops";
     public const string Language = "language";
     public const string Play = "play";
     public const string ShareFile = "share-file";
@@ -136,6 +137,7 @@ public static class BubbleCatalog
             new BubbleGroup("Game",
             [
                 new BubbleTool(GameMaster, Glyph.Admin, "Game master tools: players, spawns, events, guilds and GM accounts", always, Sync(_ => tools.OpenGameMaster()), true),
+                new BubbleTool(Shops, Glyph.Shop, "Shops: what every NPC seller on every map sells and at which prices, and the My Shop goods", setUp, Sync(_ => tools.OpenShops()), true),
                 new BubbleTool(Language, Glyph.Language, "Client language", setUp, Sync(tools.OpenLanguageMenu), false),
                 new BubbleTool(Play, Glyph.Client, "Launch the game client", setUp, Sync(_ => tools.Host.LaunchClient()), false),
             ]),

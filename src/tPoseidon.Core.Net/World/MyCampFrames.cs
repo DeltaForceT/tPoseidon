@@ -336,13 +336,17 @@ public static class MyCampFrames
         }
     }
 
-    public static bool TryReadChatInfo(ReadOnlySpan<byte> payload, Encoding text, out MyCampChatInfo chat)
+    public static bool TryReadChatInfo(ReadOnlySpan<byte> payload, Encoding text, out MyCampChatInfo chat) =>
+        TryReadChatInfo(payload, text, out _, out chat);
+
+    public static bool TryReadChatInfo(ReadOnlySpan<byte> payload, Encoding text, out ushort objectId, out MyCampChatInfo chat)
     {
         chat = default;
+        objectId = 0;
         try
         {
             var r = new PacketReader(payload);
-            r.ReadUInt16();
+            objectId = r.ReadUInt16();
             chat = ReadChat(ref r, text);
             return true;
         }
@@ -382,7 +386,7 @@ public static class MyCampFrames
 
     private static MyCampChatInfo ReadChat(ref PacketReader r, Encoding text)
     {
-        var title = r.ReadNulTerminated(text);
+        var title = MyCampRules.FitText(r.ReadNulTerminated(text), text);
         var max = r.ReadByte();
         var hasPassword = r.ReadByte() == 1;
         var password = hasPassword ? r.ReadNulTerminated(text) : string.Empty;

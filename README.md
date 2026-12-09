@@ -39,7 +39,7 @@ tPoseidon is in beta. These are the rules that matter. The full text is in [BETA
 
 ## Where it stands
 
-**Latest release: [0.91.5-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.91.5-beta)** (2026-12-08): the full check of items against the KR Server (Recycle Robot coupons, guardian seed and slot items, decompose, timed items, item use rules) and the MyCamp guest fix. Next: 0.92.0-beta with PvP, GM tools, mail and chat, storage, and trade and shops. No database change. Every change is in the [CHANGELOG](CHANGELOG.md).
+**Latest release: [0.92.0-beta](https://github.com/DeltaForceT/tPoseidon/releases/tag/v0.92.0-beta)** (2026-12-09): the Shops window in the control panel, the Jump Up event as a server option, GM coloured chat, and the full check of PvP, GM tools, mail and chat, storage, trade and shops, guilds and My Camp, quests and missions, and movement. Database change: migrations 100-102. Next: the full check of skills. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 You can make a character and play through a good part of the game, but you will hit bugs and missing systems. [docs/beta/SYSTEMS.md](docs/beta/SYSTEMS.md) lists what works, what is built but needs testing, and what isn't built yet. Read it before you start. When something breaks, [How to report a bug](docs/beta/how-to-report-a-bug.md) explains what I need from you.
 

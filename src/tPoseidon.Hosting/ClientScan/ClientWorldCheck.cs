@@ -22,12 +22,6 @@ public sealed class ClientWorldCheck : IClientCheck
         new("map_sq10_02.md3", 1, 136),
     ];
 
-    private static readonly IReadOnlyList<OriginalPointGap> OriginalPointGaps =
-    [
-        new("map_sq00_14t.md3", MapPointTypes.SkillShop, 8, "its point 8 is stored with type 0 at 609,575, next to where the NPC stands"),
-        new("map_fd28d.md3", MapPointTypes.Npc, 102, "the map file has points 100, 101 and 103 to 110 but no 102"),
-    ];
-
     private readonly ClientPatchCatalog _catalog;
     private readonly IReadOnlyList<LibConfigRowFix> _rowFixes;
 
@@ -73,8 +67,6 @@ public sealed class ClientWorldCheck : IClientCheck
     }
 
     private sealed record OriginalPortalGap(string MapFile, int PortalId, int Destination);
-
-    private sealed record OriginalPointGap(string MapFile, int PointType, int PointId, string Detail);
 
     private static bool SameFile(string md3FileName, string file) =>
         string.Equals(Path.GetFileName(md3FileName.Replace('\\', '/')), file, StringComparison.OrdinalIgnoreCase);
@@ -241,7 +233,7 @@ public sealed class ClientWorldCheck : IClientCheck
         {
             if (!_maps[map.Id].Points.Any(point => point.Type == pointType && point.Id == posId))
             {
-                if (OriginalPointGaps.FirstOrDefault(gap => SameFile(map.Md3FileName, gap.MapFile) && gap.PointType == pointType && gap.PointId == posId) is { } gap)
+                if (tPoseidon.Core.LibConfig.OriginalPointGaps.All.FirstOrDefault(gap => tPoseidon.Core.LibConfig.OriginalPointGaps.Matches(gap, map.Md3FileName, pointType, posId)) is { } gap)
                 {
                     Add(map, ScanStatus.Info, $"{kind} {type} has no point {posId} (type {pointType}) in the map file; {gap.Detail}. The original client file is the same, and the original server also puts this NPC at {NpcPoint.Origin().X:0},{NpcPoint.Origin().Y:0}. Nothing to fix.");
                     CheckArt(map, kind, type);

@@ -3,13 +3,21 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Quests;
 
-public readonly record struct RequiredItem(int ItemId, int Count);
+public readonly record struct RequiredItem(int ItemId, int Count, int RefineLevel = 0);
 
 public readonly record struct UserChoice(int Index, RequiredItem Item);
 
 public static class QuestTurnIn
 {
     public const int SingleOnlyOption = 0x1;
+
+    public static IReadOnlyList<RequiredItem> WithRefineLevels(IReadOnlyList<RequiredItem> required, IReadOnlyList<QuestItemInfoEntry> refines)
+    {
+        ArgumentNullException.ThrowIfNull(required);
+        ArgumentNullException.ThrowIfNull(refines);
+        if (refines.Count == 0) return required;
+        return required.Select(item => refines.FirstOrDefault(refine => refine.ItemId == item.ItemId) is { } match ? item with { RefineLevel = match.RefineLevel } : item).ToList();
+    }
 
     public static IReadOnlyList<RequiredItem> Required(QuestInfoEntry quest, IItemParamLookup items)
     {
@@ -31,7 +39,9 @@ public static class QuestTurnIn
         if (required.Count < 1) return null;
         foreach (var held in bag)
         {
-            if (held.ItemIndex == required.ItemId && held.Stack >= required.Count) return held;
+            if (held.ItemIndex != required.ItemId || held.Stack < required.Count) continue;
+            if (required.RefineLevel != 0 && (held.ItemClass != Item.RareClass || held.RefineLevel != required.RefineLevel)) continue;
+            return held;
         }
         return null;
     }

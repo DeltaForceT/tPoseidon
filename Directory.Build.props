@@ -11,7 +11,7 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <AnalysisMode>Recommended</AnalysisMode>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>0.91.5-beta</Version>
+    <Version>0.92.0-beta</Version>
     <ReleaseLine>1.0.0.0</ReleaseLine>
     <AssemblyVersion>$(ReleaseLine)</AssemblyVersion>
     <Deterministic>true</Deterministic>

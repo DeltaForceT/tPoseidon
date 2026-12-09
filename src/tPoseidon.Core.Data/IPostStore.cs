@@ -24,7 +24,8 @@ public static class PostRules
     public const byte SentList = 1;
     public const byte GiftList = 2;
 
-    public const int DailySendLimit = 25;
+    public const int DailySendLimit = 5;
+    public const int SendLimitReached = 105;
     public const int InboxLimit = 100;
     public const int MaxMoney = 500_000_000;
     public const int ListRows = 100;
@@ -36,6 +37,10 @@ public static class PostRules
     public const short KeepDay = 2;
 
     public const int Ok = 0;
+    public const int SenderUnavailable = 105;
+    public const int WalletUnavailable = 107;
+    public const int NotEnoughMoney = 108;
+    public const int MoneyOverflow = 110;
     public const int Failed = 50000;
 }
 

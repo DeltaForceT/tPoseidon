@@ -72,6 +72,7 @@ IItemRechargeStore? itemRechargeStore = null;
 IUniqueItemStore? uniqueItemStore = null;
 ISoulStore? soulStore = null;
 IShadowBonusStore? shadowBonusStore = null;
+IJumpUpStore? jumpUpStore = null;
 IMegaphoneQueueStore megaphoneStore = new InMemoryMegaphoneQueueStore();
 Func<string> islandName = () => string.Empty;
 try
@@ -98,6 +99,7 @@ try
     itemRechargeStore = new PostgresItemRechargeStore(pg.DataSource);
     uniqueItemStore = new PostgresUniqueItemStore(pg.DataSource);
     soulStore = new PostgresSoulStore(pg.DataSource);
+    jumpUpStore = new PostgresJumpUpStore(pg.DataSource);
     shadowBonusStore = new PostgresShadowBonusStore(pg.DataSource);
     megaphoneStore = new PostgresMegaphoneQueueStore(pg.DataSource);
     var serverRegistry = new PostgresServerRegistryStore(pg.DataSource);
@@ -118,7 +120,7 @@ var dispatcher = new InterServerDispatcher(masterContext)
     .Register(
         new[] { InterServerOpcode.McmdPrepareEnteringZoneAckOk, InterServerOpcode.McmdPrepareEnteringZoneAckCancel },
         new PrepareEnteringZoneAckRelayHandler())
-    .Register(InterServerOpcode.McmdLeaveZoneAckOk, new LeaveZoneAckHandler())
+    .Register(InterServerOpcode.McmdLeaveZoneAckOk, new LeaveZoneAckHandler(charStore))
     .Register(ZoneUserCountHandler.Requests, new ZoneUserCountHandler())
     .Register(InterServerOpcode.EnterZoneDoneAck, new EnterZoneDoneAckHandler())
     .Register(
@@ -146,6 +148,10 @@ if (tradeStore is not null)
 if (guardianStore is not null)
 {
     dispatcher.Register(GuardianHandler.Requests, new GuardianHandler(guardianStore));
+}
+if (jumpUpStore is not null)
+{
+    dispatcher.Register(JumpUpHandler.Requests, new JumpUpHandler(jumpUpStore));
 }
 if (honorTitleStore is not null)
 {

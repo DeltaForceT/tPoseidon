@@ -92,6 +92,7 @@ public static class UpdateChannel
 
     private static LauncherManifest Build(InstallPaths paths, HostSettings settings)
     {
+        ClientGoodsStep.Refresh(paths, settings);
         try
         {
             return ManifestBuilder.Build(paths.Updates, settings.Launch.WorldName, BuildIdentity.Current.Version);

@@ -6,6 +6,7 @@ using tPoseidon.Core.Game.Warp;
 using tPoseidon.Core.LibConfig;
 using tPoseidon.Core.Net.Dialogs;
 using tPoseidon.Core.Net.World;
+using tPoseidon.Core.Net.Social;
 
 internal sealed class MyCampController : IDisposable
 {
@@ -100,6 +101,7 @@ internal sealed class MyCampController : IDisposable
         shell.LoadLayout(Records(shell, guest: false));
         shell.Timers.Load(TimedItems(shell));
         lock (_byOwner) _byOwner[character.CharacterId] = shell;
+        await ReleasePetAsync(st).ConfigureAwait(false);
         await _sendToOthersOnMap(st, Opcode.S2C_PLAYER_LEFT_MAP, MyCampFrames.ObjectId(st.PlayerEntityId)).ConfigureAwait(false);
         st.MyCampReturn = (st.MapId, st.PlayerX, st.PlayerY);
         st.MapId = shell.ShellZone;
@@ -114,6 +116,7 @@ internal sealed class MyCampController : IDisposable
     public Task OwnerReadyAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
         if (ShellOfOwner(st) is not { } shell || payload.Length < 6) return;
+        if (BitConverter.ToUInt16(payload.Span[..2]) != st.PlayerEntityId) return;
         st.PlayerX = (ushort)BitConverter.ToInt16(payload.Span[2..4]);
         st.PlayerY = (ushort)BitConverter.ToInt16(payload.Span[4..6]);
         shell.SetStart(st.PlayerX, st.PlayerY);
@@ -137,6 +140,12 @@ internal sealed class MyCampController : IDisposable
         }
     });
 
+    public Task TransferFirstAsync(InGameSessionState st) => Locked(async () =>
+    {
+        if (st.Character is not { } character || !_transfers.TryGetValue(character.CharacterId, out var transfer)) return;
+        await SendAsync(st, Opcode.S2C_MYCAMP_ITEMS, MyCampFrames.Items(transfer.NextChunk(MyCampRules.TransferChunkBytes))).ConfigureAwait(false);
+    });
+
     public Task TransferNextAsync(InGameSessionState st) => Locked(async () =>
     {
         if (st.Character is not { } character || !_transfers.TryGetValue(character.CharacterId, out var transfer)) return;
@@ -152,7 +161,13 @@ internal sealed class MyCampController : IDisposable
     {
         if (st.Character is not { } character) return;
         var slot = SlotOf(character.CharacterId);
-        var records = Records(character.OwnerAccountId, slot?.SlotCode, guest: false);
+        if (slot is null)
+        {
+            await SendAsync(st, Opcode.S2C_MYSHOP_ENTER_FAILED, Array.Empty<byte>()).ConfigureAwait(false);
+            Log(st, "my shop camp list refused: no camp data");
+            return;
+        }
+        var records = Records(character.OwnerAccountId, slot.SlotCode, guest: false);
         await StartTransferAsync(st, character.CharacterId, records, MyCampTransferKind.Shop).ConfigureAwait(false);
         Log(st, $"my shop camp list of {records.Count} camp items started");
     });
@@ -202,6 +217,7 @@ internal sealed class MyCampController : IDisposable
         if (!succeeded)
         {
             shell.RemoveGuest(character.CharacterId);
+            await RestorePetAsync(st, announce: true).ConfigureAwait(false);
             await SendAsync(st, Opcode.S2C_MYCAMP_ENTER_REFUSED, new[] { MyCampRules.EnterFailed }).ConfigureAwait(false);
             return;
         }
@@ -239,6 +255,7 @@ internal sealed class MyCampController : IDisposable
             Log(st, $"enter of house 0x{request.HouseId:X4} refused: {code}");
             return;
         }
+        await ReleasePetAsync(st).ConfigureAwait(false);
         if (character.CharacterId == shell!.OwnerId)
         {
             shell.OwnerAway = false;
@@ -272,8 +289,7 @@ internal sealed class MyCampController : IDisposable
             Save(own);
             own.OwnerAway = true;
             _transfers.Remove(character.CharacterId);
-            await ReturnAsync(st, own, null).ConfigureAwait(false);
-            await _sendToMap(own.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(own)).ConfigureAwait(false);
+            await ReturnAsync(st, own, null, announceGuestCount: true).ConfigureAwait(false);
             Log(st, $"leaves the camp standing ({own.Guests.Count} guests, {own.Placed().Count} placed items saved)");
         }
     });
@@ -288,11 +304,23 @@ internal sealed class MyCampController : IDisposable
         await CloseAsync(shell).ConfigureAwait(false);
     });
 
-    public Task ForceCloseAsync(InGameSessionState st) => Locked(async () =>
+    public bool OwnsCamp(ulong ownerId) => Shell(ownerId) is not null;
+
+    public async Task<byte> RemoveByGameMasterAsync(ulong ownerId)
     {
-        if (st.Character is not { } character || Shell(character.CharacterId) is not { } shell) return;
-        await CloseAsync(shell).ConfigureAwait(false);
-    });
+        await _sync.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (Shell(ownerId) is not { } shell) return GameMasterFrames.MyCampMissing;
+            if (!shell.Ready) return GameMasterFrames.MyCampBusy;
+            await CloseAsync(shell).ConfigureAwait(false);
+            return GameMasterFrames.MyCampRemoved;
+        }
+        finally
+        {
+            _sync.Release();
+        }
+    }
 
     public Task MoveNewItemAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
@@ -346,20 +374,23 @@ internal sealed class MyCampController : IDisposable
     public Task ModeAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
         if (st.Character is not { } character || ShellOfOwner(st) is not { } shell || !MyCampFrames.TryReadMode(payload.Span, _text, out var request)) return;
-        if (request.Mode > MyCampRules.Shop) return;
+        if (request.ObjectId != st.PlayerEntityId || request.Mode > MyCampRules.Shop || request.Mode == shell.Mode) return;
         shell.Mode = request.Mode;
         if (request.Chat is { } chat)
         {
-            shell.SetChat(chat.Title, chat.MaxGuests, chat.HasPassword, chat.Password);
+            shell.SetChat(chat.Title, chat.MaxGuests, chat.HasPassword, chat.Password, clampMaxGuests: false);
             Save(shell);
             await SendAsync(st, Opcode.S2C_MYCAMP_MODE, new[] { shell.Mode }).ConfigureAwait(false);
             await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
         }
         else
         {
-            foreach (var guest in shell.Guests.ToArray())
+            if (request.Mode == MyCampRules.Decorate)
             {
-                if (Session(guest) is { } guestSt) await GuestOutAsync(guestSt, shell, MyCampRules.KickReasonModeChange).ConfigureAwait(false);
+                foreach (var guest in shell.Guests.ToArray())
+                {
+                    if (Session(guest) is { } guestSt) await GuestOutAsync(guestSt, shell, MyCampRules.KickReasonModeChange).ConfigureAwait(false);
+                }
             }
             shell.LoadLayout(Records(shell, guest: false));
             await BroadcastHouseStateAsync(shell).ConfigureAwait(false);
@@ -377,7 +408,7 @@ internal sealed class MyCampController : IDisposable
 
     public Task ChatInfoAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(async () =>
     {
-        if (ShellOfOwner(st) is not { } shell || !MyCampFrames.TryReadChatInfo(payload.Span, _text, out var chat)) return;
+        if (ShellOfOwner(st) is not { } shell || !MyCampFrames.TryReadChatInfo(payload.Span, _text, out var chatObjectId, out var chat) || chatObjectId != st.PlayerEntityId) return;
         shell.SetChat(chat.Title, chat.MaxGuests, chat.HasPassword, chat.Password);
         await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_HOUSE_UPDATE, MyCampFrames.HouseUpdate(shell, MyCampRules.HouseFlagChat, _text)).ConfigureAwait(false);
         await _sendToMap(shell.ShellZone, Opcode.S2C_MYCAMP_CHAT_INFO, MyCampFrames.ChatInfo(shell, _text)).ConfigureAwait(false);
@@ -385,12 +416,13 @@ internal sealed class MyCampController : IDisposable
 
     public Task RenameAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(() =>
     {
-        if (ShellOfOwner(st) is not { } shell || !MyCampFrames.TryReadText(payload.Span, 2, _text, out var name))
+        if (ShellOfOwner(st) is not { } shell || payload.Length < 2 || BitConverter.ToUInt16(payload.Span[..2]) != st.PlayerEntityId) return Task.CompletedTask;
+        if (!MyCampFrames.TryReadText(payload.Span, 2, _text, out var name))
         {
             Log(st, "slot name not read");
             return Task.CompletedTask;
         }
-        shell.SlotName = name.Length <= MyCampRules.TitleLength ? name : name[..MyCampRules.TitleLength];
+        shell.SlotName = MyCampRules.FitText(name, _text);
         _store.UpdateSlotName(shell.SlotCode, shell.SlotName);
         return Task.CompletedTask;
     });
@@ -455,6 +487,8 @@ internal sealed class MyCampController : IDisposable
             await SendAsync(st, Opcode.S2C_MYCAMP_SIT_REFUSED, MyCampFrames.SitAnswer(objectUid, state)).ConfigureAwait(false);
             return;
         }
+        if (state == MyCampSeating.Sitting) st.Posture.SeatInCamp();
+        else st.Posture.StandUp();
         await _sendToMap(shell.ShellZone, Opcode.S2C_MYCAMP_SIT, MyCampFrames.Sit(st.PlayerEntityId, objectUid, state)).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_SIT_OK, MyCampFrames.SitAnswer(objectUid, state)).ConfigureAwait(false);
         Log(st, state == MyCampSeating.Sitting ? $"sits on camp object {objectUid}" : $"stands up from camp object {objectUid}");
@@ -466,6 +500,7 @@ internal sealed class MyCampController : IDisposable
         _transfers.Remove(character.CharacterId);
         _shopLoaded.Remove(character.CharacterId);
         _purchase.Forget(character.CharacterId);
+        await RestorePetAsync(st, announce: false).ConfigureAwait(false);
         if (Shell(character.CharacterId) is { } own)
         {
             await CloseAsync(own).ConfigureAwait(false);
@@ -510,23 +545,36 @@ internal sealed class MyCampController : IDisposable
         shell.RemoveGuest(character.CharacterId);
         shell.Seating.Release(guest.PlayerEntityId);
         _transfers.Remove(character.CharacterId);
-        if (guest.MapId == shell.ShellZone) await ReturnAsync(guest, shell, kickReason).ConfigureAwait(false);
+        if (guest.MapId == shell.ShellZone)
+        {
+            await ReturnAsync(guest, shell, kickReason, announceGuestCount: true).ConfigureAwait(false);
+            return;
+        }
         await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(shell)).ConfigureAwait(false);
     }
 
-    private async Task ReturnAsync(InGameSessionState st, MyCampShell shell, byte? kickReason)
+    private async Task ReturnAsync(InGameSessionState st, MyCampShell shell, byte? kickReason, bool announceGuestCount = false)
     {
         await _sendToOthersOnMap(st, Opcode.S2C_PLAYER_LEFT_MAP, MyCampFrames.ObjectId(st.PlayerEntityId)).ConfigureAwait(false);
         var zone = st.MyCampReturn?.Map ?? shell.FieldMap;
         st.MyCampReturn = null;
         if (kickReason is { } reason) await SendAsync(st, Opcode.S2C_MYCAMP_KICK_OUT, MyCampFrames.Kicked(zone, shell.HouseX, shell.HouseY, reason)).ConfigureAwait(false);
         else await SendAsync(st, Opcode.S2C_MYCAMP_RETURN, MyCampFrames.Return(zone, shell.HouseX, shell.HouseY)).ConfigureAwait(false);
+        if (announceGuestCount) await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(shell)).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_LEFT, Array.Empty<byte>()).ConfigureAwait(false);
         st.MapId = zone;
         st.PlayerX = shell.HouseX;
         st.PlayerY = shell.HouseY;
+        st.Posture.StandUp();
         await _restoreView(st).ConfigureAwait(false);
+        await RestorePetAsync(st, announce: true).ConfigureAwait(false);
     }
+
+    private static Task ReleasePetAsync(InGameSessionState st) =>
+        st.ReleasePetTemporarily is { } release ? release() : Task.CompletedTask;
+
+    private static Task RestorePetAsync(InGameSessionState st, bool announce) =>
+        st.RestorePet is { } restore ? restore(announce) : Task.CompletedTask;
 
     private void Save(MyCampShell shell)
     {

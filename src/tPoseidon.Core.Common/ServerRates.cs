@@ -41,10 +41,13 @@ public sealed class ServerRates
         public ulong MaxBankGalder { get; init; }
 
         public const long KrWalletCap = 2_100_000_000;
+        public const long KrBankCap = 99_999_999;
 
         public static long Limit(ulong cap) => cap == 0 ? long.MaxValue : (long)Math.Min(cap, long.MaxValue);
 
         public static long WalletLimit(ulong cap) => cap == 0 ? KrWalletCap : Limit(cap);
+
+        public static long BankLimit(ulong cap) => cap == 0 ? KrBankCap : Limit(cap);
     }
 
     public sealed class CombatSection
@@ -68,11 +71,17 @@ public sealed class ServerRates
         public int MaxMobMs { get; init; } = 4000;
     }
 
+    public sealed class FeaturesSection
+    {
+        public bool JumpUp { get; init; }
+    }
+
     public GlobalSection Global { get; init; } = new();
     public ExpHelperSection ExpHelper { get; init; } = new();
     public CapsSection Caps { get; init; } = new();
     public CombatSection Combat { get; init; } = new();
     public CadenceSection Cadence { get; init; } = new();
+    public FeaturesSection Features { get; init; } = new();
 
     public double ExpBonus(bool member) => (member ? ExpHelper.ExpPcRoom : 0.0) + ExpHelper.ExpEvent;
 

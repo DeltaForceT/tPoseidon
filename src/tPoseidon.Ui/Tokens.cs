@@ -29,6 +29,8 @@ public static class Glyph
 
     public const string Admin = "";
 
+    public const string Shop = "";
+
     public const string Language = "";
     public const string Share = "";
     public const string Launcher = "";
@@ -66,6 +68,7 @@ public static class Glyph
         [Folder] = ("M1.5,3.5 H6.2 L7.7,5.2 H14.5 V12.5 H1.5 Z", false),
         [Panel] = ("M2,8 L8,2.5 L14,8 M3.8,7 V13.5 H12.2 V7 M6.8,13.5 V9.5 H9.2 V13.5", false),
         [Exit] = ("M8,1.8 V8 M4.6,4 A5.6,5.6 0 1 0 11.4,4", false),
+        [Shop] = ("M3,5.5 H13 L12.3,14 H3.7 Z M5.8,5.5 V4.2 A2.2,2.2 0 0 1 10.2,4.2 V5.5 M6,8.5 C6,10.8 10,10.8 10,8.5", false),
         [Admin] = ("M8,1.8 A2.9,2.9 0 1 0 8,7.6 A2.9,2.9 0 1 0 8,1.8 Z M2.5,14.5 C2.5,11.4 5,9.6 8,9.6 C11,9.6 13.5,11.4 13.5,14.5", false),
     };
 

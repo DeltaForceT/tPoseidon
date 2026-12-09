@@ -31,6 +31,21 @@ public sealed class GameMasterSpawnLedger
     }
 }
 
+public static class GameMasterObjectRemoval
+{
+    public static IReadOnlyList<MonsterEntity> Sweep(IEnumerable<MonsterEntity> onMap)
+    {
+        ArgumentNullException.ThrowIfNull(onMap);
+        return onMap.Where(static monster => monster.GameMasterCreated).ToArray();
+    }
+
+    public static IReadOnlyList<MonsterEntity> Targets(MonsterEntity? monster, ushort mapId) =>
+        monster is { GameMasterCreated: true } && monster.MapId == mapId ? new[] { monster } : Array.Empty<MonsterEntity>();
+
+    public static bool Answers(ushort objectId, bool monsterOnMap, bool npcRemoved) =>
+        objectId == 0 || monsterOnMap || npcRemoved;
+}
+
 public static class GameMasterSpawnArea
 {
     public const int PlacementTries = 8;

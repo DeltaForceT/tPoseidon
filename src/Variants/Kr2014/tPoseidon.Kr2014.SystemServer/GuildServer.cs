@@ -125,8 +125,8 @@ public sealed class GuildServer
             _log($"[guild] room detail type {gameType} room {roomId} for 0x{member.Character.CharacterId:X}: 0x{opcode:X4}");
             await member.Context.SendFrameAsync(opcode, body, (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
         });
-        dispatcher.Register(GuildGameRooms.ListRequest, (_, _, ct) =>
-            _room.Find(ctx) is { } member ? SendAsync(member, GuildGameRooms.List, _gameRooms.RoomList(RoomCaptions, LadderRank), ct) : Task.CompletedTask);
+        dispatcher.Register(GuildGameRooms.ListRequest, (_, payload, ct) =>
+            _room.Find(ctx) is { } member ? SendAsync(member, GuildGameRooms.List, _gameRooms.RoomList(RoomCaptions, LadderRank, GuildGameRooms.ReadListType(payload.Span)), ct) : Task.CompletedTask);
         dispatcher.Register(GuildGameRooms.Make, (_, payload, ct) => MakeRoomAsync(ctx, payload, ct));
         dispatcher.Register(GuildGameRooms.Join, (_, payload, ct) => JoinRoomAsync(ctx, payload, ct));
         dispatcher.Register(GuildGameRooms.WatchRequest, (_, payload, ct) => WatchRoomAsync(ctx, payload, ct));

@@ -18,4 +18,10 @@ public static class RunRules
         requested == MeleeApproach.RunMoveType && !CanRun(carriedWeight, maxWeight)
             ? MeleeApproach.WalkMoveType
             : requested;
+
+    public static byte Allowed(byte requested, long carriedWeight, long maxWeight, bool transformed) =>
+        transformed ? requested : Allowed(requested, carriedWeight, maxWeight);
+
+    public static byte Announced(byte requested, bool transformed) =>
+        transformed ? MeleeApproach.RunMoveType : requested;
 }

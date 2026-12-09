@@ -18,13 +18,14 @@ public sealed class PostgresGiftStore : IGiftStore
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
         long toAccount;
+        int goodsCode;
         short category;
         short? count;
         ChargedItemGrant grant;
         bool taken;
         using (var cmd = new NpgsqlCommand("""
             SELECT to_account_id, goods_category, item_count, take_date IS NOT NULL,
-                   item_class, item_index, item_attr, item_use_time, item_flag, sell_code
+                   item_class, item_index, item_attr, item_use_time, item_flag, sell_code, goods_code
             FROM gift_item WHERE gift_code = @g FOR UPDATE
             """, conn, tx))
         {
@@ -38,10 +39,23 @@ public sealed class PostgresGiftStore : IGiftStore
             grant = new ChargedItemGrant(
                 checked((uint)toAccount), (byte)reader.GetInt16(4), reader.GetInt32(5), reader.GetInt16(6), reader.GetInt16(7),
                 (byte)reader.GetInt16(8), reader.GetInt32(9), ChargedItemRules.OtherSellType);
+            goodsCode = reader.GetInt32(10);
         }
         if (taken) return new GiftAcceptResult(GiftAcceptErrors.AlreadyTaken);
         if (category != GiftItemRules.ChargedBoxCategory || count is not > 0) return new GiftAcceptResult(GiftAcceptErrors.GrantFailed);
         for (var copy = 0; copy < count; copy++) PostgresChargedItemStore.Insert(conn, tx, grant);
+        if (goodsCode == GiftItemRules.MyCampPackageGoodsCode)
+        {
+            foreach (var itemIndex in GiftItemRules.MyCampPackageItems)
+            {
+                using var camp = new NpgsqlCommand(
+                    "INSERT INTO mycamp_item (account_id, item_index, item_where, item_buy_date, sell_code, sell_type) VALUES (@a, @i, 0, NOW(), @s, 0)", conn, tx);
+                camp.Parameters.AddWithValue("a", toAccount);
+                camp.Parameters.AddWithValue("i", itemIndex);
+                camp.Parameters.AddWithValue("s", GiftItemRules.MyCampPackageSellCode);
+                camp.ExecuteNonQuery();
+            }
+        }
         using (var stamp = new NpgsqlCommand(
             "UPDATE gift_item SET take_date = @t, receive_message = @m WHERE gift_code = @g AND take_date IS NULL", conn, tx))
         {

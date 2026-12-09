@@ -8,6 +8,8 @@ public static class NpcFunctionFrames
     public const ushort SkillRankNotice = 0x1D5E;
     public const ushort StatusRankNotice = 0x1D62;
     public const ushort GuildSetupWindow = 0x021F;
+    public const ushort MonsterQuestRankQuests = 0x1D55;
+    public const ushort GelderChanged = 0x039A;
     public const ushort GuildFeeRequest = 0x0243;
     public const ushort GuildFeeCharged = 0x0244;
     public const ushort EventTalkStart = 0x0444;
@@ -32,6 +34,10 @@ public static class NpcFunctionFrames
         79 => 0x0307,
         80 => 0x0308,
         81 => 0x0309,
+        67 => 0x025D,
+        68 => 0x025E,
+        70 => 0x02DB,
+        174 => 0x0378,
         _ => null,
     };
 
@@ -71,6 +77,16 @@ public static class NpcFunctionFrames
     {
         var w = new PacketWriter(2);
         w.WriteUInt16(kind);
+        return w.ToArray();
+    }
+
+    public static byte[] GelderChange(int npcType, bool given, int amount, long money)
+    {
+        var w = new PacketWriter(13);
+        w.WriteUInt32((uint)npcType);
+        w.WriteByte(given ? (byte)1 : (byte)0);
+        w.WriteUInt32((uint)amount);
+        w.WriteUInt32Field(money);
         return w.ToArray();
     }
 

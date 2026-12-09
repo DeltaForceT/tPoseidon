@@ -244,17 +244,24 @@ public sealed class BankService
         Console.WriteLine($"{_logTag} {_ctx.Remote}   bank: withdrew {stored.ItemIndex} x{count}");
     }
 
+    public static ushort? MoneyInRefusal(uint amount, long wallet, long bankMoney, long bankLimit) =>
+        amount < 1 ? WrongAmount
+        : amount > wallet ? MoreThanCarried
+        : amount > bankLimit - bankMoney ? AboveBankLimit
+        : null;
+
+    public static ushort? MoneyOutRefusal(uint amount, long bankMoney, long wallet, long walletLimit) =>
+        bankMoney - amount < 0 ? BankShort
+        : amount >= walletLimit - wallet ? AboveCarriedLimit
+        : null;
+
     public async Task MoneyInAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!IsOpen || payload.Length < BankFrames.MoneyRequestSize) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
         var amount = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload.Span);
         var bankMoney = _bank.GetMoney(character.OwnerAccountId);
-        ushort? refusal = amount < 1 ? WrongAmount
-            : amount > stats.Money ? MoreThanCarried
-            : amount > stats.BankLimit - bankMoney ? AboveBankLimit
-            : null;
-        if (refusal is { } code)
+        if (MoneyInRefusal(amount, stats.Money, bankMoney, stats.BankLimit) is { } code)
         {
             await RefuseAsync(Opcode.S2C_BANK_MONEY_IN_REFUSED, BankFrames.Code(code), $"{amount} Gelder in refused ({code})", ct).ConfigureAwait(false);
             return;
@@ -276,10 +283,7 @@ public sealed class BankService
             return;
         }
         var bankMoney = _bank.GetMoney(character.OwnerAccountId);
-        ushort? refusal = bankMoney - amount < 0 ? BankShort
-            : amount > stats.WalletLimit - stats.Money ? AboveCarriedLimit
-            : null;
-        if (refusal is { } code)
+        if (MoneyOutRefusal(amount, bankMoney, stats.Money, stats.WalletLimit) is { } code)
         {
             await RefuseAsync(Opcode.S2C_BANK_MONEY_OUT_REFUSED, BankFrames.Code(code), $"{amount} Gelder out refused ({code})", ct).ConfigureAwait(false);
             return;

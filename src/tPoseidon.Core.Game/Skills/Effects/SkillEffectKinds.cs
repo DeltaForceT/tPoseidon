@@ -1082,7 +1082,7 @@ public static class SkillEffectKinds
         },
         new(Berserk, StatAp, SkillEffectRule.AttackRatioMinusOne, SkillEffectTail.Empty, AttackRatioColumn, OnTarget: false)
         {
-            Periodic = SkillPeriodicHit.Berserk, PeriodMs = BerserkPeriodMs,
+            Periodic = SkillPeriodicHit.Berserk, PeriodMs = BerserkPeriodMs, PlayerCondition = MonsterSkills.BerserkCondition,
         },
         new(DeadAlive, StatAp, SkillEffectRule.LowLifeAttack, SkillEffectTail.ModeThenThreshold, RatioColumn, OnTarget: false)
         {

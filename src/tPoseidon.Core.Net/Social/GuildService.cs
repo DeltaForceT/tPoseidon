@@ -330,7 +330,7 @@ public sealed partial class GuildService
                 entry.MemberPoint,
                 Local(entry.JoinedAt),
                 entry.CharName,
-                _online.ContainsKey(entry.CharacterId) ? null : Local(entry.LastLogoutAt),
+                _online.ContainsKey(entry.CharacterId) ? null : Local(entry.LastLoginAt),
                 entry.MemberNick,
                 gradeNames[GradeIndexOf(entry.GradeCode)],
                 (ushort)entry.MemberRight)).ToArray();

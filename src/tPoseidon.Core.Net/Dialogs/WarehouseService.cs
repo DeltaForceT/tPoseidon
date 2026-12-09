@@ -220,6 +220,9 @@ public sealed class WarehouseService
         Console.WriteLine($"{_logTag} {_ctx.Remote}   storage: withdrew {stored.ItemIndex} x{count} from tab {tabId}");
     }
 
+    public static bool ContainerCanTake(int rows, int rowLimit, long containerWeight, long itemWeight, int maxWeight) =>
+        rows < rowLimit && (itemWeight == 0 || containerWeight + itemWeight <= maxWeight);
+
     public async Task MoveAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!IsOpen || !WarehouseFrames.TryReadMoveRequest(payload.Span, out var from, out var to, out var wireUid, out var count)) return;
@@ -247,9 +250,11 @@ public sealed class WarehouseService
             return;
         }
         var destination = _items.GetForCharacterBySlotKind(character.CharacterId, to);
-        if (destination.Count >= target.Slots)
+        var weight = definition.Weight * (definition.IsStackable ? count : source.WeightUnits);
+        var destinationWeight = destination.Sum(item => (_catalog.GetById(item.ItemIndex)?.Weight ?? 0) * item.WeightUnits);
+        if (!ContainerCanTake(destination.Count, target.Slots, destinationWeight, weight, _player.MaxWeight()))
         {
-            await RefuseMoveAsync($"tab {to} is full", ct).ConfigureAwait(false);
+            await RefuseMoveAsync($"tab {to} is full or too heavy for {source.ItemIndex} x{count}", ct).ConfigureAwait(false);
             return;
         }
         var merge = definition.IsStackable ? destination.FirstOrDefault(item => item.ItemIndex == source.ItemIndex) : null;

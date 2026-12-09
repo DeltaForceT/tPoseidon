@@ -51,15 +51,12 @@ public sealed class NpcManager
         foreach (var row in rows)
         {
             var npc = CreateNpc(mapId, row, quietMissingPoint: true);
-            if (npc is not null)
-            {
-                created.Add(npc);
-                if (npc.Spawn.X == 0 && npc.Spawn.Y == 0) missingPoints++;
-            }
+            if (npc is not null) created.Add(npc);
+            else if (IsValidChrType(row.Type) && !_points.TryGet(mapId, (ushort)row.PosId, out _)) missingPoints++;
         }
         if (missingPoints > 0)
         {
-            _log?.Invoke($"NpcManager: map {mapId} ({libconfigMapName}) — {missingPoints}/{rows.Count} NPCs fell back to Origin (missing point catalog entries)");
+            _log?.Invoke($"NpcManager: map {mapId} ({libconfigMapName}) — {missingPoints}/{rows.Count} NPCs not placed (no map point)");
         }
         return created;
     }
@@ -79,9 +76,9 @@ public sealed class NpcManager
             if (!quietMissingPoint)
             {
                 _log?.Invoke(
-                    $"NpcManager: not found NPC Point, MapId={mapId}, MapName={row.MapName}, PointId={row.PosId} — fallback to Origin");
+                    $"NpcManager: not found NPC Point, MapId={mapId}, MapName={row.MapName}, PointId={row.PosId} — not placed");
             }
-            point = NpcPoint.Origin();
+            return null;
         }
 
         ushort entityId;

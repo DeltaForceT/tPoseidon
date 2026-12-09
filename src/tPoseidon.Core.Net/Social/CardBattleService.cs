@@ -77,9 +77,15 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(asker.CharacterId, out var match) || match.Master.CharacterId != asker.CharacterId)
+            if (_byCharacter.TryGetValue(asker.CharacterId, out var inPlay) && (inPlay.Stranded || InPlayStage(inPlay.State))) return outbox;
+            if (!_byCharacter.TryGetValue(asker.CharacterId, out var match))
             {
                 outbox.Send(asker.CharacterId, CardBattleFrames.AskRefused, CardBattleFrames.Code(CardBattleFrames.NoBattle));
+                return outbox;
+            }
+            if (match.Master.CharacterId != asker.CharacterId)
+            {
+                outbox.Send(asker.CharacterId, CardBattleFrames.AskRefused, CardBattleFrames.Code(CardBattleFrames.NotMaster));
                 return outbox;
             }
             AskLocked(outbox, match, asker, targetName);
@@ -93,6 +99,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
+            if (_byCharacter.TryGetValue(target.CharacterId, out var inPlay) && (inPlay.Stranded || InPlayStage(inPlay.State))) return outbox;
             var match = _byCharacter.Values.FirstOrDefault(candidate => candidate.State == BattleState.Asking && candidate.Pending == CardBattleCheckKind.None && candidate.Opponent?.CharacterId == target.CharacterId);
             if (match is null)
             {
@@ -205,7 +212,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State != BattleState.SelectRule) return outbox;
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.SelectRule) return outbox;
             var side = match.Side(characterId)!;
             if (match.Other(side) is not { } other)
             {
@@ -230,7 +237,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State != BattleState.SelectCard) return outbox;
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.SelectCard) return outbox;
             var side = match.Side(characterId)!;
             var code = CardBattleRules.CheckDeck(deck, card => _owns(characterId, card));
             if (code != CardBattleRules.CodeOk)
@@ -263,11 +270,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Side(characterId) is not { } side)
-            {
-                outbox.Send(characterId, CardBattleFrames.DropRefused, CardBattleFrames.Code(CardBattleRules.CodeNoBattle));
-                return outbox;
-            }
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.Battle || match.Side(characterId) is not { } side) return outbox;
             var code = match.CheckDrop(side, slot, card);
             if (code != CardBattleRules.CodeOk)
             {
@@ -289,7 +292,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State != BattleState.Battle
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.Battle
                 || match.Side(characterId) is not { } side || match.Other(side) is not { } other) return outbox;
             var slot = Array.FindIndex(side.Deck, card => card.CardType == CardBattleRules.ChanceCardType);
             if (slot < 0 || side.Dropped is not null || !CardBattleRules.ChanceAvailable(side.ChanceUsed, side.Deck, side.Score.Wins, other.Score.Wins))
@@ -314,7 +317,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            foreach (var match in _byCharacter.Values.Distinct().ToList())
+            foreach (var match in _byCharacter.Values.Distinct().Where(candidate => !candidate.Stranded).ToList())
             {
                 foreach (var side in new[] { match.Master, match.Opponent }.OfType<BattleSide>())
                 {
@@ -339,7 +342,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State is not (BattleState.Battle or BattleState.Extra or BattleState.Result)) return outbox;
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State is not (BattleState.Battle or BattleState.Extra or BattleState.Result)) return outbox;
             var side = match.Side(characterId)!;
             if (match.ExitReservedBy == 0) match.ExitReservedBy = side.ClientId;
             side.ExitReserved = true;
@@ -366,7 +369,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Side(characterId) is not { ResultPending: true } side) return outbox;
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.Side(characterId) is not { ResultPending: true } side) return outbox;
             side.ResultSeen = true;
             var other = match.Other(side);
             if (other is not null && !other.ResultSeen)
@@ -391,13 +394,26 @@ public sealed class CardBattleService
         lock (_gate)
         {
             if (!_byCharacter.TryGetValue(characterId, out var match) || match.Side(characterId) is not { } side) return outbox;
-            if (match.Other(side) is { } other && _byCharacter.ContainsKey(other.CharacterId))
+            var leaverIsMaster = ReferenceEquals(side, match.Master);
+            var remaining = match.Other(side) is { } other && _byCharacter.TryGetValue(other.CharacterId, out var joined) && ReferenceEquals(joined, match) ? other : null;
+            outbox.Orders.Add((side.CharacterId, CardBattleFrames.OrderClearState, CardBattleFrames.ClearState(side.ClientId, side.ClientId)));
+            if (remaining is not null)
             {
-                outbox.Send(other.CharacterId, CardBattleFrames.OpponentLeft, CardBattleFrames.Left(reason, side.Name, _text));
-                outbox.Send(other.CharacterId, CardBattleFrames.PlayerLeft, CardBattleFrames.ClientId(side.ClientId));
+                if (leaverIsMaster)
+                {
+                    outbox.Orders.Add((remaining.CharacterId, CardBattleFrames.OrderClearState, CardBattleFrames.ClearState(remaining.ClientId, remaining.ClientId)));
+                    outbox.Send(remaining.CharacterId, CardBattleFrames.OpponentLeft, CardBattleFrames.Left(reason, side.Name, _text));
+                }
+                outbox.Send(remaining.CharacterId, CardBattleFrames.PlayerLeft, CardBattleFrames.ClientId(side.ClientId));
+                match.Strand();
             }
+            else if (leaverIsMaster && match.Opponent is { Left: false } pending)
+            {
+                outbox.Orders.Add((pending.CharacterId, CardBattleFrames.OrderClearState, CardBattleFrames.ClearState(pending.ClientId, pending.ClientId)));
+            }
+            side.Left = true;
+            _byCharacter.Remove(side.CharacterId);
             outbox.Notes.Add($"battle {match.BattleId}: {side.Name} left ({reason})");
-            Remove(outbox, match);
         }
         return outbox;
     }
@@ -434,7 +450,12 @@ public sealed class CardBattleService
 
     private void AskLocked(CardBattleOutbox outbox, CardBattleMatch match, CardBattlePlayer asker, string targetName)
     {
-        if (match.State != BattleState.Asking || match.Pending != CardBattleCheckKind.None)
+        if (match.State != BattleState.Asking)
+        {
+            outbox.Send(asker.CharacterId, CardBattleFrames.AskRefused, CardBattleFrames.Code(CardBattleFrames.BattleFull));
+            return;
+        }
+        if (match.Pending != CardBattleCheckKind.None)
         {
             outbox.Send(asker.CharacterId, CardBattleFrames.AskRefused, CardBattleFrames.Code(CardBattleFrames.NotStandby));
             return;
@@ -501,7 +522,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State != BattleState.Extra || match.Side(characterId) is not { } side) return outbox;
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.Extra || match.Side(characterId) is not { } side) return outbox;
             var generated = _generator?.Generate();
             if (generated is null)
             {
@@ -541,7 +562,7 @@ public sealed class CardBattleService
         var outbox = new CardBattleOutbox();
         lock (_gate)
         {
-            if (!_byCharacter.TryGetValue(characterId, out var match) || match.State != BattleState.Result || match.Opponent is not { } opponent
+            if (!_byCharacter.TryGetValue(characterId, out var match) || match.Stranded || match.State != BattleState.Result || match.Opponent is not { } opponent
                 || match.Side(characterId) is not { } side)
             {
                 outbox.Send(characterId, CardBattleFrames.BattleError, CardBattleFrames.Code(CardBattleFrames.ErrorNotInBattle));
@@ -592,6 +613,8 @@ public sealed class CardBattleService
         var stats = _store.Load(characterId, otherId);
         return stats with { Grade = _points.Grade(stats.WinPoint) };
     }
+
+    private static bool InPlayStage(BattleState state) => state is BattleState.Battle or BattleState.Extra or BattleState.Result;
 
     private void Remove(CardBattleOutbox outbox, CardBattleMatch match)
     {

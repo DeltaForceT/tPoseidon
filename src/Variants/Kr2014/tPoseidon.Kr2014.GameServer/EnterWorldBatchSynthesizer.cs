@@ -202,8 +202,6 @@ public static class EnterWorldBatchSynthesizer
         await SendFrameAsync(ctx, Opcode.GAME_BATCH_CONST_377, randKey: 0x8C, GameBatchFloatArrayPacket.ForBonusRateKr2014(FixedBonusRates(rates, character.IsMember).Tm).EncodePayload(), ct);
         await SendFrameAsync(ctx, Opcode.GAME_BATCH_CONST_376, randKey: 0xD6, GameBatchFloatArrayPacket.ForBonusRateKr2014(FixedBonusRates(rates, character.IsMember).Exp).EncodePayload(), ct);
 
-        await SendFrameAsync(ctx, Opcode.GAME_UNK_3A6, randKey: 0xA9, new HeadingVectorPacket().EncodePayload(), ct);
-
         var entityEcho = new EntityIdEchoPacket { EntityId = entityId };
         await SendFrameAsync(ctx, Opcode.ENTITY_ID_ECHO, randKey: 0x0B, entityEcho.EncodePayload(), ct);
 
@@ -486,7 +484,6 @@ public static class EnterWorldBatchSynthesizer
         }
 
         var entityEcho = new EntityIdEchoPacket { EntityId = entityId };
-        await SendFrameAsync(ctx, Opcode.GAME_UNK_3A6, randKey: 0xA9, new HeadingVectorPacket().EncodePayload(), ct);
         await SendFrameAsync(ctx, Opcode.ENTITY_ID_ECHO, randKey: 0x0B, entityEcho.EncodePayload(), ct);
         await SendFrameAsync(ctx, Opcode.GAME_UNK_325, randKey: 0x87, new ZoneClockPacket { ClockMilliseconds = gameClock }.EncodePayload(), ct);
 

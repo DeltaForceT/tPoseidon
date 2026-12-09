@@ -70,6 +70,10 @@ public static class MonsterSkills
     public const int ItemBlockingCondition = 4;
     public const int NormalAttackBlockingCondition = 2;
     public const int FearCondition = 0x1002;
+    public const int BerserkCondition = 0x4E8;
+    public const int ClickWalkBlockingCondition = 0x20;
+    public const int MeleeStartBlockingCondition = 0x40;
+    public const int PickupBlockingCondition = 0x80;
     private const int ChargingDistanceBase = 40;
     private const double ChargingDivisor = 800.0;
 
@@ -196,6 +200,12 @@ public static class MonsterSkills
     public static bool BlocksItems(int condition) => (condition & ItemBlockingCondition) != 0;
 
     public static bool BlocksNormalAttack(int condition) => (condition & NormalAttackBlockingCondition) != 0;
+
+    public static bool BlocksClickWalk(int condition) => (condition & ClickWalkBlockingCondition) != 0;
+
+    public static bool BlocksMeleeStart(int condition) => (condition & MeleeStartBlockingCondition) != 0;
+
+    public static bool BlocksPickup(int condition) => (condition & PickupBlockingCondition) != 0;
 
     public static int DotElementOf(int actionId) => actionId == CruelFlame ? SkillActions.DarkElement : SkillActions.WindElement;
 

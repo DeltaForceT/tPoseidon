@@ -32,6 +32,8 @@ public sealed class ChannelHandoffReplyPacket
     public ulong SelectedCharUid { get; init; }
     public string IpAddress { get; init; } = string.Empty;
     public ushort GamePort { get; init; }
+    public ushort? LoginIndex { get; init; }
+    public uint? LoginCrc { get; init; }
 
     public ushort[] BlockMinutes { get; init; } = new ushort[BlockMinutesCount];
 
@@ -62,6 +64,8 @@ public sealed class ChannelHandoffReplyPacket
         var output = new byte[MinimumPayloadSize + ipBytes.Length];
         BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(CharUidOffset), SelectedCharUid);
         BaseBytes.AsSpan(IndexRecordOffset, IndexRecordBytes).CopyTo(output.AsSpan(IndexRecordOffset));
+        if (LoginIndex is { } loginIndex) BinaryPrimitives.WriteUInt16LittleEndian(output.AsSpan(IndexRecordOffset), loginIndex);
+        if (LoginCrc is { } loginCrc) BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(IndexRecordOffset + sizeof(ushort)), loginCrc);
         ipBytes.CopyTo(output.AsSpan(IpOffset));
         BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(PortOffset(ipBytes.Length)), GamePort);
         var blocks = BlockMinutesOffset(ipBytes.Length);
@@ -101,6 +105,8 @@ public sealed class ChannelHandoffReplyPacket
             SelectedCharUid = BinaryPrimitives.ReadUInt64LittleEndian(payload[CharUidOffset..]),
             IpAddress = Encoding.ASCII.GetString(payload.Slice(IpOffset, nul)),
             GamePort = (ushort)port,
+            LoginIndex = BinaryPrimitives.ReadUInt16LittleEndian(payload[IndexRecordOffset..]),
+            LoginCrc = BinaryPrimitives.ReadUInt32LittleEndian(payload[(IndexRecordOffset + sizeof(ushort))..]),
             BlockMinutes = blockMinutes,
             BaseBytes = payload.ToArray(),
         };

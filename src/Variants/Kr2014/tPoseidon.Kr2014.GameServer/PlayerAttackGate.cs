@@ -1,6 +1,13 @@
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Skills;
 
+internal enum WalkClickAnswer
+{
+    Proceed,
+    Ignore,
+    StopFrame,
+}
+
 internal readonly record struct PlayerAttackGate(bool DropsTarget, bool HoldsMovement, bool SkipsSwing)
 {
     public static PlayerAttackGate Of(int condition, bool puzzleHeld, bool ownerAttackBlocked)
@@ -12,8 +19,14 @@ internal readonly record struct PlayerAttackGate(bool DropsTarget, bool HoldsMov
     public static bool WalkStartRefused(int condition, bool puzzleHeld) =>
         puzzleHeld || MonsterSkills.BlocksMovement(condition);
 
+    public static WalkClickAnswer AnswerWalkClick(int condition, bool puzzleHeld)
+    {
+        if (MonsterSkills.BlocksClickWalk(condition)) return WalkClickAnswer.Ignore;
+        return WalkStartRefused(condition, puzzleHeld) ? WalkClickAnswer.StopFrame : WalkClickAnswer.Proceed;
+    }
+
     public static bool BeginRefused(int condition, bool puzzleHeld, bool ownerAttackBlocked) =>
-        ownerAttackBlocked || WalkStartRefused(condition, puzzleHeld);
+        ownerAttackBlocked || MonsterSkills.BlocksMeleeStart(condition) || WalkStartRefused(condition, puzzleHeld);
 
     public static PlayerAttackGate Resolve(InGameSessionState attacker, MonsterEntity? target, int condition, bool puzzleHeld, bool ownerAttackBlocked)
     {
