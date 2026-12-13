@@ -1,41 +1,35 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using tPoseidon.Hosting;
+using tPoseidon.Hosting.GameMaster;
 using tPoseidon.Hosting.Servers;
 using tPoseidon.LauncherKit;
 
 namespace tPoseidon.Panel;
 
-public sealed class PanelTools
+public sealed class PanelTools : IDisposable
 {
-    public const string ServerFileKey = "server-file";
-    public const string GuildCoinsKey = "guild-coins";
-    public const string CharacterSlotsKey = "character-slots";
     public const string LauncherKey = "launcher";
-    public const string LauncherChannelKey = "launcher-channel";
-    public const string UpdateSettingsKey = "update-settings";
     public const string WhatsNewKey = "whats-new";
-    public const string ShopsKey = "shops";
-    public const string ServerOptionsKey = "server-options";
+    public const string GmConnectKey = "gm-connect";
 
     private readonly Dictionary<string, Window> _open = [];
-    private readonly Window _main;
+    private readonly MainWindow _main;
+    private GmModel? _gm;
     private readonly Action _openSetup;
-    private readonly (string Service, MenuItem Item)[] _languages;
-    private readonly MenuItem[] _displays;
 
-    public PanelTools(PanelHost host, Window main, Action openSetup)
+    public PanelTools(PanelHost host, MainWindow main, Action openSetup)
     {
         Host = host ?? throw new ArgumentNullException(nameof(host));
         _main = main ?? throw new ArgumentNullException(nameof(main));
         _openSetup = openSetup ?? throw new ArgumentNullException(nameof(openSetup));
-        _languages = BuildLanguages();
-        _displays = BuildDisplays();
     }
 
     public PanelHost Host { get; }
 
-    public IReadOnlyList<(string Service, MenuItem Item)> Languages => _languages;
+    public MainWindow Main => _main;
+
+    public void Dispose() => ReleaseGm();
 
     public IReadOnlyCollection<Window> Windows => _open.Values;
 
@@ -53,10 +47,10 @@ public sealed class PanelTools
         {
             var answer = await AskWindow.ShowAsync(
                 _main.IsVisible ? _main : null,
-                "Back up the database first?",
-                $"This database was last used by tPoseidon {settings.LastStartedVersion}; this is {ServerStartup.CurrentVersion}. A new version can change how data is stored, and the change can't be undone without a backup.",
-                "Back up, then start",
-                "Start without a backup").ConfigureAwait(true);
+                Loc.T(Str.PanelToolsBackUpTheDatabaseFirst),
+                Loc.F(Str.PanelToolsThisDatabaseWasLastUsed, settings.LastStartedVersion, ServerStartup.CurrentVersion),
+                Loc.T(Str.PanelToolsBackUpThenStart),
+                Loc.T(Str.PanelToolsStartWithoutABackup)).ConfigureAwait(true);
             if (answer is null)
             {
                 return;
@@ -73,15 +67,130 @@ public sealed class PanelTools
 
     public static void OpenLogs() => LogWindow.Open(null);
 
-    public void OpenGameMaster() => GmWindow.Open(Host.Paths);
+    public GmModel Gm
+    {
+        get
+        {
+            if (_gm is { } existing && !(existing.Link.Status == GmLinkStatus.NotSetUp && Host.IsSetUp))
+            {
+                return existing;
+            }
 
-    public void OpenSecurity() => SecurityWindow.Open(Host.Paths);
+            if (_gm is not null)
+            {
+                _gm.Changed -= RaiseGmChanged;
+                _gm.Dispose();
+            }
 
-    public Window? OpenShops() =>
-        Host.IsSetUp ? Present(ShopsKey, () => new ShopsWindow(Host)) : null;
+            _gm = new GmModel(GmServices.For(Host.Paths));
+            _gm.Changed += RaiseGmChanged;
+            return _gm;
+        }
+    }
 
-    public Window? EditServerOptions() =>
-        Host.IsSetUp ? Present(ServerOptionsKey, () => new ServerOptionsWindow(Host)) : null;
+    public event Action? GmChanged;
+
+    public string GmStatus => GmLinkText.Status(Gm);
+
+    public void ConnectGm(string? character = null)
+    {
+        var model = Gm;
+        if (_open.TryGetValue(GmConnectKey, out var existing))
+        {
+            Raise(existing);
+            return;
+        }
+
+        Present(GmConnectKey, () => new GmConnectWindow(model, character));
+    }
+
+    internal void UseGm(GmModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ReleaseGm();
+        _gm = model;
+        _gm.Changed += RaiseGmChanged;
+    }
+
+    public void ReleaseGm()
+    {
+        if (_gm is not null)
+        {
+            _gm.Changed -= RaiseGmChanged;
+            _gm.Dispose();
+            _gm = null;
+        }
+    }
+
+    public GroupWindow OpenGroup(PanelGroup group, string? page = null)
+    {
+        if (group == PanelGroup.Tools)
+        {
+            throw new ArgumentOutOfRangeException(nameof(group));
+        }
+
+        var key = "group-" + group;
+        if (_open.TryGetValue(key, out var existing) && existing is GroupWindow open)
+        {
+            Raise(open);
+            if (page is not null)
+            {
+                _ = open.ShowAsync(page);
+            }
+
+            return open;
+        }
+
+        return (GroupWindow)Present(key, () => new GroupWindow(this, group, page));
+    }
+
+    public static string ToolKey(string tool) => "tool-" + tool;
+
+    public Window OpenTool(string tool)
+    {
+        if (tool == PanelPages.ToolsMapEditor && Host.IsSetUp)
+        {
+            Find(ToolKey(tool))?.Close();
+            var editor = MapEditorEntry.Open(Host);
+            _ = PanelGuides.AttachAsync(editor, _main.Preferences);
+            return editor;
+        }
+
+        var key = ToolKey(tool);
+        if (Find(key) is GroupWindow open)
+        {
+            Raise(open);
+            _ = open.ShowAsync(tool);
+            return open;
+        }
+
+        var window = (GroupWindow)Present(key, () => new GroupWindow(this, PanelGroup.Tools, tool));
+        PanelGuides.Attach(window, tool, _main.Preferences);
+        return window;
+    }
+
+    public ContextMenu BuildToolsMenu(Action? chosen = null)
+    {
+        var menu = new ContextMenu();
+        foreach (var page in PanelPages.For(PanelGroup.Tools))
+        {
+            var tool = page.Key;
+            var item = new MenuItem { Header = page.Title };
+            ToolTip.SetTip(item, page.Hint);
+            item.Click += (_, _) =>
+            {
+                chosen?.Invoke();
+                OpenTool(tool);
+            };
+            menu.Items.Add(item);
+        }
+
+        return menu;
+    }
+
+    public void OpenSetup() => _openSetup();
+
+    private void RaiseGmChanged() => GmChanged?.Invoke();
 
     public WhatsNewWindow OpenWhatsNew(WhatsNewMode mode, Motion motion)
     {
@@ -100,18 +209,6 @@ public sealed class PanelTools
         return (WhatsNewWindow)Present(WhatsNewKey, () => new WhatsNewWindow(WhatsNewFiles.Load(Host.Paths.Root), motion, mode: mode));
     }
 
-    public Window? EditGuildCoins() =>
-        Host.Settings is null ? null : Present(GuildCoinsKey, () => new GuildCoinsWindow(Host));
-
-    public Window? EditCharacterSlots() =>
-        Host.Settings is null ? null : Present(CharacterSlotsKey, () => new CharacterSlotsWindow(Host));
-
-    public Window? EditUpdateSettings() =>
-        Host.Settings is null ? null : Present(UpdateSettingsKey, () => new UpdateSettingsWindow(Host));
-
-    public Window? ShareServerFile() =>
-        Host.Settings is { } settings ? Present(ServerFileKey, () => new ServerFileWindow(settings)) : null;
-
     public Window? MakeLauncher()
     {
         if (Host.Settings is not { } settings)
@@ -123,49 +220,44 @@ public sealed class PanelTools
         return Present(LauncherKey, () => new LauncherWizardWindow(settings, kit, new HttpConnectionCheck(new HttpClient()), ServerStartup.CurrentVersion, server: new LauncherWizardServer(Host.Paths, Host.AnyServerRunning, Host.RestartAllAsync)));
     }
 
-    public Window? EditLauncherChannel() =>
-        Host.Settings is { } settings ? Present(LauncherChannelKey, () => new LauncherChannelWindow(Host.Paths, settings)) : null;
-
     public async Task OpenDataFolderAsync()
     {
         Directory.CreateDirectory(Host.Paths.Root);
         if (!await _main.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(Host.Paths.Root)).ConfigureAwait(true))
         {
-            Host.Notify(BannerKind.Warning, "The data folder could not be opened.", Host.Paths.Root);
+            Host.Notify(BannerKind.Warning, Loc.T(Str.PanelToolsTheDataFolderCouldNot), Host.Paths.Root);
         }
     }
 
-    public void OpenLanguageMenu(Control source)
+    public IReadOnlyList<MenuItem> BuildLanguageItems()
     {
-        ArgumentNullException.ThrowIfNull(source);
-        var menu = new ContextMenu();
-        foreach (var choice in BuildLanguages())
+        var choices = BuildLanguages();
+        foreach (var choice in choices)
         {
-            menu.Items.Add(choice.Item);
             Mark(choice);
         }
 
-        menu.Open(source);
+        return choices.Select(choice => choice.Item).ToList();
     }
 
-    public IReadOnlyList<MenuItem> DisplayItems => _displays;
-
-    public void MarkDisplays()
+    public IReadOnlyList<MenuItem> BuildDisplayItems()
     {
+        var items = BuildDisplays();
         var current = Host.ClientDisplay;
-        _displays[0].Icon = current is null ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
+        items[0].Icon = current is null ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
         for (var index = 0; index < ClientDisplay.Resolutions.Count; index++)
         {
-            _displays[index + 1].Icon = current?.Resolution == ClientDisplay.Resolutions[index] ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
+            items[index + 1].Icon = current?.Resolution == ClientDisplay.Resolutions[index] ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
         }
 
-        _displays[^1].Icon = current is { FullScreen: true } ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
-        _displays[^1].IsEnabled = current is not null;
+        items[^1].Icon = current is { FullScreen: true } ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
+        items[^1].IsEnabled = current is not null;
+        return items;
     }
 
     private MenuItem[] BuildDisplays()
     {
-        var items = new List<MenuItem> { new() { Header = "Keep the client's own setting" } };
+        var items = new List<MenuItem> { new() { Header = Loc.T(Str.MiscPagesKeepTheClientSOwn) } };
         items[0].Click += async (_, _) => await Host.ChooseClientDisplayAsync(null).ConfigureAwait(true);
         foreach (var resolution in ClientDisplay.Resolutions)
         {
@@ -174,7 +266,7 @@ public sealed class PanelTools
             items.Add(item);
         }
 
-        var fullScreen = new MenuItem { Header = "Full screen" };
+        var fullScreen = new MenuItem { Header = Loc.T(Str.MiscPagesFullScreen) };
         fullScreen.Click += async (_, _) =>
         {
             if (Host.ClientDisplay is { } current)
@@ -186,14 +278,6 @@ public sealed class PanelTools
         return [.. items];
     }
 
-    public void MarkLanguages()
-    {
-        foreach (var choice in _languages)
-        {
-            Mark(choice);
-        }
-    }
-
     private void Mark((string Service, MenuItem Item) choice) =>
         choice.Item.Icon = string.Equals(choice.Service, Host.ClientLanguage, StringComparison.OrdinalIgnoreCase) ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
 
@@ -201,9 +285,9 @@ public sealed class PanelTools
     {
         var choices = new[]
         {
-            (ClientFolder.AutomaticService, new MenuItem { Header = "Automatic (from the game data)" }),
-            (ClientFolder.KoreanService, new MenuItem { Header = "Korean" }),
-            (ClientFolder.EnglishService, new MenuItem { Header = "English" }),
+            (ClientFolder.AutomaticService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowAutomaticFromTheGameData) }),
+            (ClientFolder.KoreanService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowKorean) }),
+            (ClientFolder.EnglishService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowEnglish) }),
         };
         foreach (var (service, item) in choices)
         {

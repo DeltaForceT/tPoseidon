@@ -79,7 +79,7 @@ public interface ICoupleRulesStore
 
     bool CompleteWedding(ulong coupleCode, DateTimeOffset at, IReadOnlyList<ulong> guests);
 
-    void RecordCoupleSkill(ulong coupleCode, ulong characterId, bool female, int skillId, DateTimeOffset at);
+    bool InsertCoupleSkill(ulong coupleCode, ulong characterId, bool female, int skillId, DateTimeOffset at);
 
-    bool UpdateEventPoints(ulong coupleCode, ulong characterId, byte relation, byte love, byte friendship, long eventMask, byte state, DateTimeOffset at);
+    bool UpdateEventPoints(ulong coupleCode, ulong characterId, byte relation, byte love, byte friendship, byte adviceIndex1, byte adviceIndex2, long eventMask, byte state, DateTimeOffset at);
 }

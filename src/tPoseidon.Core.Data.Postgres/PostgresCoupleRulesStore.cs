@@ -244,34 +244,56 @@ public sealed class PostgresCoupleRulesStore : ICoupleRulesStore
         return true;
     }
 
-    public void RecordCoupleSkill(ulong coupleCode, ulong characterId, bool female, int skillId, DateTimeOffset at)
+    public bool InsertCoupleSkill(ulong coupleCode, ulong characterId, bool female, int skillId, DateTimeOffset at)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand("""
+        using var tx = conn.BeginTransaction();
+        using (var skill = new NpgsqlCommand("""
+            INSERT INTO skills (char_uid, skill_id, skill_level, skill_updated)
+            VALUES (@u, @skill, 1, @at)
+            ON CONFLICT (char_uid, skill_id) DO NOTHING
+            """, conn, tx))
+        {
+            skill.Parameters.AddWithValue("u", (long)characterId);
+            skill.Parameters.AddWithValue("skill", skillId);
+            skill.Parameters.AddWithValue("at", at.UtcDateTime);
+            if (skill.ExecuteNonQuery() != 1)
+            {
+                tx.Rollback();
+                return false;
+            }
+        }
+        using (var log = new NpgsqlCommand("""
             INSERT INTO couple_skill_log (couple_code, char_uid, char_sex, skill_id, skill_level, skill_updated, action, created_at)
             VALUES (@c, @u, @sex, @skill, 1, @at, 0, @at)
-            """, conn);
-        cmd.Parameters.AddWithValue("c", (long)coupleCode);
-        cmd.Parameters.AddWithValue("u", (long)characterId);
-        cmd.Parameters.AddWithValue("sex", (short)(female ? 1 : 0));
-        cmd.Parameters.AddWithValue("skill", (short)skillId);
-        cmd.Parameters.AddWithValue("at", at.UtcDateTime);
-        cmd.ExecuteNonQuery();
+            """, conn, tx))
+        {
+            log.Parameters.AddWithValue("c", (long)coupleCode);
+            log.Parameters.AddWithValue("u", (long)characterId);
+            log.Parameters.AddWithValue("sex", (short)(female ? 1 : 0));
+            log.Parameters.AddWithValue("skill", (short)skillId);
+            log.Parameters.AddWithValue("at", at.UtcDateTime);
+            log.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return true;
     }
 
-    public bool UpdateEventPoints(ulong coupleCode, ulong characterId, byte relation, byte love, byte friendship, long eventMask, byte state, DateTimeOffset at)
+    public bool UpdateEventPoints(ulong coupleCode, ulong characterId, byte relation, byte love, byte friendship, byte adviceIndex1, byte adviceIndex2, long eventMask, byte state, DateTimeOffset at)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
         int updated;
         using (var cmd = new NpgsqlCommand("""
-            UPDATE couple SET relation_point = @r, love_point = @l, friend_point = @f, couple_state = @s, recent_update_at = @at
+            UPDATE couple SET relation_point = @r, love_point = @l, friend_point = @f, advice_index1 = @a1, advice_index2 = @a2, couple_state = @s, recent_update_at = @at
             WHERE couple_code = @c
             """, conn, tx))
         {
             cmd.Parameters.AddWithValue("r", (short)relation);
             cmd.Parameters.AddWithValue("l", (short)love);
             cmd.Parameters.AddWithValue("f", (short)friendship);
+            cmd.Parameters.AddWithValue("a1", (short)adviceIndex1);
+            cmd.Parameters.AddWithValue("a2", (short)adviceIndex2);
             cmd.Parameters.AddWithValue("s", (short)state);
             cmd.Parameters.AddWithValue("at", at);
             cmd.Parameters.AddWithValue("c", (long)coupleCode);

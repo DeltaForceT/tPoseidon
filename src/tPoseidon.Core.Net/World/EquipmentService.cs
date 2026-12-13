@@ -177,6 +177,27 @@ public sealed class EquipmentService
         Console.WriteLine($"{_logTag} {_remote()}   released item {target.Item.ItemIndex} (0x{uid:X}) from slot {target.Slot}");
     }
 
+    public async Task<bool> ReleaseWornSlotAsync(byte slot, CancellationToken ct)
+    {
+        if (_player.Character() is not { } character) return false;
+        var worn = EquipmentRules.WornBy(_items, _catalog, character.CharacterId);
+        if (worn.FirstOrDefault(held => held.Slot == slot) is not { } target) return false;
+        if (EquipmentRules.CheckRelease(target, slot, worn, character.Level) is { } refusal)
+        {
+            Console.Error.WriteLine($"{_logTag} {_remote()}   item {target.Item.ItemIndex} in slot {slot} could not be released: {refusal}");
+            return false;
+        }
+        if (!MoveToBag(character.CharacterId, target.Item.ItemUid))
+        {
+            Console.Error.WriteLine($"{_logTag} {_remote()}   bag move of 0x{target.Item.ItemUid:X} failed");
+            return false;
+        }
+        await SendReleasedAsync(target, ct).ConfigureAwait(false);
+        await _player.EquipmentChanged().ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_remote()}   released item {target.Item.ItemIndex} (0x{target.Item.ItemUid:X}) from slot {slot}");
+        return true;
+    }
+
     public async Task<bool> ReleasePetTemporarilyAsync(CancellationToken ct)
     {
         if (_player.Character() is not { } character) return true;

@@ -6,7 +6,10 @@ using tPoseidon.Ui;
 
 namespace tPoseidon.Launcher;
 
-public sealed record LanguageChoice(string Service, string Label);
+public sealed record LanguageChoice(string Service, LauncherStr Key)
+{
+    public string Label => Loc.T(Key);
+}
 
 public enum ChannelStatus
 {
@@ -37,9 +40,9 @@ public sealed class LauncherModel
 {
     public static readonly IReadOnlyList<LanguageChoice> Languages =
     [
-        new(ClientFolder.AutomaticService, "Automatic (from the game data)"),
-        new(ClientFolder.KoreanService, "Korean"),
-        new(ClientFolder.EnglishService, "English"),
+        new(ClientFolder.AutomaticService, LauncherStr.LauncherLauncherModelAutomaticFromTheGameData),
+        new(ClientFolder.KoreanService, LauncherStr.LauncherLauncherModelKorean),
+        new(ClientFolder.EnglishService, LauncherStr.LauncherLauncherModelEnglish),
     ];
 
     private readonly LauncherSettings _settings;
@@ -71,7 +74,7 @@ public sealed class LauncherModel
         _selfUpdater = selfUpdater;
         if (selfUpdater?.TakeUnseenFailure() is { } failure)
         {
-            Notice = new LauncherNotice(BannerKind.Warning, $"The launcher was not updated to version {failure.Version}", failure.Reason + " You can keep playing with this version.");
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.F(LauncherStr.LauncherLauncherModelTheLauncherWasNotUpdated, failure.Version), Loc.F(LauncherStr.LauncherLauncherModelYouCanKeepPlayingWith, failure.Reason));
         }
 
         if (_branding is not null)
@@ -140,6 +143,8 @@ public sealed class LauncherModel
     public double ProgressFraction { get; private set; }
 
     public string ProgressText { get; private set; } = "";
+
+    public string ContentSummary { get; private set; } = "";
 
     public string DisplayName => _branding?.Spec.ServerName ?? Manifest?.Name ?? SelectedServer?.Name ?? "tPoseidon";
 
@@ -377,7 +382,7 @@ public sealed class LauncherModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ClearChannel(ChannelStatus.Online, "");
-            Notice = LauncherNotice.Error("Your client files could not be checked", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelYourClientFilesCouldNot), ex.Message);
         }
         catch (OperationCanceledException)
         {
@@ -385,6 +390,22 @@ public sealed class LauncherModel
         }
 
         Changed?.Invoke();
+    }
+
+    public bool RestoreGameData()
+    {
+        if (!ClientCheck.Ok)
+        {
+            Notice = ClientNotice();
+            Changed?.Invoke();
+            return false;
+        }
+
+        var result = ClientContentStep.Restore(_settings.ClientFolder, ClientIsRunning);
+        ContentSummary = result.Summary;
+        Notice = result.Notice;
+        Changed?.Invoke();
+        return result.Kind == tPoseidon.Core.Content.ContentOutcomeKind.Restored;
     }
 
     public bool UndoLastUpdate()
@@ -400,13 +421,13 @@ public sealed class LauncherModel
         {
             var undone = ClientUpdater.Undo(_settings.ClientFolder);
             Notice = undone
-                ? new LauncherNotice(BannerKind.Success, "The last update was undone", "Your client files are back as they were before it.")
-                : new LauncherNotice(BannerKind.Info, "There is no update to undo", null);
+                ? new LauncherNotice(BannerKind.Success, Loc.T(LauncherStr.LauncherLauncherModelTheLastUpdateWasUndone), Loc.T(LauncherStr.LauncherLauncherModelYourClientFilesAreBack))
+                : new LauncherNotice(BannerKind.Info, Loc.T(LauncherStr.LauncherLauncherModelThereIsNoUpdateTo), null);
             return undone;
         }
         catch (Exception ex) when (ex is HostingException or IOException or UnauthorizedAccessException)
         {
-            Notice = LauncherNotice.Error("The update could not be undone", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelTheUpdateCouldNotBe), ex.Message);
             return false;
         }
         finally
@@ -424,7 +445,7 @@ public sealed class LauncherModel
 
         if (LauncherUpdate == LauncherUpdateState.Ready)
         {
-            Notice = new LauncherNotice(BannerKind.Info, "Restart the launcher first", "A new launcher version is ready. Press Restart to install it, then log in.");
+            Notice = new LauncherNotice(BannerKind.Info, Loc.T(LauncherStr.LauncherLauncherModelRestartTheLauncherFirst), Loc.T(LauncherStr.LauncherLauncherModelANewLauncherVersionIs));
             Changed?.Invoke();
             return;
         }
@@ -440,19 +461,19 @@ public sealed class LauncherModel
         var server = SelectedServer!;
         if (ClientIsRunning())
         {
-            Notice = LauncherNotice.From(new PlayFailure(PlayFailureReason.ClientRunning, "The game client is already running."));
+            Notice = LauncherNotice.From(new PlayFailure(PlayFailureReason.ClientRunning, Loc.T(LauncherStr.LauncherLauncherModelTheGameClientIsAlready)));
             Changed?.Invoke();
             return;
         }
 
         if (Status == ChannelStatus.Maintenance)
         {
-            Notice = new LauncherNotice(BannerKind.Warning, "The server is in maintenance", StatusDetail);
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelTheServerIsInMaintenance), StatusDetail);
             Changed?.Invoke();
             return;
         }
 
-        Begin("Logging in...");
+        Begin(Loc.T(LauncherStr.LauncherLauncherModelLoggingIn));
         try
         {
             _serverService = await _tickets.RequestAsync(server.TicketEndpoint(ShopPort), _settings.Account, password, ct).ConfigureAwait(true);
@@ -467,7 +488,7 @@ public sealed class LauncherModel
         }
         catch (OperationCanceledException)
         {
-            Notice = new LauncherNotice(BannerKind.Warning, "Cancelled", null);
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelCancelled), null);
             ForgetSession();
         }
         finally
@@ -485,14 +506,14 @@ public sealed class LauncherModel
             return;
         }
 
-        Begin("Checking for updates...");
+        Begin(Loc.T(LauncherStr.LauncherLauncherModelCheckingForUpdates));
         try
         {
             await UpdateAsync(server, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
-            Notice = new LauncherNotice(BannerKind.Warning, "Cancelled", null);
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelCancelled), null);
             Session = SessionState.UpdateFailed;
         }
         finally
@@ -512,12 +533,12 @@ public sealed class LauncherModel
 
         if (ClientIsRunning())
         {
-            Notice = LauncherNotice.From(new PlayFailure(PlayFailureReason.ClientRunning, "The game client is already running."));
+            Notice = LauncherNotice.From(new PlayFailure(PlayFailureReason.ClientRunning, Loc.T(LauncherStr.LauncherLauncherModelTheGameClientIsAlready)));
             Changed?.Invoke();
             return;
         }
 
-        Begin("Logging in...");
+        Begin(Loc.T(LauncherStr.LauncherLauncherModelLoggingIn));
         var started = false;
         try
         {
@@ -525,7 +546,7 @@ public sealed class LauncherModel
             MarkReachable();
             ApplyDisplay();
             var target = _client.Start(Launch(server));
-            Notice = new LauncherNotice(BannerKind.Success, "Started", $"The game client is starting and connecting to {target}.");
+            Notice = new LauncherNotice(BannerKind.Success, Loc.T(LauncherStr.LauncherLauncherModelStarted), Loc.F(LauncherStr.LauncherLauncherModelTheGameClientIsStarting, target));
             started = true;
         }
         catch (PlayFailure failure) when (failure.Reason is PlayFailureReason.WrongPassword or PlayFailureReason.TooManyAttempts)
@@ -540,7 +561,7 @@ public sealed class LauncherModel
         }
         catch (OperationCanceledException)
         {
-            Notice = new LauncherNotice(BannerKind.Warning, "Cancelled", null);
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelCancelled), null);
             Session = SessionState.Ready;
         }
         finally
@@ -583,7 +604,7 @@ public sealed class LauncherModel
         var store = _setupStore ?? throw new InvalidOperationException("The client settings are not available on this computer.");
         if (ClientIsRunning())
         {
-            Notice = new LauncherNotice(BannerKind.Warning, "Close the game client first", "The client only reads its settings when it starts.");
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelCloseTheGameClientFirst), Loc.T(LauncherStr.LauncherLauncherModelTheClientOnlyReadsIts));
             Changed?.Invoke();
             return false;
         }
@@ -593,7 +614,7 @@ public sealed class LauncherModel
             store.Save(SetupProfile(), setup);
             _settings.Display = new ClientDisplay(setup.Width, setup.Height, setup.FullScreen);
             Save();
-            Notice = new LauncherNotice(BannerKind.Success, "Options saved", "They apply the next time the game starts.");
+            Notice = new LauncherNotice(BannerKind.Success, Loc.T(LauncherStr.LauncherLauncherModelOptionsSaved), Loc.T(LauncherStr.LauncherLauncherModelTheyApplyTheNextTime));
             return true;
         }
         catch (HostingException ex)
@@ -654,7 +675,7 @@ public sealed class LauncherModel
     {
         if (!ClientCheck.Ok)
         {
-            throw new HostingException("Pick your game client folder first.", "The client settings belong to the client, so the launcher needs to know where it is.", null);
+            throw new HostingException(Loc.T(LauncherStr.LauncherLauncherModelPickYourGameClientFolder), Loc.T(LauncherStr.LauncherLauncherModelTheClientSettingsBelongTo), null);
         }
 
         byte[] executable;
@@ -664,11 +685,11 @@ public sealed class LauncherModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"The client could not be read: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new HostingException(Loc.F(LauncherStr.LauncherLauncherModelTheClientCouldNotBe, ex.Message), Loc.T(LauncherStr.LauncherLauncherModelCloseTheGameClientThen), ex);
         }
 
         var company = ClientSetupProfile.CompanyIn(executable)
-            ?? throw new HostingException("This client does not say where it keeps its settings.", "Use the KR 2014 client.", null);
+            ?? throw new HostingException(Loc.T(LauncherStr.LauncherLauncherModelThisClientDoesNotSay), Loc.T(LauncherStr.LauncherLauncherModelUseTheKrClient), null);
         return new ClientSetupProfile(company, SetupProfileName());
     }
 
@@ -681,28 +702,28 @@ public sealed class LauncherModel
 
         if (SelectedServer is null)
         {
-            return LauncherNotice.Error("Pick a server", "Add a server by its address, or import the server file the owner gave you.");
+            return LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelPickAServer), Loc.T(LauncherStr.LauncherLauncherModelAddAServerByIts));
         }
 
         if (_settings.Account.Length == 0)
         {
-            return LauncherNotice.Error("Enter your account name");
+            return LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelEnterYourAccountName));
         }
 
-        return string.IsNullOrEmpty(password) ? LauncherNotice.Error("Enter your password") : null;
+        return string.IsNullOrEmpty(password) ? LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelEnterYourPassword)) : null;
     }
 
     public LauncherNotice ClientNotice() =>
         _settings.ClientFolder.Length == 0
-            ? LauncherNotice.Error("Pick your game client folder", "Choose the folder that holds your KR 2014 client (the one with Trickster.bin and a data folder).")
-            : LauncherNotice.Error("This client folder is not usable", string.Join("; ", ClientCheck.Problems) + ".");
+            ? LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelPickYourGameClientFolder2), Loc.T(LauncherStr.LauncherLauncherModelChooseTheFolderThatHolds))
+            : LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelThisClientFolderIsNot), string.Join("; ", ClientCheck.Problems) + ".");
 
     private static string Megabytes(long bytes) =>
-        (bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture) + " MB";
+        Loc.F(LauncherStr.LauncherLauncherModelMb, (bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture));
 
     private async Task UpdateAsync(ServerFile server, CancellationToken ct)
     {
-        ProgressText = "Checking for updates...";
+        ProgressText = Loc.T(LauncherStr.LauncherLauncherModelCheckingForUpdates);
         Changed?.Invoke();
         try
         {
@@ -715,7 +736,7 @@ public sealed class LauncherModel
                 {
                     Status = ChannelStatus.Maintenance;
                     StatusDetail = manifest.Maintenance;
-                    Notice = new LauncherNotice(BannerKind.Warning, "The server is in maintenance", manifest.Maintenance);
+                    Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelTheServerIsInMaintenance), manifest.Maintenance);
                     ForgetSession();
                     return;
                 }
@@ -724,6 +745,22 @@ public sealed class LauncherModel
                 StatusDetail = "";
                 Manifest = manifest;
                 await InstallAsync(server, manifest, ct).ConfigureAwait(true);
+                await PrepareGameDataAsync(server, manifest.Packs is not null, ct).ConfigureAwait(true);
+                var content = await new ClientContentStep(_updater.Source).RunAsync(
+                    clientFolder: _settings.ClientFolder,
+                    release: manifest.Packs,
+                    fileUrl: name => server.WebAddress(ShopPort, UpdateChannelPaths.ContentFile(name)),
+                    clientRunning: ClientIsRunning,
+                    progress: text =>
+                    {
+                        ProgressText = text;
+                        Changed?.Invoke();
+                    },
+                    ct).ConfigureAwait(true);
+                ContentSummary = content.Summary;
+                Session = SessionState.Ready;
+                Notice = content.Notice;
+                return;
             }
 
             Session = SessionState.Ready;
@@ -736,7 +773,7 @@ public sealed class LauncherModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notice = LauncherNotice.Error("Your client files could not be checked", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelYourClientFilesCouldNot), ex.Message);
             Session = SessionState.UpdateFailed;
         }
     }
@@ -756,7 +793,7 @@ public sealed class LauncherModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             LauncherUpdate = LauncherUpdateState.Failed;
-            Notice = LauncherNotice.Error("The launcher could not restart to update", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelTheLauncherCouldNotRestart), ex.Message);
             Changed?.Invoke();
             return false;
         }
@@ -776,7 +813,7 @@ public sealed class LauncherModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notice = LauncherNotice.Error("The launcher could not go back to the earlier version", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelTheLauncherCouldNotGo), ex.Message);
             Changed?.Invoke();
             return false;
         }
@@ -794,32 +831,32 @@ public sealed class LauncherModel
         Busy = true;
         LauncherUpdate = LauncherUpdateState.Downloading;
         ProgressFraction = 0;
-        ProgressText = "Downloading the new launcher...";
+        ProgressText = Loc.T(LauncherStr.LauncherLauncherModelDownloadingTheNewLauncher);
         Changed?.Invoke();
         try
         {
             var progress = new Progress<UpdateProgress>(update =>
             {
                 ProgressFraction = update.TotalBytes == 0 ? 1 : (double)update.DoneBytes / update.TotalBytes;
-                ProgressText = $"Downloading the new launcher {update.FileNumber}/{update.FileCount}: {update.Current}";
+                ProgressText = Loc.F(LauncherStr.LauncherLauncherModelDownloadingTheNewLauncher2, update.FileNumber, update.FileCount, update.Current);
                 Changed?.Invoke();
             });
             _pendingLauncher = await _selfUpdater.StageAsync(release, path => server.WebAddress(ShopPort, UpdateChannelPaths.LauncherFile(path)), progress, ct).ConfigureAwait(true);
             LauncherUpdate = _pendingLauncher is null ? LauncherUpdateState.None : LauncherUpdateState.Ready;
             if (_pendingLauncher is not null)
             {
-                Notice = new LauncherNotice(BannerKind.Info, "A new launcher version is ready", "Press Restart to update. The launcher closes, installs it and opens again.");
+                Notice = new LauncherNotice(BannerKind.Info, Loc.T(LauncherStr.LauncherLauncherModelANewLauncherVersionIs2), Loc.T(LauncherStr.LauncherLauncherModelPressRestartToUpdateThe));
             }
         }
         catch (HostingException ex)
         {
             LauncherUpdate = LauncherUpdateState.Failed;
-            Notice = new LauncherNotice(BannerKind.Warning, "The launcher could not be updated", $"{ex.Summary} You can keep playing with this version.");
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelTheLauncherCouldNotBe), Loc.F(LauncherStr.LauncherLauncherModelYouCanKeepPlayingWith, ex.Summary));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             LauncherUpdate = LauncherUpdateState.Failed;
-            Notice = new LauncherNotice(BannerKind.Warning, "The launcher could not be updated", $"{ex.Message} You can keep playing with this version.");
+            Notice = new LauncherNotice(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelTheLauncherCouldNotBe), Loc.F(LauncherStr.LauncherLauncherModelYouCanKeepPlayingWith, ex.Message));
         }
         finally
         {
@@ -845,18 +882,18 @@ public sealed class LauncherModel
             var progress = new Progress<UpdateProgress>(update =>
             {
                 ProgressFraction = update.TotalBytes == 0 ? 1 : (double)update.DoneBytes / update.TotalBytes;
-                ProgressText = $"Updating {update.FileNumber}/{update.FileCount}: {update.Current} ({Megabytes(update.DoneBytes)} of {Megabytes(update.TotalBytes)})";
+                ProgressText = Loc.F(LauncherStr.LauncherLauncherModelUpdatingOf, update.FileNumber, update.FileCount, update.Current, Megabytes(update.DoneBytes), Megabytes(update.TotalBytes));
                 Changed?.Invoke();
             });
             await _updater.ApplyAsync(folder, plan, path => server.WebAddress(ShopPort, UpdateChannelPaths.File(path)), progress, ct).ConfigureAwait(true);
         }
 
-        ProgressText = "Verifying your files...";
+        ProgressText = Loc.T(LauncherStr.LauncherLauncherModelVerifyingYourFiles);
         Changed?.Invoke();
         var remaining = await Task.Run(() => ClientUpdater.Plan(folder, manifest), ct).ConfigureAwait(true);
         if (!remaining.IsEmpty)
         {
-            throw new PlayFailure(PlayFailureReason.UpdateFailed, $"{remaining.Changes.Count} files did not match the server's list after the update.", "Press Retry. If it keeps failing, tell the server owner.", null);
+            throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherLauncherModelFilesDidNotMatchThe, remaining.Changes.Count), Loc.T(LauncherStr.LauncherLauncherModelPressRetryIfItKeeps), null);
         }
 
         Plan = UpdatePlan.Empty;
@@ -889,6 +926,18 @@ public sealed class LauncherModel
         Session = SessionState.SignedOut;
     }
 
+    private async Task PrepareGameDataAsync(ServerFile server, bool hasPacks, CancellationToken ct)
+    {
+        if (!hasPacks || !ClientCheck.Ok || ClientIsRunning())
+        {
+            return;
+        }
+
+        var settings = Launch(server);
+        var executable = Path.Combine(_settings.ClientFolder, ClientCheck.Executable);
+        await Task.Run(() => tPoseidon.Hosting.Content.ContentPlayStep.PrepareClient(settings, executable, ClientIsRunning), ct).ConfigureAwait(true);
+    }
+
     private bool ClientIsRunning() =>
         ClientCheck.Ok && _client.IsRunning(Path.Combine(_settings.ClientFolder, ClientCheck.Executable));
 
@@ -899,7 +948,7 @@ public sealed class LauncherModel
             return false;
         }
 
-        Notice = LauncherNotice.Error($"This launcher is for {_branding.Spec.ServerName} only");
+        Notice = LauncherNotice.Error(Loc.F(LauncherStr.LauncherLauncherModelThisLauncherIsForOnly, _branding.Spec.ServerName));
         Changed?.Invoke();
         return true;
     }
@@ -964,7 +1013,7 @@ public sealed class LauncherModel
         }
 
         _settings.SelectedServer = server.Address;
-        Notice = new LauncherNotice(BannerKind.Success, $"Added {server.Name}", server.Note);
+        Notice = new LauncherNotice(BannerKind.Success, Loc.F(LauncherStr.LauncherLauncherModelAdded, server.Name), server.Note);
         Save();
         Changed?.Invoke();
     }
@@ -994,7 +1043,7 @@ public sealed class LauncherModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notice = LauncherNotice.Error("Your launcher settings could not be saved", ex.Message);
+            Notice = LauncherNotice.Error(Loc.T(LauncherStr.LauncherLauncherModelYourLauncherSettingsCouldNot), ex.Message);
         }
     }
 }

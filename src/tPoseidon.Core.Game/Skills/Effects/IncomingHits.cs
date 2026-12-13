@@ -1,9 +1,11 @@
 using tPoseidon.Core.Common;
 namespace tPoseidon.Core.Game.Skills.Effects;
 
-public sealed record IncomingHit(long Damage, int Type, int Kind, int Element, uint Flags, ushort Extra = 0);
+public sealed record IncomingHit(long Damage, int Type, int Kind, int Element, uint Flags, ushort Extra = 0, int KindBits = 0);
 
 public sealed record HitReflection(long Damage, int Type, int Kind, int Element, uint Flags);
+
+public sealed record KnightShare(SkillEffect Effect, long Damage, int Type, int Kind, int Element);
 
 public sealed record CounterStrike(SkillEffect Effect, long Power, float Coefficient, long MagicLoss, int Element);
 
@@ -11,7 +13,8 @@ public sealed record HitInterception(
     IncomingHit Hit,
     IReadOnlyList<SkillEffect> ShieldsTouched,
     IReadOnlyList<HitReflection> Reflections,
-    IReadOnlyList<CounterStrike> Counters);
+    IReadOnlyList<CounterStrike> Counters,
+    IReadOnlyList<KnightShare>? KnightShares = null);
 
 public readonly record struct HitDefender(ushort EntityId, long Ma, long Ac, long Lk, long Hv, bool IsMonster = false);
 
@@ -48,7 +51,7 @@ public static class IncomingHits
     public const uint FlagMultiHit = 0x8000;
     public const int BuffCancelFlag = 0x4000;
 
-    private const double KnightShare = 0.5;
+    private const double HalfShare = 0.5;
     private const double HardenShare = 0.5;
     private const double ReflectAvoidScale = 100.0;
     private const double ReflectFloor = 0.3;
@@ -67,7 +70,7 @@ public static class IncomingHits
     public static long HardenedDamage(long damage) => (long)(damage * HardenShare);
 
     public static HitInterception Intercept(
-        IncomingHit hit, IEnumerable<SkillEffect> effects, HitDefender owner, Func<ushort, long> casterHv)
+        IncomingHit hit, IEnumerable<SkillEffect> effects, HitDefender owner, Func<ushort, long> casterHv, Func<ushort, bool>? knightPresent = null)
     {
         ArgumentNullException.ThrowIfNull(hit);
         ArgumentNullException.ThrowIfNull(effects);
@@ -75,10 +78,11 @@ public static class IncomingHits
         var shields = new List<SkillEffect>();
         var reflections = new List<HitReflection>();
         var counters = new List<CounterStrike>();
+        var knightShares = new List<KnightShare>();
         var held = effects as IReadOnlyCollection<SkillEffect> ?? effects.ToList();
         if (held.Any(effect => effect.IsApplied && effect.Kind.Untouchable && !effect.OpeningStrikePending))
         {
-            return new HitInterception(hit with { Damage = 0, Kind = KindMiss, Flags = hit.Flags | FlagUntouched }, shields, reflections, counters);
+            return new HitInterception(hit with { Damage = 0, Kind = KindMiss, Flags = hit.Flags | FlagUntouched }, shields, reflections, counters, knightShares);
         }
         foreach (var effect in held)
         {
@@ -136,7 +140,12 @@ public static class IncomingHits
             }
             if (kind.SharesHits && effect.CasterEntityId != owner.EntityId)
             {
-                if (hit.Flags == 0 && hit.Damage > 0) hit = hit with { Damage = WireLimits.Saturate(hit.Damage * KnightShare) };
+                if (hit.Flags == 0 && hit.Damage > 0 && (knightPresent?.Invoke(effect.CasterEntityId) ?? true))
+                {
+                    var kept = WireLimits.Saturate(hit.Damage * HalfShare);
+                    knightShares.Add(new KnightShare(effect, WireLimits.Saturate(kept * (double)effect.Amount), hit.Type, hit.Kind | hit.KindBits, hit.Element));
+                    hit = hit with { Damage = kept };
+                }
                 continue;
             }
             if (kind.ReducesSkillHits)
@@ -207,7 +216,7 @@ public static class IncomingHits
                     SkillActions.DarkElement));
             }
         }
-        return new HitInterception(hit, shields, reflections, counters);
+        return new HitInterception(hit, shields, reflections, counters, knightShares);
     }
 
     public static uint CounterFlagOf(int element) => element switch

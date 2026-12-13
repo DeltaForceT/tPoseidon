@@ -138,6 +138,15 @@ public sealed class MonsterEntity
         }
     }
 
+    public bool NeedsCare(DateTimeOffset now)
+    {
+        lock (_lock)
+        {
+            if (_hp < MaxHp || _mp < MaxMp || now < _heldUntil) return true;
+        }
+        return IsInCombat || RunAwayHits.Count != 0;
+    }
+
     public IReadOnlyCollection<ushort> SnapshotAttackers()
     {
         lock (_attackerLock) return _attackerIds.ToArray();
@@ -360,6 +369,17 @@ public sealed class MonsterEntity
         }
     }
 
+    private DealerLedger? _dealers;
+
+    public DealerLedger Dealers
+    {
+        get
+        {
+            if (_dealers is null) Interlocked.CompareExchange(ref _dealers, new DealerLedger(), null);
+            return _dealers;
+        }
+    }
+
     public byte PvpMode { get; set; }
 
     private readonly Dictionary<ushort, long> _damageByAttacker = new();
@@ -445,6 +465,16 @@ public sealed class MonsterEntity
         lock (_lock) Boss?.RecordElementDamage(elementIndex, damage);
     }
 
+    public bool BossSummonRollDue(int elapsedMs)
+    {
+        lock (_lock) return Boss?.SummonRollDue(elapsedMs) ?? false;
+    }
+
+    public bool BossCastRollDue(int elapsedMs)
+    {
+        lock (_lock) return Boss?.CastRollDue(elapsedMs) ?? false;
+    }
+
     public bool TickBoss(long nowMs, int elapsedMs, bool engaged, int mapMonsterCount, int childCount, bool evenRoll)
     {
         lock (_lock)
@@ -456,6 +486,8 @@ public sealed class MonsterEntity
     }
 
     public bool IsDefended { get; set; }
+
+    public bool RefusesSkills { get; set; }
 
     public bool Guarded
     {
@@ -627,10 +659,15 @@ public sealed class MonsterEntity
             if (_hpRecoveryElapsedMs < periodMs) return 0;
             _hpRecoveryElapsedMs = 0;
             var before = _hp;
-            _hp = before < MaxHp ? Math.Min(MaxHp, before + HpRecoveryAmount) : MaxHp;
-            _mp = _mp < MaxMp ? Math.Min(MaxMp, _mp + MpRecoveryAmount) : MaxMp;
+            _hp = before < MaxHp ? CappedSum(before, HpRecoveryAmount, MaxHp) : MaxHp;
+            _mp = _mp < MaxMp ? (int)CappedSum(_mp, MpRecoveryAmount, MaxMp) : MaxMp;
             return _hp - before;
         }
+    }
+
+    private static long CappedSum(long current, long amount, long cap)
+    {
+        return amount >= cap - current ? cap : current + amount;
     }
 
     public long Absorb(long amount)
@@ -640,7 +677,7 @@ public sealed class MonsterEntity
         lock (_lock)
         {
             if (DeadLocked) return 0;
-            _hp = Math.Min(_hp + amount, MaxHp);
+            _hp = CappedSum(_hp, amount, MaxHp);
             hp = _hp;
         }
         DamageObserver?.Absorbed(this, amount);
@@ -652,7 +689,7 @@ public sealed class MonsterEntity
         lock (_lock)
         {
             if (_hp <= 0) return 0;
-            _hp = Math.Min(_hp + amount, MaxHp);
+            _hp = CappedSum(_hp, amount, MaxHp);
             return _hp;
         }
     }

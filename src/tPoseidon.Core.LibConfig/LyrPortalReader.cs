@@ -38,11 +38,16 @@ public static class LyrPortalReader
     {
         ArgumentNullException.ThrowIfNull(lyrFile);
         ArgumentNullException.ThrowIfNull(backgroundFile);
+        return Read(lyrFile, () => backgroundFile);
+    }
+
+    public static IReadOnlyList<LyrPortal> Read(byte[] lyrFile, Func<byte[]> readBackground)
+    {
+        ArgumentNullException.ThrowIfNull(lyrFile);
+        ArgumentNullException.ThrowIfNull(readBackground);
         var portals = new List<LyrPortal>();
-        var layers = Unpack(lyrFile, PackedLayerMagic);
-        var sprites = Unpack(backgroundFile, PackedBackgroundMagic);
-        if (layers is null || sprites is null) return portals;
-        var bounds = SpriteBounds(sprites);
+        if (Unpack(lyrFile, PackedLayerMagic) is not { } layers) return portals;
+        Dictionary<string, (int X1, int Y1, int X2, int Y2)>? bounds = null;
         foreach (var layer in LayerOffsets(layers))
         {
             var bodySize = (int)ReadUInt32(layers, layer + LayerBodySizeOffset);
@@ -55,6 +60,12 @@ public static class LyrPortalReader
                 if (ReadUInt32(layers, at + ObjectPortalFlagOffset) != PortalFlag) continue;
                 var destination = (int)ReadUInt32(layers, at + ObjectPortalFlagOffset + 4);
                 if (destination is <= 0 or > ushort.MaxValue) continue;
+                if (bounds is null)
+                {
+                    if (Unpack(readBackground(), PackedBackgroundMagic) is not { } sprites) return portals;
+                    bounds = SpriteBounds(sprites);
+                }
+
                 if (!bounds.TryGetValue(ReadName(layers, at + ObjectNameOffset), out var box)) continue;
                 var originX = BinaryPrimitives.ReadInt32LittleEndian(layers.AsSpan(at + 4, 4));
                 var originY = BinaryPrimitives.ReadInt32LittleEndian(layers.AsSpan(at + 8, 4));

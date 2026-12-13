@@ -85,6 +85,8 @@ internal sealed class DrillController
 
     public Func<InGameSessionState, int, Task>? SeedEvent { get; set; }
 
+    public Func<tPoseidon.Core.Common.ZoneDrops>? ZoneDrops { get; init; }
+
     public IReadOnlyDictionary<int, int> AutoDrillPets => _tables.AutoDrillPets;
 
     public async Task BeginAutoAsync(InGameSessionState digger)
@@ -249,6 +251,7 @@ internal sealed class DrillController
             return;
         }
         dig.Token = 0;
+        digger.DigStatistics.AddDepth(depth);
         if (drill.Stack <= 0)
         {
             await FinishAsync(digger, DrillResult.WornOut, 0, 0).ConfigureAwait(false);
@@ -297,7 +300,7 @@ internal sealed class DrillController
         lock (_lock)
         {
             laid = field?.LaidDepth(cell.X, cell.Y);
-            if (laid is not null && LootOf(digger.MapId) is { } loot) rolled = loot.Pop(questNeeds, _rng);
+            if (laid is not null && LootOf(digger.MapId) is var loot) rolled = DigUp(loot, digger.MapId, questNeeds);
         }
         var result = DrillRules.EndResult(laid, rolled, depth, mapDepth);
         if (CrazyDrillRules.EndPoint(laid, rolled, depth, mapDepth, result) is var gaugeKind and >= 0) AddGauge(digger, parameters, gaugeKind);
@@ -334,6 +337,7 @@ internal sealed class DrillController
             _groundItems.Add(item);
             await _sendToScene(digger, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
         }
+        digger.DigStatistics.AddFind();
         await FinishAsync(digger, DrillResult.Found, life, rolled).ConfigureAwait(false);
         if (digger.Stats is { } stats && stats.TmLevel < DrillRules.TmLevelCap && digger.GainSkillTmExp is { } gainTm)
         {
@@ -466,6 +470,7 @@ internal sealed class DrillController
             await FinishAsync(digger, DrillResult.WornOut, 0, 0).ConfigureAwait(false);
             return;
         }
+        digger.DigStatistics.AddDepth(parameters.DigDepth);
         int? laid;
         var rolled = 0;
         var mapDepth = field?.MapDepth ?? 0;
@@ -473,7 +478,7 @@ internal sealed class DrillController
         lock (_lock)
         {
             laid = field?.LaidDepth(cell.X, cell.Y);
-            if (laid is not null && parameters.DigDepth >= mapDepth && LootOf(digger.MapId) is { } loot) rolled = loot.Pop(questNeeds, _rng);
+            if (laid is not null && parameters.DigDepth >= mapDepth && LootOf(digger.MapId) is var loot) rolled = DigUp(loot, digger.MapId, questNeeds);
         }
         if (laid is null || rolled == 0)
         {
@@ -493,6 +498,7 @@ internal sealed class DrillController
             _groundItems.Add(item);
             await _sendToScene(digger, Opcode.S2C_ITEM_DUG_UP, GroundItemFrames.DugUp(item, digger.PlayerX, digger.PlayerY)).ConfigureAwait(false);
         }
+        digger.DigStatistics.AddFind();
         await FinishAsync(digger, CrazyDrillRules.Found, life, rolled).ConfigureAwait(false);
         if (digger.Stats is { } stats && stats.TmLevel < DrillRules.TmLevelCap && digger.GainSkillTmExp is { } gainTm)
         {
@@ -501,10 +507,11 @@ internal sealed class DrillController
         lock (_lock) field!.Take(cell.X, cell.Y, _rng);
         await GrantEndExpAsync(digger, parameters, CrazyDrillRules.ExpDepth).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [crazy] 0x{digger.PlayerEntityId:X4} crazy dig up item {rolled} x{count}; drill life {life}");
-        await BangAsync(digger, cell, field!).ConfigureAwait(false);
+        var gmTool = digger.GameMasterAttribute && _catalog.GetById(drill.ItemIndex) is { } toolDefinition && (toolDefinition.ExtendedOptions & tPoseidon.Core.Game.Items.EquipmentRules.GmOnlyExtendedOption) != 0;
+        await BangAsync(digger, cell, field!, gmTool).ConfigureAwait(false);
     }
 
-    private async Task BangAsync(InGameSessionState digger, (int X, int Y) cell, DrillField field)
+    private async Task BangAsync(InGameSessionState digger, (int X, int Y) cell, DrillField field, bool gmTool)
     {
         double roll;
         lock (_lock) roll = _rng.NextDouble();
@@ -517,7 +524,7 @@ internal sealed class DrillController
             burst = loot is null ? null : CrazyDrillRules.Bang(cell.X, cell.Y, field.CellsX, field.CellsY,
                 () => _rng.Next(CrazyDrillRules.BangWindow),
                 (x, y) => field.LaidDepth(x, y) is not null,
-                () => loot.Pop(questNeeds, _rng));
+                () => DigUp(loot, digger.MapId, questNeeds));
             if (burst is { Count: > 0 })
             {
                 foreach (var hit in burst) field.Remove(hit.CellX, hit.CellY);
@@ -538,7 +545,8 @@ internal sealed class DrillController
             _groundItems.Add(placed[index]);
             entries.Add((placed[index], (ushort)(burst[index].CellX * ZoneGeometry.CellSize), (ushort)(burst[index].CellY * ZoneGeometry.CellSize)));
         }
-        await _sendToScene(digger, Opcode.S2C_CRAZY_DRILL_BANG, GroundItemFrames.CrazyBang(digger.PlayerEntityId, entries, digger.Crazy.Couple)).ConfigureAwait(false);
+        if (gmTool) await _sendToScene(digger, Opcode.S2C_OP_04B6_TBD, GroundItemFrames.GameMasterBang(digger.PlayerEntityId, entries)).ConfigureAwait(false);
+        else await _sendToScene(digger, Opcode.S2C_CRAZY_DRILL_BANG, GroundItemFrames.CrazyBang(digger.PlayerEntityId, entries, digger.Crazy.Couple)).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [crazy] 0x{digger.PlayerEntityId:X4} bang: {entries.Count} items");
     }
 
@@ -675,6 +683,14 @@ internal sealed class DrillController
             (ushort)destination.ZoneId, TeleportArrival.ChangeZoneType, destination.PointId == 0 ? null : destination.PointId, SurpriseSpotRules.TeleportDelay), ct);
     }
 
+    public async Task SpotPositionAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (payload.Length < sizeof(ushort) || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(payload.Span) != SurpriseSpotRules.PositionRequestKey) return;
+        var spot = player.SurpriseSpot is { } held && !SurpriseSpotRules.HasExpired(held, DateTimeOffset.UtcNow) ? held : null;
+        await SendAsync(player, (Opcode)SurpriseSpotRules.PositionRequest, SurpriseSpotRules.PositionFrame(spot, player.PlayerX, player.PlayerY)).ConfigureAwait(false);
+    }
+
     public async Task TickSpotAsync(InGameSessionState owner, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(owner);
@@ -785,6 +801,9 @@ internal sealed class DrillController
             return field;
         }
     }
+
+    private int DigUp(DrillLoot? loot, ushort mapId, Func<int, bool> questNeeds) =>
+        (ZoneDrops?.Invoke() ?? tPoseidon.Core.Common.ZoneDrops.Empty).Dig(mapId, () => loot?.Pop(questNeeds, _rng) ?? 0, DateTime.Now, _rng);
 
     private DrillLoot? LootOf(ushort mapId)
     {

@@ -34,7 +34,6 @@ public static class ItemComposingRules
     public const byte DifferentKind = 7;
     public const byte AlreadyRequesting = 9;
     public const byte CatalystMissing = 0x0E;
-    public const byte BadCatalyst = 0x0F;
 
     public const int AppearanceType = 12;
     public const int AppearanceId = 26000;
@@ -57,7 +56,6 @@ public static class ItemComposingRules
     public const int AnySubType = 0x4E;
     public const int EquipmentCatalystEffect = 36;
     public const int PetType = 0x0D;
-    public const int PetCatalystEffect = 40;
     public const int CashPetOption = 0x40000;
 
     public static int Options(ItemParamEntry definition, IReadOnlyList<ItemProperty> properties)
@@ -108,8 +106,7 @@ public static class ItemComposingRules
         if (baseDefinition.SubType != material.SubType && baseDefinition.SubType != AnySubType && material.SubType != AnySubType) return DifferentKind;
         if (!needsCatalyst) return Ok;
         if (!candidate.SupportGiven) return CatalystMissing;
-        if (candidate.Support is not { } support) return NotInBag;
-        return support.Effect == (pets ? PetCatalystEffect : EquipmentCatalystEffect) ? Ok : BadCatalyst;
+        return candidate.Support is null ? NotInBag : Ok;
     }
 
     public static ComposedLook Look(ItemParamEntry baseDefinition, IReadOnlyList<ItemProperty> baseProperties, int materialItemId, IReadOnlyList<ItemProperty> materialProperties)

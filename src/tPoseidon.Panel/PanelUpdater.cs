@@ -53,7 +53,7 @@ public sealed class PanelUpdater : IDisposable
                 UpdateOutcome.NotStarted => BannerKind.Warning,
                 _ => BannerKind.Error,
             };
-            _host.Notify(kind, result.Message, $"Details: {new UpdateWork(_host.Paths).LogFile}");
+            _host.Notify(kind, result.Message, Loc.F(Str.PanelUpdaterDetails, new UpdateWork(_host.Paths).LogFile));
             LogHub.Write(LogHub.PanelSource, kind == BannerKind.Error ? LogLevel.Error : LogLevel.Info, result.Message);
         }
 
@@ -104,12 +104,12 @@ public sealed class PanelUpdater : IDisposable
             {
                 _host.Notify(
                     check.Failed ? BannerKind.Warning : BannerKind.Info,
-                    check.Failed ? "The check for updates failed." : check.Offer is null ? "You are up to date." : $"Version {check.Offer.Version} is available.",
+                    check.Failed ? Loc.T(Str.PanelUpdaterTheCheckForUpdatesFailed) : check.Offer is null ? Loc.T(Str.PanelUpdaterYouAreUpToDate) : Loc.F(Str.PanelUpdaterVersionIsAvailable, check.Offer.Version),
                     check.Problem);
             }
             else if (check.Failed)
             {
-                LogHub.Write(LogHub.PanelSource, LogLevel.Warn, "Update check: " + check.Problem);
+                LogHub.Write(LogHub.PanelSource, LogLevel.Warn, Loc.F(Str.PanelUpdaterUpdateCheck, check.Problem));
             }
         }
         finally
@@ -128,13 +128,13 @@ public sealed class PanelUpdater : IDisposable
 
         Running = true;
         _cancel = new CancellationTokenSource();
-        var what = offer.Patches is { Count: > 0 } ? $"the changed files of tPoseidon {offer.Version}" : $"tPoseidon {offer.Version}";
-        SetStatus($"Downloading {what}...");
+        var what = offer.Patches is { Count: > 0 } ? Loc.F(Str.PanelUpdaterTheChangedFilesOfTposeidon, offer.Version) : Loc.F(Str.GroupWindowTposeidon, offer.Version);
+        SetStatus(Loc.F(Str.PanelUpdaterDownloading, what));
         try
         {
             var service = Service(settings);
             var panel = _host.Paths.AppExecutable("tPoseidon.Panel");
-            var progress = new Progress<double>(done => SetStatus($"Downloading {what}: {done:P0}"));
+            var progress = new Progress<double>(done => SetStatus(Loc.F(Str.PanelUpdaterDownloadingP0, what, done)));
             await service.InstallAsync(
                 offer,
                 service.OptionsFor(true, panel),
@@ -144,14 +144,14 @@ public sealed class PanelUpdater : IDisposable
                 line => Dispatcher.UIThread.Post(() => SetStatus(line)),
                 null,
                 _cancel.Token).ConfigureAwait(true);
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, $"Installing tPoseidon {offer.Version}. The panel closes and opens again by itself.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.PanelUpdaterInstallingTposeidonThePanelCloses, offer.Version));
             ExitRequested?.Invoke();
         }
         catch (OperationCanceledException)
         {
             SetStatus(null);
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, "The update was cancelled.");
-            _host.Notify(BannerKind.Info, "The update was cancelled.", "Nothing was changed.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.T(Str.PanelUpdaterTheUpdateWasCancelled));
+            _host.Notify(BannerKind.Info, Loc.T(Str.PanelUpdaterTheUpdateWasCancelled), Loc.T(Str.PanelUpdaterNothingWasChanged));
         }
         catch (HostingException ex)
         {
@@ -203,7 +203,7 @@ public sealed class PanelUpdater : IDisposable
             && !UpdateService.FailedBefore(_host.Paths, offer.Version.ToString()))
         {
             _lastAutomatic = DateTime.Now;
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, $"Automatic update to {offer.Version}.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.PanelUpdaterAutomaticUpdateTo, offer.Version));
             _ = InstallAsync();
         }
     }

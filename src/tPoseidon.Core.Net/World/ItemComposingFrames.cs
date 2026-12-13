@@ -7,6 +7,7 @@ public static class ItemComposingFrames
 {
     public const int RequestSize = 1 + 3 * sizeof(ulong);
     public const int CloseSize = sizeof(ushort);
+    public const ushort OpenRequest = 0x035A;
     public const ushort CharacterPetClose = 0x050C;
     public const ushort CharacterPetClosed = 0x050D;
     public const ushort DecomposeOpened = 0x04F0;

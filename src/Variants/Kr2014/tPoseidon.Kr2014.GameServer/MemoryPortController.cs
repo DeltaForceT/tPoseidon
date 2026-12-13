@@ -155,20 +155,31 @@ internal sealed class MemoryPortController
             Log(player, $"hItemMemoryport::GetInfo() item {item.ItemIndex} has no row");
             return true;
         }
-        var slot = await _master.UseAsync(character.CharacterId, new MemoryPortSlotRequest((byte)row.Type, slotNumber), ct).ConfigureAwait(false);
-        if (slot is null)
+        if (!MasterItemInfo.IsKnownClass(item.ItemClass))
         {
-            Log(player, $"teleport to slot {slotNumber} cancelled by the Master");
+            Log(player, $"item {item.ItemIndex}: class {item.ItemClass} has no master record");
             return true;
         }
-        if (BagItem(character.CharacterId, uid) is not { } held)
+        var remaining = definition.IsKeptWhenUsed ? item.Stack : item.Stack - 1;
+        var used = new MasterItemInfo(
+            remaining > 0 || definition.IsKeptWhenUsed ? MasterItemOp.Update : MasterItemOp.Delete,
+            item.ItemClass,
+            (uint)item.ItemIndex,
+            item.ItemUid,
+            (ushort)Math.Max(remaining, 0),
+            (byte)item.RefineType,
+            item.RefineLevel,
+            item.RefineState,
+            item.ItemSlot);
+        var result = await _master.UseAsync(character.CharacterId, new MemoryPortUseRequest((byte)row.Type, slotNumber, used), ct).ConfigureAwait(false);
+        if (result is not { Answer: { } answer })
         {
-            Log(player, $"teleport to slot {slotNumber}: item 0x{uid:X} left the bag");
+            Log(player, $"teleport to slot {slotNumber} cancelled by the Master (code {result?.Code.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"})");
             return true;
         }
+        var slot = answer.Slot;
         await SendAsync(player, Opcode.S2C_ITEM_USED, ItemUseFrames.Consumed(use.WireItemUid)).ConfigureAwait(false);
-        var left = TakeOne(held, definition);
-        Log(player, $"teleports with item {held.ItemIndex} to slot {slotNumber}: map {slot.Zone} ({slot.PositionX},{slot.PositionY}), {left} left");
+        Log(player, $"teleports with item {item.ItemIndex} to slot {slotNumber}: map {slot.Zone} ({slot.PositionX},{slot.PositionY}), {answer.Item.ItemAttr} left");
         if (player.RequestZoneChange is { } requestZoneChange)
         {
             await requestZoneChange(new ZoneChangeRequest(
@@ -186,14 +197,6 @@ internal sealed class MemoryPortController
 
     private Item? BagItem(ulong characterId, ulong uid) =>
         _items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory).FirstOrDefault(held => held.ItemUid == uid);
-
-    private int TakeOne(Item item, ItemParamEntry definition)
-    {
-        if (definition.IsKeptWhenUsed) return item.Stack;
-        if (item.Stack > 1) return _items.AdjustStack(item.ItemUid, -1);
-        _items.Delete(item.ItemUid);
-        return 0;
-    }
 
     private async Task RefuseSaveAsync(InGameSessionState player, string reason)
     {

@@ -5,7 +5,7 @@ namespace tPoseidon.Hosting;
 public static class ReferencedMapRows
 {
     public const string Id = "referenced-map-rows";
-    public const string Title = "Add the map rows that the client data points to but does not define";
+    public static string Title => Loc.T(HostStr.HostReferencedMapRowsAddTheMapRowsThat);
 
     public static readonly LibConfigRowPatch MapInfo = new(
         "MapInfoEx",

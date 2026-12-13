@@ -49,6 +49,12 @@ try
         var filesPath = Path.Combine(builder.Output, PatchNames.Files(options.Version, rid));
         File.WriteAllBytes(filesPath, ReleaseFileList.Write(files));
         extras.Add(filesPath);
+        if (builder.BuildSetup(rid, package) is { } setup)
+        {
+            extras.Add(setup);
+            Console.WriteLine($"{rid} setup: {setup} ({new FileInfo(setup).Length} bytes)");
+        }
+
         foreach (var location in options.Previous)
         {
             foreach (var previous in ReleaseFiles.LoadPrevious(location, rid).Where(previous => previous.List.Version != options.Version))

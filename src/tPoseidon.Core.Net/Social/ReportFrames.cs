@@ -4,7 +4,7 @@ namespace tPoseidon.Core.Net.Social;
 
 public sealed record ReportChatLine(string Name, ushort ChatType, string Text);
 
-public sealed record ReportForm(ushort Slot, string Defendant, string Reporter, string Title, string Description, ushort Kind);
+public sealed record ReportForm(ushort Slot, string Reporter, string Defendant, string Title, string Description, ushort Kind);
 
 public static class ReportFrames
 {
@@ -84,15 +84,28 @@ public static class ReportFrames
         return (slot, lines);
     }
 
+    public const int ReporterBuffer = 0x20;
+    public const int DefendantBuffer = 0x20;
+    public const int TitleBuffer = 100;
+    public const int DescriptionBuffer = 400;
+
     public static ReportForm ReadForm(ReadOnlySpan<byte> body, Encoding text)
     {
         var r = new PacketReader(body);
         var slot = r.ReadUInt16();
-        var defendant = r.ReadNulTerminated(text);
-        var reporter = r.ReadNulTerminated(text);
-        var title = r.ReadNulTerminated(text);
-        var description = r.ReadNulTerminated(text);
-        return new ReportForm(slot, defendant, reporter, title, description, r.ReadUInt16());
+        var reporter = FitBuffer(r.ReadNulTerminated(text), text, ReporterBuffer);
+        var defendant = FitBuffer(r.ReadNulTerminated(text), text, DefendantBuffer);
+        var title = FitBuffer(r.ReadNulTerminated(text), text, TitleBuffer);
+        var description = FitBuffer(r.ReadNulTerminated(text), text, DescriptionBuffer);
+        return new ReportForm(slot, reporter, defendant, title, description, r.ReadUInt16());
+    }
+
+    public static string FitBuffer(string value, Encoding text, int bufferSize)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(text);
+        var bytes = text.GetBytes(value);
+        return bytes.Length < bufferSize ? value : text.GetString(bytes, 0, bufferSize - 1);
     }
 
     public static (ushort Slot, string Name) ReadSlotAndName(ReadOnlySpan<byte> body, Encoding text)

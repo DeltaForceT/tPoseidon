@@ -47,6 +47,15 @@ public sealed record CarriedMissionRun(
 
 public sealed record CarriedFollowResume(ulong LeaderCharacterId, long UntilUnixMs);
 
+public sealed record CarriedCooldown(int SkillId, int ElapsedMs, int TotalMs);
+
+public sealed record CarriedSoulSeed(
+    IReadOnlyList<short> Counters,
+    int BuffGroup,
+    int BuffMillisecondsLeft,
+    int BuffStacks,
+    IReadOnlyList<int> BuffValues);
+
 public sealed class CarriedZoneState
 {
     public const int MaxEffects = 64;
@@ -64,10 +73,12 @@ public sealed class CarriedZoneState
     public ushort FiestaReturnZone { get; init; }
     public CarriedMissionRun? Mission { get; init; }
     public CarriedFollowResume? FollowResume { get; init; }
+    public IReadOnlyList<CarriedCooldown> Cooldowns { get; init; } = Array.Empty<CarriedCooldown>();
+    public CarriedSoulSeed? SoulSeed { get; init; }
 
     public bool IsEmpty =>
         Effects.Count == 0 && DisguiseShownType is null && SurpriseSpot is null && Crazy is null
-        && FiestaReturnZone == 0 && Mission is null && FollowResume is null;
+        && FiestaReturnZone == 0 && Mission is null && FollowResume is null && Cooldowns.Count == 0 && SoulSeed is null;
 
     public byte[] Encode()
     {
@@ -91,6 +102,15 @@ public sealed class CarriedZoneState
             writer.WriteUInt64(resume.LeaderCharacterId);
             writer.WriteInt64(resume.UntilUnixMs);
         }
+        writer.WriteUInt16(Checked(Cooldowns.Count, MaxListed));
+        foreach (var cooldown in Cooldowns)
+        {
+            writer.WriteInt32(cooldown.SkillId);
+            writer.WriteInt32(cooldown.ElapsedMs);
+            writer.WriteInt32(cooldown.TotalMs);
+        }
+        WritePresence(writer, SoulSeed is not null);
+        if (SoulSeed is { } seed) WriteSoulSeed(writer, seed);
         return writer.ToArray();
     }
 
@@ -110,6 +130,11 @@ public sealed class CarriedZoneState
         var fiesta = reader.ReadUInt16();
         var mission = ReadPresence(ref reader) ? ReadMission(ref reader) : null;
         var resume = ReadPresence(ref reader) ? new CarriedFollowResume(reader.ReadUInt64(), reader.ReadInt64()) : null;
+        var cooldownCount = reader.ReadUInt16();
+        if (cooldownCount > MaxListed) throw new InvalidPacketException($"carried state lists {cooldownCount} cooldowns (limit {MaxListed})");
+        var cooldowns = new List<CarriedCooldown>(cooldownCount);
+        for (var i = 0; i < cooldownCount; i++) cooldowns.Add(new CarriedCooldown(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()));
+        var soulSeed = reader.Remaining > 0 && ReadPresence(ref reader) ? ReadSoulSeed(ref reader) : null;
         return new CarriedZoneState
         {
             LeftAtUnixMs = leftAt,
@@ -121,6 +146,8 @@ public sealed class CarriedZoneState
             FiestaReturnZone = fiesta,
             Mission = mission,
             FollowResume = resume,
+            Cooldowns = cooldowns,
+            SoulSeed = soulSeed,
         };
     }
 
@@ -235,6 +262,31 @@ public sealed class CarriedZoneState
     {
         int count = reader.ReadUInt16();
         return count <= limit ? count : throw new InvalidPacketException($"carried state lists {count} entries (limit {limit})");
+    }
+
+    private static void WriteSoulSeed(PacketWriter writer, CarriedSoulSeed seed)
+    {
+        writer.WriteUInt16(Checked(seed.Counters.Count, MaxListed));
+        foreach (var counter in seed.Counters) writer.WriteInt16(counter);
+        writer.WriteInt32(seed.BuffGroup);
+        writer.WriteInt32(seed.BuffMillisecondsLeft);
+        writer.WriteInt32(seed.BuffStacks);
+        writer.WriteUInt16(Checked(seed.BuffValues.Count, MaxListed));
+        foreach (var value in seed.BuffValues) writer.WriteInt32(value);
+    }
+
+    private static CarriedSoulSeed ReadSoulSeed(ref PacketReader reader)
+    {
+        var counterCount = ReadBounded(ref reader, MaxListed);
+        var counters = new List<short>(counterCount);
+        for (var i = 0; i < counterCount; i++) counters.Add(reader.ReadInt16());
+        var group = reader.ReadInt32();
+        var left = reader.ReadInt32();
+        var stacks = reader.ReadInt32();
+        var valueCount = ReadBounded(ref reader, MaxListed);
+        var values = new List<int>(valueCount);
+        for (var i = 0; i < valueCount; i++) values.Add(reader.ReadInt32());
+        return new CarriedSoulSeed(counters, group, left, stacks, values);
     }
 
     private static void WriteSpot(PacketWriter writer, CarriedSurpriseSpot spot)

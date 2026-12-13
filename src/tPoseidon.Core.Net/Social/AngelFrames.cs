@@ -95,12 +95,12 @@ public static class AngelFrames
 
     public static byte[] Code(byte code) => new[] { code };
 
-    public static byte[] RudeWait(TimeSpan left)
+    public static byte[] RudeWait(TimeSpan left, DateTimeOffset reportedAt)
     {
         var w = new PacketWriter(11);
         w.WriteByte(tPoseidon.Core.Game.Angel.AngelRules.RudeNewbie);
         w.WriteUInt16((ushort)Math.Min(ushort.MaxValue, Math.Ceiling(left.TotalSeconds)));
-        w.WriteUInt64(0);
+        w.WriteUInt64((ulong)Math.Max(0L, reportedAt.ToUnixTimeSeconds()));
         return w.ToArray();
     }
 

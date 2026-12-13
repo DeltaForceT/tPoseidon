@@ -7,7 +7,7 @@ public enum SlotExtendStatus
     Extended,
 }
 
-public sealed record SlotExtendOutcome(SlotExtendStatus Status, uint NewSlotMax = 0, BagOperation? ItemChange = null)
+public sealed record SlotExtendOutcome(SlotExtendStatus Status, uint NewSlotMax = 0)
 {
     public static SlotExtendOutcome Refused { get; } = new(SlotExtendStatus.Refused);
 

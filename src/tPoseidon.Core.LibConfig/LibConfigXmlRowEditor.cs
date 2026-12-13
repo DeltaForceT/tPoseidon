@@ -42,8 +42,9 @@ public static class LibConfigXmlRowEditor
             throw new ArgumentException($"{patch.KeyField} is not a column of {patch.Table}.", nameof(patch));
         }
 
-        var existing = ReadKeys(span[headerEnd..tableEnd], patch.KeyField);
-        var missing = patch.Rows.Where(row => !existing.Contains(row[keyIndex])).ToList();
+        var secondIndex = patch.SecondKeyField is { } second ? patch.Fields.ToList().IndexOf(second) : -1;
+        var existing = secondIndex < 0 ? ReadKeys(span[headerEnd..tableEnd], patch.KeyField) : ReadPairs(span[headerEnd..tableEnd], patch.KeyField, patch.SecondKeyField!);
+        var missing = patch.Rows.Where(row => !existing.Contains(secondIndex < 0 ? row[keyIndex] : Pair(row[keyIndex], row[secondIndex]))).ToList();
         if (missing.Count == 0)
         {
             return new LibConfigRowEdit(xml, 0, patch.Rows.Count);
@@ -143,6 +144,36 @@ public static class LibConfigXmlRowEditor
 
         output.Write(body[position..]);
         output.Write(xml, table.End, xml.Length - table.End);
+        return output.ToArray();
+    }
+
+    public static byte[] RemoveRows(byte[] xml, string table, string keyField, IReadOnlySet<string> keys)
+    {
+        ArgumentNullException.ThrowIfNull(xml);
+        ArgumentNullException.ThrowIfNull(keys);
+        var found = FindTable(xml, table) ?? throw new InvalidDataException($"libconfig has no table {table}.");
+        var headerEnd = found.Start + xml.AsSpan(found.Start).IndexOf((byte)'\n') + 1;
+        var body = xml.AsSpan(headerEnd, found.End - headerEnd);
+        using var output = new MemoryStream(xml.Length);
+        var removed = 0;
+        var position = 0;
+        var cursor = 0;
+        var kept = new MemoryStream();
+        while (NextRow(body, ref cursor, out var row))
+        {
+            var rowOffset = cursor - row.Length;
+            if (RowValue(row, keyField) is not { } value || !keys.Contains(value.Trim())) continue;
+            kept.Write(body[position..rowOffset]);
+            position = cursor;
+            removed++;
+        }
+
+        if (removed == 0) return xml;
+        kept.Write(body[position..]);
+        output.Write(xml, 0, found.Start);
+        output.Write(UpdateRowCount(xml.AsSpan(found.Start, headerEnd - found.Start), -removed));
+        output.Write(kept.ToArray());
+        output.Write(xml, found.End, xml.Length - found.End);
         return output.ToArray();
     }
 
@@ -270,6 +301,32 @@ public static class LibConfigXmlRowEditor
         }
 
         return keys;
+    }
+
+    private static string Pair(string key, string second) => key.Trim() + "/" + (string.IsNullOrWhiteSpace(second) ? "0" : second.Trim());
+
+    private static HashSet<string> ReadPairs(ReadOnlySpan<byte> body, string keyField, string secondField)
+    {
+        var pairs = new HashSet<string>(StringComparer.Ordinal);
+        var position = 0;
+        while (position < body.Length)
+        {
+            var length = body[position..].IndexOf(RowClose);
+            if (length < 0)
+            {
+                break;
+            }
+
+            var row = body.Slice(position, length);
+            foreach (var key in ReadKeys(row, keyField))
+            {
+                pairs.Add(Pair(key, ReadKeys(row, secondField).FirstOrDefault() ?? string.Empty));
+            }
+
+            position += length + RowClose.Length;
+        }
+
+        return pairs;
     }
 
     private static byte[] UpdateRowCount(ReadOnlySpan<byte> header, int added)

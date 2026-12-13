@@ -20,7 +20,7 @@ public sealed record ClientDisplay(int Width, int Height, bool FullScreen)
     public bool IsOffered => Resolutions.Contains(Resolution);
 
     public static ClientDisplay Validated(ClientDisplay? display) =>
-        display is { IsOffered: true } ? display : throw new HostingException("This resolution is not one the client offers.", "Pick 800 x 600 or 1024 x 768.", null);
+        display is { IsOffered: true } ? display : throw new HostingException(Loc.T(HostStr.HostClientDisplayThisResolutionIsNotOne), Loc.T(HostStr.HostClientDisplayPickXOrX), null);
 }
 
 public sealed record ClientRegistryValue(string Name, int Data);
@@ -63,7 +63,7 @@ public static class RegistryClientDisplay
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
-            throw new HostingException($"The client display settings could not be read: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientDisplayTheClientDisplaySettingsCould, ex.Message), ex);
         }
     }
 
@@ -81,7 +81,7 @@ public static class RegistryClientDisplay
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
-            throw new HostingException($"The client display settings could not be saved: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientDisplayTheClientDisplaySettingsCould2, ex.Message), ex);
         }
     }
 

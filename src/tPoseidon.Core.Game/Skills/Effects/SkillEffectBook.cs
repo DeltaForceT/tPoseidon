@@ -99,32 +99,39 @@ public sealed class SkillEffectBook
 
     public static float SenseDefenceReduction(long casterSense, double ratio) => (float)(casterSense * ratio * SenseDefenceShare);
 
-    public int[] Deltas(IReadOnlyList<int> bases, Func<ushort, SkillEffectCaster?> casterOf, bool ownerIsPlayer = true, IReadOnlyList<int>? bareBases = null)
+    public int[] Deltas(
+        IReadOnlyList<int> bases, Func<ushort, SkillEffectCaster?> casterOf, bool ownerIsPlayer = true, IReadOnlyList<int>? bareBases = null,
+        IReadOnlyList<int>? totals = null)
     {
         ArgumentNullException.ThrowIfNull(bases);
         ArgumentNullException.ThrowIfNull(casterOf);
         var accumulated = new float[SkillEffectKinds.StatCount];
         foreach (var effect in Snapshot())
         {
-            if (!effect.IsApplied || effect.Pending) continue;
-            foreach (var (morphStat, morphDelta) in effect.FixedDeltas) accumulated[morphStat] += morphDelta;
+            if (!effect.IsApplied || effect.Pending || effect.StatsDelayed) continue;
+            foreach (var (fixedStat, fixedField) in effect.FixedDeltas)
+            {
+                accumulated[fixedStat] += effect.ScalesWithBareBase ? EventSkills.PercentOfBare(fixedField, (bareBases ?? bases)[fixedStat]) : fixedField;
+            }
             if (!effect.Kind.ChangesStat) continue;
             var stat = effect.Kind.Stat;
-            accumulated[stat] = Apply(effect, (float)BaseOf(effect.Kind, stat, bases, bareBases), accumulated[stat], casterOf, ownerIsPlayer, null, stat);
+            accumulated[stat] = Apply(effect, (float)BaseOf(effect.Kind, stat, bases, bareBases, totals), accumulated[stat], casterOf, ownerIsPlayer, null, stat);
             if (effect.Kind.SecondStat is var second && second != SkillEffectKinds.NoStat)
             {
-                accumulated[second] = Apply(effect, (float)BaseOf(effect.Kind, second, bases, bareBases), accumulated[second], casterOf, ownerIsPlayer, effect.SecondAmount, second);
+                accumulated[second] = Apply(effect, (float)BaseOf(effect.Kind, second, bases, bareBases, totals), accumulated[second], casterOf, ownerIsPlayer, effect.SecondAmount, second);
             }
             if (effect.Kind.ThirdStat is var third && third != SkillEffectKinds.NoStat)
             {
-                accumulated[third] = Apply(effect, (float)BaseOf(effect.Kind, third, bases, bareBases), accumulated[third], casterOf, ownerIsPlayer, effect.ThirdAmount, third);
+                accumulated[third] = Apply(effect, (float)BaseOf(effect.Kind, third, bases, bareBases, totals), accumulated[third], casterOf, ownerIsPlayer, effect.ThirdAmount, third);
             }
         }
         return accumulated.Select(value => (int)Math.Truncate(value)).ToArray();
     }
 
-    private static int BaseOf(SkillEffectKind kind, int stat, IReadOnlyList<int> bases, IReadOnlyList<int>? bareBases) =>
-        bareBases is not null && kind.BareBaseStats.Contains(stat) ? bareBases[stat] : bases[stat];
+    private static int BaseOf(SkillEffectKind kind, int stat, IReadOnlyList<int> bases, IReadOnlyList<int>? bareBases, IReadOnlyList<int>? totals) =>
+        totals is not null && kind.BaseIsTotal && stat == kind.Stat ? totals[stat]
+        : bareBases is not null && kind.BareBaseStats.Contains(stat) ? bareBases[stat]
+        : bases[stat];
 
     public static float Apply(
         SkillEffect effect, float statBase, float accumulated, Func<ushort, SkillEffectCaster?> casterOf, bool ownerIsPlayer = true,

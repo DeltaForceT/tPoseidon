@@ -13,7 +13,7 @@ public static class PresentRolls
     public const int GiftBoxEffect = 22;
     public const int RandomBoxEffect = 47;
 
-    public static bool IsGiftBox(int effect) => effect is GiftBoxEffect or RandomBoxEffect;
+    public static bool IsGiftBox(int effect) => effect == GiftBoxEffect;
     public const int SmallestCount = 1;
 
     public static IReadOnlyList<PresentGrant> Roll(PresentItemEntry entry, Func<int, int> randomBelow)
@@ -50,6 +50,69 @@ public static class PresentRolls
                 break;
         }
         return picked.Select(drop => new PresentGrant(drop.ItemId, Math.Max(SmallestCount, drop.Count))).ToList();
+    }
+
+    public static bool Generate(
+        PresentItemEntry entry,
+        List<PresentGrant> entries,
+        Func<int, bool> isStackable,
+        Func<int, int> weightOf,
+        Func<int, int> randomBelow,
+        ref int created,
+        ref long weight)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(isStackable);
+        ArgumentNullException.ThrowIfNull(weightOf);
+        ArgumentNullException.ThrowIfNull(randomBelow);
+        var drops = entry.Drops.Where(drop => drop.ItemId > 0).ToList();
+        if (drops.Count == 0 || entry.DropCount <= 0) return false;
+        for (var draw = 0; draw < entry.DropCount; draw++)
+        {
+            PresentDrop? chosen = null;
+            switch (entry.Type)
+            {
+                case WeightedType:
+                    chosen = Pick(drops, randomBelow);
+                    break;
+                case DistinctType:
+                    for (var attempt = 0; attempt < DistinctTries; attempt++)
+                    {
+                        chosen = Pick(drops, randomBelow);
+                        if (chosen is not { } candidate || IndexOf(entries, draw, candidate.ItemId) < 0) break;
+                    }
+                    break;
+                case InOrderType:
+                    if (draw < drops.Count) chosen = drops[draw];
+                    break;
+                default:
+                    chosen = drops[0];
+                    break;
+            }
+            if (chosen is not { } drop) return false;
+            var count = Math.Max(SmallestCount, drop.Count);
+            var joined = isStackable(drop.ItemId) ? IndexOf(entries, draw, drop.ItemId) : -1;
+            if (joined >= 0)
+            {
+                entries[joined] = entries[joined] with { Count = entries[joined].Count + count };
+                continue;
+            }
+            entries.Add(new PresentGrant(drop.ItemId, count));
+            created++;
+            weight += (long)weightOf(drop.ItemId) * count;
+        }
+        return true;
+    }
+
+    private static int IndexOf(List<PresentGrant> entries, int searched, int itemId)
+    {
+        var limit = Math.Min(searched, entries.Count);
+        for (var i = 0; i < limit; i++)
+        {
+            if (entries[i].ItemId == itemId) return i;
+        }
+        return -1;
     }
 
     public static IReadOnlyList<PresentGrant> Merge(IEnumerable<PresentGrant> grants, Func<int, bool> isStackable)

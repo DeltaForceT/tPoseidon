@@ -32,11 +32,11 @@ public static class PlayAccount
         var name = username?.Trim() ?? "";
         if (name.Length == 0)
         {
-            throw new HostingException("Say which account Play should log in with.");
+            throw new HostingException(Loc.T(HostStr.HostPlayAccountSayWhichAccountPlayShould));
         }
 
         var found = directory.Find(name)
-            ?? throw new HostingException($"There is no account named '{name}'.", "Create it first with tposeidon setup, or pick an account that exists.", null);
+            ?? throw new HostingException(Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, name), Loc.T(HostStr.HostPlayAccountCreateItFirstWithTposeidon), null);
         settings.Launch.Account = found;
         return found;
     }

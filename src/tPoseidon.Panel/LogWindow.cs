@@ -11,28 +11,30 @@ namespace tPoseidon.Panel;
 
 public sealed record LogRow(LogLine Line, string Text);
 
-public sealed class LogWindow : Window
+public sealed class LogWindow : GameWindow
 {
     private const int MaxRows = 600;
     private const string AllSources = "All";
     private static LogWindow? s_instance;
 
+    internal static LogWindow? Instance => s_instance;
+
     private readonly ObservableCollection<LogRow> _rows = [];
     private readonly ListBox _list;
     private readonly Dictionary<string, ToggleButton> _serverChips = [];
-    private readonly ToggleButton _info = Chip("Info", Tokens.TextSecondary, true);
-    private readonly ToggleButton _warn = Chip("Warn", Tokens.Warning, true);
-    private readonly ToggleButton _error = Chip("Error", Tokens.Danger, true);
-    private readonly ToggleButton _auto = Chip("Auto-scroll", null, true);
-    private readonly ToggleButton _paths = Chip("Hide personal paths", null, false);
-    private readonly TextBox _search = new() { Watermark = "Search", Width = 170, Height = 26, MinHeight = 0, Padding = new Thickness(8, 3), VerticalContentAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeBody };
+    private readonly ToggleButton _info = Chip(Loc.T(Str.LogWindowInfo), Tokens.TextSecondary, true);
+    private readonly ToggleButton _warn = Chip(Loc.T(Str.LogWindowWarn), Tokens.Warning, true);
+    private readonly ToggleButton _error = Chip(Loc.T(Str.LogWindowError), Tokens.Danger, true);
+    private readonly ToggleButton _auto = Chip(Loc.T(Str.LogWindowAutoScroll), null, true);
+    private readonly ToggleButton _paths = Chip(Loc.T(Str.LogWindowHidePersonalPaths), null, false);
+    private readonly TextBox _search = new() { Watermark = Loc.T(Str.GmKitSearch), Width = 170, Height = 22, MinHeight = 0, Padding = new Thickness(6, 1), VerticalContentAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeBody };
     private readonly TextBlock _count = Tokens.Caption();
     private readonly TextBlock _flash = Tokens.Caption();
     private string _server = AllSources;
 
     public LogWindow()
     {
-        Title = "tPoseidon logs";
+        Title = Loc.T(Str.LogWindowTposeidonLogs);
         Width = 860;
         Height = 520;
         MinWidth = 640;
@@ -118,22 +120,21 @@ public sealed class LogWindow : Window
         if (dot is not null)
             content.Children.Add(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = dot, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock { Text = text, FontSize = Tokens.FontSizeCaption });
-        var chip = new ToggleButton { Content = content, Height = 26, MinHeight = 0, Padding = new Thickness(10, 0), IsChecked = on, VerticalContentAlignment = VerticalAlignment.Center, Foreground = Tokens.TextPrimary };
+        var chip = new ToggleButton { Content = content, Height = 22, MinHeight = 0, Padding = new Thickness(10, 0), IsChecked = on, VerticalContentAlignment = VerticalAlignment.Center, Foreground = Tokens.TextPrimary };
         chip.Classes.Add("chip");
         return chip;
     }
 
     private Border BuildTop()
     {
-        var sea = new Avalonia.Controls.Panel { Height = 30 };
-        sea.Children.Add(new SeaHost(new HeaderSeaHandler(), Motion.Shared));
-        var title = new TextBlock { Text = "Server logs", FontWeight = FontWeight.SemiBold, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var sea = new Avalonia.Controls.Panel { Height = 30, Background = Tokens.Frame };
+        var title = new TextBlock { Text = Loc.T(Str.LogWindowServerLogs), FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         sea.Children.Add(title);
 
         var servers = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var name in Sources)
         {
-            var chip = Chip(name, null, name == _server);
+            var chip = Chip(name == AllSources ? Loc.T(Str.LogWindowAll) : name, null, name == _server);
             chip.Margin = new Thickness(0, 0, 4, 0);
             chip.Click += (_, _) => SelectServer(name);
             _serverChips[name] = chip;
@@ -156,13 +157,13 @@ public sealed class LogWindow : Window
 
         _auto.Click += (_, _) => { if (_auto.IsChecked == true) ScrollToEnd(); };
         _paths.Click += (_, _) => Refilter();
-        var copy = Tokens.ToolbarButton(Glyph.Copy, "Copy", "Copy the selected lines, or every visible line");
+        var copy = Tokens.ToolbarButton(Glyph.Copy, Loc.T(Str.LogWindowCopy), Loc.T(Str.LogWindowCopyTheSelectedLinesOr));
         copy.Classes.Add("secondary");
         copy.Click += async (_, _) => await CopyAsync();
-        var clear = Tokens.ToolbarButton(Glyph.Clear, "Clear", "Clear the view");
+        var clear = Tokens.ToolbarButton(Glyph.Clear, Loc.T(Str.GmSpawnPageClear), Loc.T(Str.LogWindowClearTheView));
         clear.Classes.Add("secondary");
         clear.Click += (_, _) => _rows.Clear();
-        ToolTip.SetTip(_paths, "Replace your user folder in paths with ~ so the log can be shared");
+        ToolTip.SetTip(_paths, Loc.T(Str.LogWindowReplaceYourUserFolderIn));
         var row2 = new DockPanel { Margin = new Thickness(10, 0, 10, 8) };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         tools.Children.Add(_auto);
@@ -243,7 +244,7 @@ public sealed class LogWindow : Window
             ScrollToEnd();
     }
 
-    private void UpdateCount() => _count.Text = $"{_rows.Count} lines shown  ·  {LogHub.Lines.Count} kept in memory";
+    private void UpdateCount() => _count.Text = Loc.F(Str.LogWindowLinesShownKeptInMemory, _rows.Count, LogHub.Lines.Count);
 
     private void ScrollToEnd()
     {
@@ -260,7 +261,7 @@ public sealed class LogWindow : Window
         var text = string.Join(Environment.NewLine, source.Select(r => $"{r.Line.Time:HH:mm:ss} {r.Line.Server} {r.Line.Level.ToString().ToUpperInvariant()} {r.Text}"));
         if (Clipboard is { } clipboard)
             await clipboard.SetTextAsync(text);
-        _flash.Text = $"Copied {source.Count} lines" + (_paths.IsChecked == true ? " (paths hidden)" : "");
+        _flash.Text = Loc.F(Str.LogWindowText, Loc.F(Str.LogWindowCopiedLines, source.Count), (_paths.IsChecked == true ? Loc.T(Str.LogWindowPathsHidden) : ""));
         DispatcherTimer.RunOnce(() => _flash.Text = "", TimeSpan.FromSeconds(2.5));
     }
 }

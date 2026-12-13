@@ -111,7 +111,7 @@ public sealed class JsonPortalLookup : IPortalLookup
         {
             var fileName = map.Md3FileName.Trim();
             if (fileName.Length == 0) continue;
-            if (Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, fileName)) is not { } md3) continue;
+            if (Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, fileName), map.Id) is not { } md3) continue;
             AddMap(map.Id, md3, entrances, arrivals, entryPoints, LyrPortalsOf(mapDirectory, fileName));
         }
         return new JsonPortalLookup(entrances, arrivals, entryPoints);
@@ -120,13 +120,31 @@ public sealed class JsonPortalLookup : IPortalLookup
     public static IReadOnlyList<LyrPortal> LyrPortalsOf(string mapDirectory, string md3FileName)
     {
         var stem = Path.ChangeExtension(md3FileName.Trim(), null);
-        if (tPoseidon.Core.Common.ClientFiles.Locate(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, stem + ".lyr")) is not { } layers
-            || tPoseidon.Core.Common.ClientFiles.Locate(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, stem + ".bac")) is not { } background)
+        if (tPoseidon.Core.Common.PatchedClient.Locate(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, stem + ".lyr")) is not { } layers
+            || tPoseidon.Core.Common.PatchedClient.Locate(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, stem + ".bac")) is not { } background)
         {
             return Array.Empty<LyrPortal>();
         }
-        return LyrPortalReader.Read(File.ReadAllBytes(layers), File.ReadAllBytes(background));
+        var key = (layers, background);
+        var identity = (Layers: FileIdentity.Of(layers), Background: FileIdentity.Of(background));
+        if (LyrPortalCache.TryGetValue(key, out var cached) && cached.Identity == identity) return cached.Portals;
+        var portals = LyrPortalReader.Read(File.ReadAllBytes(layers), () => File.ReadAllBytes(background));
+        LyrPortalCache[key] = new CachedLyrPortals(identity, portals);
+        return portals;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Layers, string Background), CachedLyrPortals> LyrPortalCache = new();
+
+    private readonly record struct FileIdentity(long Length, long WrittenTicks)
+    {
+        public static FileIdentity Of(string path)
+        {
+            var info = new FileInfo(path);
+            return new FileIdentity(info.Length, info.LastWriteTimeUtc.Ticks);
+        }
+    }
+
+    private sealed record CachedLyrPortals((FileIdentity Layers, FileIdentity Background) Identity, IReadOnlyList<LyrPortal> Portals);
 
     public static void AddMap(
         ushort mapId,
@@ -148,7 +166,7 @@ public sealed class JsonPortalLookup : IPortalLookup
             if (entries.Length > 0) entryPoints[mapId] = entries;
         }
         var list = md3.Ranges
-            .Where(range => range.Destination is > 0 and <= ushort.MaxValue || IsReturnPortal(range))
+            .Where(range => (range.Destination is > 0 and <= ushort.MaxValue || IsReturnPortal(range)) && AbyssDungeonRows.KeepsPortal(mapId, range.Destination))
             .Select(range => new PortalEntrance
             {
                 Id = range.Id,
@@ -163,6 +181,7 @@ public sealed class JsonPortalLookup : IPortalLookup
         foreach (var portal in lyrPortals ?? Array.Empty<LyrPortal>())
         {
             if (list.Any(entrance => entrance.DestMap == portal.DestinationMap)) continue;
+            if (!AbyssDungeonRows.KeepsPortal(mapId, portal.DestinationMap)) continue;
             list.Add(new PortalEntrance
             {
                 Id = nextId++,

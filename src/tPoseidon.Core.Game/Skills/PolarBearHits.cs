@@ -3,7 +3,7 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Skills;
 
-public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null)
+public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null, int? EventCount = null)
 {
     public IReadOnlyList<SkillHit> SentHits => Sent ?? Hits;
 
@@ -11,7 +11,9 @@ public sealed record PolarBearOutcome(IReadOnlyList<SkillHit> Hits, IReadOnlyLis
 
     public int Landed => Hits.Count(Counts);
 
-    public ushort? GuardLeft => Effects.MultiHitEvents.GuardLeftOf(Hits);
+    public int ResultCount => EventCount ?? Landed;
+
+    public ushort? GuardLeft => EventCount is null ? Effects.MultiHitEvents.GuardLeftOf(Hits) : null;
 
     private static bool Counts(SkillHit hit) => hit.Damage > 0 && hit.Kind != SkillDamage.KindMiss;
 }

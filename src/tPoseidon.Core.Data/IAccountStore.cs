@@ -26,6 +26,7 @@ public interface IAccountStore
     bool SetCharacterMap(ulong characterId, ushort mapId);
 
     bool SetCharacterHome(ulong characterId, ushort homeMapId);
+    bool SetTutorialStep(ulong characterId, byte counter);
 
     bool SetCharacterPosition(ulong characterId, ushort mapId, ushort positionX, ushort positionY);
 
@@ -78,7 +79,7 @@ public interface IAccountStore
     void ResetGameState(uint accountId);
 }
 
-public sealed record LobbyAccountState(short AccountAccess, short GameAccess, short State, DateTimeOffset? LatestLoginAt, DateTimeOffset? PendingJoinSince = null);
+public sealed record LobbyAccountState(short AccountAccess, short GameAccess, short State, DateTimeOffset? LatestLoginAt, DateTimeOffset? PendingJoinSince = null, char Authority = 'A');
 
 public sealed record PenaltyNotice(string Name, DateTimeOffset ReleaseAt);
 

@@ -90,6 +90,16 @@ public sealed class PartyQuestBook
         _log = log ?? throw new ArgumentNullException(nameof(log));
         _link.OrderReceived += ApplyOrderAsync;
         _link.CharacterClosed += characterId => _items.TryRemove(characterId, out _);
+        _link.MessageReceived += MessageAsync;
+    }
+
+    private Task MessageAsync(ushort opcode, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (opcode != SystemLinkFrames.PartyQuestNotBegun) return Task.CompletedTask;
+        var (_, characterId) = SystemLinkFrames.ReadZoneAndCharacter(payload.Span);
+        if (_players(characterId) is not { } player) return Task.CompletedTask;
+        _log($"[party-quest] the system server did not begin the quest of 0x{characterId:X}");
+        return player.Context.SendFrameAsync(Common.Opcode.S2C_NPC_DIALOG_REFUSED, Array.Empty<byte>(), NextKey(), ct);
     }
 
     public PartyQuestCatalog Catalog => _catalog;
@@ -192,10 +202,10 @@ public sealed class PartyQuestBook
         return _master.RewardAsync(characterId, item.PartyUid, item.QuestId, ct);
     }
 
-    public async Task FinishAsync(ulong characterId, uint questId, CancellationToken ct)
+    public Task FinishAsync(ulong characterId, uint questId, CancellationToken ct)
     {
         if (_items.TryGetValue(characterId, out var item) && item.QuestId == questId) _items.TryRemove(characterId, out _);
-        await _link.SendAsync(SystemLinkFrames.GuildPointForQuest, SystemLinkFrames.Character(characterId), ct).ConfigureAwait(false);
+        return Task.CompletedTask;
     }
 
     public async Task RequestCancelAsync(ulong characterId, uint questId, CancellationToken ct)

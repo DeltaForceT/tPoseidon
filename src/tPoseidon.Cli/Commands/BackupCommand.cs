@@ -13,7 +13,7 @@ internal static class BackupCommand
         var settings = CommandSupport.LoadSettings(paths);
         if (new ServerSupervisor(paths, settings).AnyRunning())
         {
-            throw new CliException("The servers are running. Run 'tposeidon stop' first so the backup is consistent.");
+            throw new CliException(Loc.T(CliStr.CliBackupCommandTheServersAreRunningRun));
         }
 
         Backup(paths, settings);
@@ -23,9 +23,9 @@ internal static class BackupCommand
     public static void Backup(InstallPaths paths, HostSettings settings)
     {
         var tool = DatabaseBackup.Locate(settings);
-        Console.WriteLine($"Backing up {settings.Database.Describe()} with {tool.Describe()}...");
+        Console.WriteLine(Loc.F(CliStr.CliBackupCommandBackingUpWith, settings.Database.Describe(), tool.Describe()));
         var target = DatabaseBackup.Run(paths, settings, tool);
-        Console.WriteLine($"Backup written to {target}.");
+        Console.WriteLine(Loc.F(CliStr.CliBackupCommandBackupWrittenTo, target));
         Console.WriteLine(DatabaseBackup.RestoreHint(target));
     }
 }

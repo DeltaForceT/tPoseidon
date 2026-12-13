@@ -5,23 +5,35 @@ namespace tPoseidon.Core.Game.Wedding;
 
 public sealed class WeddingHallManager
 {
-    private readonly ConcurrentDictionary<ushort, WeddingHall> _byZone = new();
+    public const ushort NoHallKey = 0xFFFF;
+    private const int KeySpan = 0xFFF0;
 
-    public WeddingHall? Find(ushort zone) => _byZone.TryGetValue(zone, out var hall) ? hall : null;
+    private readonly ConcurrentDictionary<ulong, WeddingHall> _byCouple = new();
+    private readonly ConcurrentDictionary<ulong, ushort> _keys = new();
+    private int _lastKey;
+
+    public ushort KeyOf(ulong coupleCode) =>
+        _keys.GetOrAdd(coupleCode, _ => (ushort)(Interlocked.Increment(ref _lastKey) % KeySpan + 1));
+
+    public WeddingHall? FindInvited(ulong characterId) =>
+        _byCouple.Values.FirstOrDefault(hall => hall.IsInvited(characterId));
+
+    public WeddingHall? Find(ushort zone, ulong characterId) =>
+        _byCouple.Values.FirstOrDefault(hall => hall.Zone == zone && hall.IsInvited(characterId));
 
     public bool TryOpen(WeddingHall hall)
     {
         ArgumentNullException.ThrowIfNull(hall);
-        return _byZone.TryAdd(hall.Zone, hall);
+        return _byCouple.TryAdd(hall.CoupleCode, hall);
     }
 
     public bool Close(WeddingHall hall)
     {
         ArgumentNullException.ThrowIfNull(hall);
-        return _byZone.TryRemove(new KeyValuePair<ushort, WeddingHall>(hall.Zone, hall));
+        return _byCouple.TryRemove(new KeyValuePair<ulong, WeddingHall>(hall.CoupleCode, hall));
     }
 
-    public IReadOnlyCollection<WeddingHall> Halls => _byZone.Values.ToArray();
+    public IReadOnlyCollection<WeddingHall> Halls => _byCouple.Values.ToArray();
 }
 
 public sealed class WeddingHall
@@ -49,6 +61,7 @@ public sealed class WeddingHall
     }
 
     public ushort Zone { get; }
+    public ushort Key { get; init; }
     public ulong CoupleCode { get; }
     public ulong MasterId { get; }
     public WeddingPartner Groom { get; }

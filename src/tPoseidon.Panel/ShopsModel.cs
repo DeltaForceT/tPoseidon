@@ -8,15 +8,13 @@ namespace tPoseidon.Panel;
 
 public sealed record ShopMapRow(ShopMap Map, bool Edited, int MissingPoints)
 {
-    public string Display => Map.Id.ToString(CultureInfo.InvariantCulture) + "  " + Map.Name + (Edited ? "  (edited)" : string.Empty) + (MissingPoints > 0 ? "  (no map point)" : string.Empty);
+    public string Display => Map.Id.ToString(CultureInfo.InvariantCulture) + "  " + Map.Name + (Edited ? Loc.T(Str.ShopsModelEdited) : string.Empty) + (MissingPoints > 0 ? Loc.T(Str.ShopsModelNoMapPoint) : string.Empty);
 }
 
 public sealed record SellerRow(SellerView View)
 {
     public string Display =>
-        (View.Kind == SellerKind.Shop ? "Shop" : "Skill shop") + "  NPC " + View.NpcType.ToString(CultureInfo.InvariantCulture)
-        + "  point " + View.PosId.ToString(CultureInfo.InvariantCulture) + "  " + View.ItemTable
-        + (View.HasMapPoint ? string.Empty : "  (no map point)") + (View.Added ? "  (new)" : View.Edited ? "  (edited)" : string.Empty);
+        Loc.F(Str.ShopsModelNpcPoint, (View.Kind == SellerKind.Shop ? Loc.T(Str.ShopsModelShop) : Loc.T(Str.ShopsModelSkillShop)), View.NpcType.ToString(CultureInfo.InvariantCulture), View.PosId.ToString(CultureInfo.InvariantCulture), View.ItemTable, (View.HasMapPoint ? string.Empty : Loc.T(Str.ShopsModelNoMapPoint)), (View.Added ? Loc.T(Str.ShopsModelNew) : View.Edited ? Loc.T(Str.ShopsModelEdited) : string.Empty));
 }
 
 public sealed class GoodsRow
@@ -93,7 +91,7 @@ public sealed class ShopsModel
     private bool _dirty;
     private string _savedJson = string.Empty;
     private string _problem = string.Empty;
-    private string _status = "Open this page to load the sellers.";
+    private string _status = Loc.T(Str.ShopsModelOpenThisPageToLoad);
     private string _mapFilter = string.Empty;
     private ShopMapRow? _selectedMap;
     private SellerRow? _selectedSeller;
@@ -252,7 +250,7 @@ public sealed class ShopsModel
     public string PriceRateNote =>
         _selectedMap is null || _editor is null
             ? string.Empty
-            : $"The libconfig rate is {GoodsRow.Format(_selectedMap.Map.BaseRate)}. A rate of 0 counts as 1, as in the original server. The rate multiplies every price on this map.";
+            : Loc.F(Str.ShopsModelTheLibconfigRateIsA, GoodsRow.Format(_selectedMap.Map.BaseRate));
 
     public void EnsureLoaded()
     {
@@ -260,6 +258,43 @@ public sealed class ShopsModel
         {
             Reload();
         }
+    }
+
+    public void CatchUp()
+    {
+        if (_editor is null || _busy)
+        {
+            return;
+        }
+
+        ShopOverrides stored;
+        try
+        {
+            stored = ShopOverrides.Load(_overridesPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _apply.Log(Loc.F(Str.ShopsModelShopsLoadFailed, ex.Message));
+            return;
+        }
+
+        var json = stored.ToJson();
+        if (json == _savedJson)
+        {
+            return;
+        }
+
+        if (_dirty)
+        {
+            _editor.Overrides.TakeGoodsChanges(ShopOverrides.Parse(_savedJson), stored);
+        }
+        else
+        {
+            _editor.Replace(stored);
+        }
+
+        _savedJson = json;
+        AfterEdit(_status);
     }
 
     public void Reload()
@@ -273,9 +308,9 @@ public sealed class ShopsModel
         }
         catch (Exception ex) when (ex is HostingException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
         {
-            _problem = "The shop data could not be read: " + ex.Message;
-            _status = "Nothing loaded.";
-            _apply.Log("[shops] load failed: " + ex.Message);
+            _problem = Loc.F(Str.ShopsModelTheShopDataCouldNot, ex.Message);
+            _status = Loc.T(Str.ShopsModelNothingLoaded);
+            _apply.Log(Loc.F(Str.ShopsModelShopsLoadFailed, ex.Message));
             Raise();
             return;
         }
@@ -295,7 +330,7 @@ public sealed class ShopsModel
         UpdateMissingPoints();
         RefreshNewSeller();
         FillForms();
-        _status = $"{source.Maps.Count} maps with sellers loaded" + (overrides.IsEmpty ? "." : ", with your saved changes.");
+        _status = Loc.F(Str.ShopsModelMapsWithSellersLoaded, source.Maps.Count) + (overrides.IsEmpty ? "." : Loc.T(Str.ShopsModelWithYourSavedChanges));
         Raise();
     }
 
@@ -327,7 +362,7 @@ public sealed class ShopsModel
             return;
         }
 
-        if (!TryRate(PriceRateText, "The price rate", out var rate))
+        if (!TryRate(PriceRateText, Loc.T(Str.ShopsModelThePriceRate), out var rate))
         {
             return;
         }
@@ -342,7 +377,7 @@ public sealed class ShopsModel
             return;
         }
 
-        AfterEdit($"The price rate of {row.Map.Name} is {GoodsRow.Format(rate)}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelThePriceRateOfIs, row.Map.Name, GoodsRow.Format(rate)));
     }
 
     public void ApplySeller()
@@ -352,19 +387,19 @@ public sealed class ShopsModel
             return;
         }
 
-        if (!TryRate(SellerPurchaseText, "The purchase rate", out var purchase) || !TryRate(SellerSellingText, "The selling rate", out var selling))
+        if (!TryRate(SellerPurchaseText, Loc.T(Str.ShopsModelThePurchaseRate), out var purchase) || !TryRate(SellerSellingText, Loc.T(Str.ShopsModelTheSellingRate), out var selling))
         {
             return;
         }
 
         if (SellerTable.Trim().Length == 0)
         {
-            Fail("Give the seller a goods table.");
+            Fail(Loc.T(Str.ShopsModelGiveTheSellerAGoods));
             return;
         }
 
         _editor.SetSeller(seller.View, SellerTable.Trim(), purchase, selling, SellerScript);
-        AfterEdit($"Seller NPC {seller.View.NpcType} updated. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelSellerNpcUpdatedSaveTo, seller.View.NpcType));
     }
 
     public void RemoveSeller()
@@ -376,7 +411,7 @@ public sealed class ShopsModel
 
         _editor.RemoveSeller(seller.View);
         _selectedSeller = null;
-        AfterEdit($"Seller NPC {seller.View.NpcType} removed from {_selectedMap?.Map.Name}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelSellerNpcRemovedFromSave, seller.View.NpcType, _selectedMap?.Map.Name));
     }
 
     public void RestoreSeller()
@@ -387,7 +422,7 @@ public sealed class ShopsModel
         }
 
         _editor.RestoreSeller(seller.View);
-        AfterEdit($"Seller NPC {seller.View.NpcType} is back to the libconfig row. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelSellerNpcIsBackTo, seller.View.NpcType));
     }
 
     public void AddSeller()
@@ -399,13 +434,13 @@ public sealed class ShopsModel
 
         if (!int.TryParse(NewNpcTypeText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var npcType) || npcType <= 0)
         {
-            Fail("Give the new seller an NPC type number.");
+            Fail(Loc.T(Str.ShopsModelGiveTheNewSellerAn));
             return;
         }
 
         if (_newPoint is not { } point)
         {
-            Fail("Pick a free map point.");
+            Fail(Loc.T(Str.ShopsModelPickAFreeMapPoint));
             return;
         }
 
@@ -421,7 +456,7 @@ public sealed class ShopsModel
 
         NewNpcTypeText = string.Empty;
         FormVersion++;
-        AfterEdit($"New seller NPC {npcType} on point {point} of {row.Map.Name}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelNewSellerNpcOnPoint, npcType, point, row.Map.Name));
     }
 
     public void ApplyGoodsRows()
@@ -431,7 +466,7 @@ public sealed class ShopsModel
             return;
         }
 
-        AfterEdit($"Goods of {seller.View.ItemTable} updated. Save to apply them.");
+        AfterEdit(Loc.F(Str.ShopsModelGoodsOfUpdatedSaveTo, seller.View.ItemTable));
     }
 
     public void MoveGoods(int itemId, int toIndex)
@@ -452,7 +487,7 @@ public sealed class ShopsModel
             return;
         }
 
-        AfterEdit($"{name} moved to place {Math.Clamp(toIndex, 0, Math.Max(0, Goods.Count - 1)) + 1} of {seller.View.ItemTable}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelMovedToPlaceOfSave, name, Math.Clamp(toIndex, 0, Math.Max(0, Goods.Count - 1)) + 1, seller.View.ItemTable));
     }
 
     public void DropGoods(int itemId, int targetItemId, bool swap)
@@ -489,7 +524,7 @@ public sealed class ShopsModel
             return;
         }
 
-        AfterEdit($"{_editor.NameOf(itemId)} and {_editor.NameOf(targetItemId)} swapped places in {seller.View.ItemTable}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelAndSwappedPlacesInSave, _editor.NameOf(itemId), _editor.NameOf(targetItemId), seller.View.ItemTable));
     }
 
     public void ResetGoodsOrder()
@@ -500,14 +535,14 @@ public sealed class ShopsModel
         }
 
         _editor.ResetGoodsOrder(seller.View.ItemTable);
-        AfterEdit($"The goods of {seller.View.ItemTable} are back in the libconfig order. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelTheGoodsOfAreBack, seller.View.ItemTable));
     }
 
     private bool CommitGoodsRows(SellerRow seller)
     {
         foreach (var row in Goods)
         {
-            if (!TryRate(row.PurchaseText, $"The purchase rate of {row.ItemName}", out var purchase) || !TryRate(row.SellingText, $"The selling rate of {row.ItemName}", out var selling))
+            if (!TryRate(row.PurchaseText, Loc.F(Str.ShopsModelThePurchaseRateOf, row.ItemName), out var purchase) || !TryRate(row.SellingText, Loc.F(Str.ShopsModelTheSellingRateOf, row.ItemName), out var selling))
             {
                 return false;
             }
@@ -527,7 +562,7 @@ public sealed class ShopsModel
         }
 
         _editor.RemoveGoods(seller.View.ItemTable, row.ItemId);
-        AfterEdit($"{row.ItemName} removed from {seller.View.ItemTable}. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelRemovedFromSaveToApply, row.ItemName, seller.View.ItemTable));
     }
 
     public void RestoreGoods(GoodsRow row)
@@ -539,7 +574,7 @@ public sealed class ShopsModel
         }
 
         _editor.RestoreGoods(seller.View.ItemTable, row.ItemId);
-        AfterEdit($"{row.ItemName} is back to the libconfig row. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelIsBackToTheLibconfig, row.ItemName));
     }
 
     public void AddSelectedItem()
@@ -551,12 +586,12 @@ public sealed class ShopsModel
 
         if (Goods.Any(row => row.ItemId == item.Id))
         {
-            Fail($"{item.Name} is already sold by {seller.View.ItemTable}.");
+            Fail(Loc.F(Str.ShopsModelIsAlreadySoldBy, item.Name, seller.View.ItemTable));
             return;
         }
 
         _editor.SetGoods(seller.View.ItemTable, item.Id, 0f, 0f, false);
-        AfterEdit($"{item.Name} added to {seller.View.ItemTable}. It sells at the seller's own rates until you change them. Save to apply it.");
+        AfterEdit(Loc.F(Str.ShopsModelAddedToItSellsAt, item.Name, seller.View.ItemTable));
     }
 
     public void Discard()
@@ -567,7 +602,7 @@ public sealed class ShopsModel
         }
 
         _editor.Replace(ShopOverrides.Load(_overridesPath));
-        AfterEdit("Your unsaved changes were dropped.");
+        AfterEdit(Loc.T(Str.ShopsModelYourUnsavedChangesWereDropped));
         _dirty = false;
         Raise();
     }
@@ -579,6 +614,7 @@ public sealed class ShopsModel
             return;
         }
 
+        CatchUp();
         _busy = true;
         Raise();
         IShopReloadWatch? watch = null;
@@ -593,26 +629,26 @@ public sealed class ShopsModel
             _editor.Save(_overridesPath);
             _savedJson = _editor.Overrides.ToJson();
             _dirty = false;
-            _apply.Log("[shops] saved " + _overridesPath);
+            _apply.Log(Loc.F(Str.MyShopModelShopsSaved, _overridesPath));
             if (watch is null)
             {
-                _status = "Saved. No game server is running; the changes load at the next start.";
+                _status = Loc.T(Str.ShopsModelSavedNoGameServerIs);
                 return;
             }
 
             var outcome = await watch.WaitAsync(ApplyTimeout).ConfigureAwait(true);
             _status = outcome switch
             {
-                { Failed.Count: > 0 } => $"Reload failed on {string.Join(", ", outcome.Failed)}. Check the log; the servers keep their last good shop data.",
-                { NotConfirmed.Count: > 0 } => $"Saved, but {string.Join(", ", outcome.NotConfirmed)} did not confirm the reload yet.",
-                _ => "Applied on " + string.Join(", ", outcome.Applied) + ". Players see added or removed sellers when they enter the map again; goods and prices apply at the next shop window.",
+                { Failed.Count: > 0 } => Loc.F(Str.ShopsModelReloadFailedOnCheckThe, string.Join(", ", outcome.Failed)),
+                { NotConfirmed.Count: > 0 } => Loc.F(Str.ShopsModelSavedButDidNotConfirm, string.Join(", ", outcome.NotConfirmed)),
+                _ => Loc.F(Str.ShopsModelAppliedOnPlayersSeeAdded, string.Join(", ", outcome.Applied)),
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _status = "The changes could not be saved: " + ex.Message;
-            _apply.Log("[shops] save FAILED: " + ex.Message);
-            _apply.Warn("Shops not saved", ex.Message);
+            _status = Loc.F(Str.ShopsModelTheChangesCouldNotBe, ex.Message);
+            _apply.Log(Loc.F(Str.ShopsModelShopsSaveFailed, ex.Message));
+            _apply.Warn(Loc.T(Str.ShopsModelShopsNotSaved), ex.Message);
         }
         finally
         {
@@ -637,7 +673,7 @@ public sealed class ShopsModel
             return true;
         }
 
-        Fail($"{what} must be a number of 0 or more.");
+        Fail(Loc.F(Str.ShopsModelMustBeANumberOf, what));
         return false;
     }
 
@@ -762,7 +798,7 @@ public sealed class ShopsModel
             _newPoint = check.FreePoints.Count > 0 ? check.FreePoints[0] : null;
             _canAddSeller = check.Allowed;
             _newSellerNote = check.Allowed
-                ? $"{check.FreePoints.Count} free point(s) on {row.Map.Name}. A new seller stands on the chosen point."
+                ? Loc.F(Str.ShopsModelFreePointSOnA, check.FreePoints.Count, row.Map.Name)
                 : check.Reason;
         }
 
@@ -779,7 +815,7 @@ public sealed class ShopsModel
 
         foreach (var (map, npcType, posId, kind) in _editor.SellersWithoutMapPoint())
         {
-            MissingPoints.Add($"{map}: {(kind == SellerKind.Shop ? "shop" : "skill shop")} NPC {npcType} point {posId}  (no map point, not placed by the server)");
+            MissingPoints.Add(Loc.F(Str.ShopsModelNpcPointNoMapPoint, map, (kind == SellerKind.Shop ? "shop" : Loc.T(Str.ShopsModelSkillShop2)), npcType, posId));
         }
     }
 

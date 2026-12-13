@@ -39,9 +39,34 @@ internal sealed class CharacterPetReinforceController
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
+    public async Task OpenFromItemAsync(InGameSessionState player, ReadOnlyMemory<byte> payload, int zoneType)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Character is not { } character || !CharacterPetReinforceFrames.TryReadOpen(payload.Span, out var itemWireUid)) return;
+        var held = itemWireUid == 0
+            ? null
+            : _items.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Inventory).FirstOrDefault(item => item.ItemUid == BagItemIds.Stored(itemWireUid));
+        var code = CharacterPetReinforceRules.OpenCode(held is null ? null : _catalog.GetById(held.ItemIndex), held?.Stack ?? 0, zoneType);
+        if (code != CharacterPetReinforceRules.OpenAccepted)
+        {
+            Log(player, $"window refused with code {code} for item 0x{itemWireUid:X}");
+            await SendAsync(player, Opcode.S2C_OP_050B_TBD, CharacterPetReinforceFrames.OpenRefused(code)).ConfigureAwait(false);
+            return;
+        }
+        player.Upgrade = UpgradeWindow.PetLevelUp;
+        player.UpgradeBusy = false;
+        await SendAsync(player, Opcode.S2C_OP_050A_TBD, Array.Empty<byte>()).ConfigureAwait(false);
+        Log(player, $"window opened with item {held!.ItemIndex}");
+    }
+
     public async Task ReinforceAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
+        if (player.Upgrade != UpgradeWindow.PetLevelUp)
+        {
+            Log(player, "request ignored: the pet window is not open");
+            return;
+        }
         if (player.PlayerStateWordSet)
         {
             await RefuseAsync(player, CharacterPetReinforceRules.Failed, "the player state word is set").ConfigureAwait(false);
@@ -94,24 +119,22 @@ internal sealed class CharacterPetReinforceController
             EquipUpgradeOperations.Take(reinforce, 1),
             EquipUpgradeOperations.Delete(pet),
         };
+        var reinforced = CharacterPetReinforceRules.ResultProperties(row, petProperties, result);
         player.UpgradeBusy = true;
         EquipStatusUpgradeResult applied;
         try
         {
-            applied = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            applied = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows, [ItemPropertyWrite.ForInserted(0, reinforced)]), default).ConfigureAwait(false);
         }
         finally
         {
             player.UpgradeBusy = false;
         }
-        if (!applied.Succeeded || applied.Items.FirstOrDefault(item => item.Action == EquipUpgradeAction.Insert) is not { } created)
+        if (!applied.Succeeded)
         {
             await RefuseAsync(player, CharacterPetReinforceRules.Failed, $"store refused with code {applied.Error}").ConfigureAwait(false);
             return;
         }
-        var reinforced = CharacterPetReinforceRules.ResultProperties(row, petProperties, result);
-        _properties.Replace(created.ItemUid, reinforced);
-        _properties.Delete(pet.ItemUid);
         foreach (var removed in applied.Items.Where(item => item.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(removed.ItemUid);
         await SendAsync(player, Opcode.S2C_CHARACTER_PET_REINFORCE_RESULT,
             CharacterPetReinforceFrames.Result(EquipUpgradeOperations.ToBagWithProperties(applied.Items, reinforced))).ConfigureAwait(false);

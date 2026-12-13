@@ -15,7 +15,9 @@ internal sealed record ZoneHandoffStores(
     ConcurrentDictionary<ulong, CrazyDrillCarry> Crazy,
     ConcurrentDictionary<ulong, ushort> FiestaReturn,
     ConcurrentDictionary<ulong, MissionRun> Missions,
-    PartyFollowResumes FollowResumes);
+    PartyFollowResumes FollowResumes,
+    tPoseidon.Core.Game.Skills.CooldownHandoff Cooldowns,
+    tPoseidon.Core.Game.SoulSeed.SoulSeedHandoff SoulSeeds);
 
 internal sealed record ZoneHandoffApplied(int EffectsRestored, int EffectsListed, bool MissionRestored, bool MissionListed);
 
@@ -44,6 +46,10 @@ internal static class ZoneHandoffMapper
             FollowResume = player.PartyFollow is { } following && following.PortalPendingUntil > now
                 ? new CarriedFollowResume(following.TargetCharacterId, following.PortalPendingUntil.ToUnixTimeMilliseconds())
                 : null,
+            Cooldowns = player.Cooldowns.Snapshot().Select(running => new CarriedCooldown(running.SkillId, running.Elapsed, running.Total)).ToArray(),
+            SoulSeed = player.Seed.Carry() is { } seed
+                ? new CarriedSoulSeed(seed.Counters, seed.Buff.Group, seed.Buff.MillisecondsLeft, seed.Buff.Stacks, seed.Buff.Values)
+                : null,
         };
     }
 
@@ -55,6 +61,16 @@ internal static class ZoneHandoffMapper
         var leftAt = DateTimeOffset.FromUnixTimeMilliseconds(state.LeftAtUnixMs);
         var restored = state.Effects.Select(FromCarried).Where(effect => effect is not null).Select(effect => effect!).ToArray();
         if (restored.Length > 0) stores.Effects.Store(characterId, state.SourceEntityId, restored, leftAt);
+        stores.Cooldowns.Store(characterId, state.Cooldowns.Select(carried => (carried.SkillId, carried.ElapsedMs, carried.TotalMs)).ToArray(), leftAt);
+        if (state.SoulSeed is { } seed)
+        {
+            stores.SoulSeeds.Store(
+                characterId,
+                new tPoseidon.Core.Game.SoulSeed.SoulSeedCarry(
+                    seed.Counters,
+                    new tPoseidon.Core.Game.SoulSeed.SoulSeedBuff(seed.BuffGroup, seed.BuffMillisecondsLeft, seed.BuffStacks, seed.BuffValues)),
+                leftAt);
+        }
         if (state.DisguiseShownType is { } shown) stores.Disguises.StoreShown(characterId, shown, leftAt);
         if (state.SurpriseSpot is { } spot)
         {

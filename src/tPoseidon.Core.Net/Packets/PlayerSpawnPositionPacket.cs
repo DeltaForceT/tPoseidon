@@ -7,8 +7,9 @@ namespace tPoseidon.Core.Net.Packets;
 public sealed class PlayerSpawnPositionPacket
 {
     public const int PositionPayloadSize = 10;
-    public const int NoCouplePayloadSize = 14;
-    public const int WithCouplePayloadSize = 26;
+    public const int NoCouplePayloadSize = 15;
+    public const int WithCouplePayloadSize = 27;
+    public const byte TrailerValue = 0;
 
     public required ushort EntityId { get; init; }
 
@@ -54,6 +55,7 @@ public sealed class PlayerSpawnPositionPacket
             BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(18, 4), Couple.Value.Field2);
             BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(22, 4), Couple.Value.Field3);
         }
+        buf[^1] = TrailerValue;
         return buf;
     }
 

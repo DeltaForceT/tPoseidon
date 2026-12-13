@@ -8,6 +8,7 @@ public sealed record ToolReply(ushort Opcode, byte[] Payload);
 
 public static class GameMasterToolConnection
 {
+    private static readonly TimeSpan LoginWait = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ReplyWait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(1);
 
@@ -16,6 +17,7 @@ public static class GameMasterToolConnection
         GameMasterFrames.LoginOk,
         GameMasterFrames.TeleportToChrOk,
         GameMasterFrames.TeleportToChrFail,
+        GameMasterFrames.TeleportToZoneOk,
         GameMasterFrames.TeleportToZoneFail,
         GameMasterFrames.KickOk,
         GameMasterFrames.KickFail,
@@ -39,6 +41,8 @@ public static class GameMasterToolConnection
         GameMasterFrames.LearnSkillFail,
         GameMasterFrames.SetLevelOk,
         GameMasterFrames.SetLevelFail,
+        GameMasterFrames.SetTmLevelOk,
+        GameMasterFrames.SetTmLevelFail,
         GameMasterFrames.MegaphoneNoticeOk,
         GameMasterFrames.MegaphoneNoticeFail,
         GameMasterFrames.CharInfoReply,
@@ -107,6 +111,7 @@ public static class GameMasterToolConnection
         GameMasterFrames.FlyFail,
         GameMasterFrames.LearnSkillFail,
         GameMasterFrames.SetLevelFail,
+        GameMasterFrames.SetTmLevelFail,
         GameMasterFrames.MegaphoneNoticeFail,
         GameMasterFrames.CharInfoMissing,
         GameMasterFrames.SummonMonsterFail,
@@ -207,6 +212,7 @@ public static class GameMasterToolConnection
         GameMasterFrames.LoginOk => "GM login accepted",
         GameMasterFrames.TeleportToChrOk => "teleport: already there",
         GameMasterFrames.TeleportToChrFail => DescribeTeleportToChrFail(reply.Payload),
+        GameMasterFrames.TeleportToZoneOk => DescribeTeleportToZoneOk(reply.Payload),
         GameMasterFrames.TeleportToZoneFail => DescribeTeleportToZoneFail(reply.Payload),
         GameMasterFrames.KickOk => "kicked (with a reason: the reason was shown, the kick follows when the client confirms it)",
         GameMasterFrames.KickFail => "kick failed: not online",
@@ -230,6 +236,8 @@ public static class GameMasterToolConnection
         GameMasterFrames.LearnSkillFail => DescribeLearnSkillFail(reply.Payload),
         GameMasterFrames.SetLevelOk => "level set: the character got the bonus points, stat growth, gifts and frames of that many level-ups, and it is saved",
         GameMasterFrames.SetLevelFail => DescribeSetLevelFail(reply.Payload),
+        GameMasterFrames.SetTmLevelOk => "TM level set: the character got the TM points of every TM level on the way, and it is saved",
+        GameMasterFrames.SetTmLevelFail => DescribeSetTmLevelFail(reply.Payload),
         GameMasterFrames.MegaphoneNoticeOk => $"notice queued: {ReadUInt(reply.Payload)} shout(s) waiting before it",
         GameMasterFrames.MegaphoneNoticeFail => DescribeMegaphoneNoticeFail(reply.Payload),
         GameMasterFrames.CharInfoReply => DescribeCharInfo(reply.Payload),
@@ -281,6 +289,14 @@ public static class GameMasterToolConnection
         _ => $"0x{reply.Opcode:X4} ({reply.Payload.Length} B)",
     };
 
+    private static string DescribeTeleportToZoneOk(byte[] payload)
+    {
+        var reader = new PacketReader(payload);
+        var name = reader.ReadNulTerminated(GameMasterToolCommands.ClientText());
+        var zone = reader.ReadUInt16();
+        return $"teleport: {(name.Length == 0 ? "the GM character" : $"'{name}'")} is already in zone {zone}";
+    }
+
     private static string DescribeTeleportToZoneFail(byte[] payload)
     {
         var text = GameMasterToolCommands.ClientText();
@@ -310,6 +326,15 @@ public static class GameMasterToolConnection
             (byte)GameMasterFrames.AckLevelLower => "level not changed: the original has no way to lower a level, so only a higher level can be set",
             (byte)GameMasterFrames.AckLevelSame => "level not changed: the character is already at that level (the highest level is 400)",
             var other => $"level not changed (reason {other})",
+        };
+
+    private static string DescribeSetTmLevelFail(byte[] payload) =>
+        (payload.Length > 0 ? payload[0] : (byte)0) switch
+        {
+            (byte)GameMasterFrames.AckLevelNotOnline => "TM level not changed: the character is not on a game server",
+            (byte)GameMasterFrames.AckLevelLower => "TM level not changed: only a higher TM level can be set",
+            (byte)GameMasterFrames.AckLevelSame => "TM level not changed: the character is already at that TM level, or at the highest one",
+            var other => $"TM level not changed (reason {other})",
         };
 
     private static string DescribeMegaphoneNoticeFail(byte[] payload) =>
@@ -465,7 +490,7 @@ public static class GameMasterToolConnection
     {
         try
         {
-            if (await Task.WhenAny(loggedIn, Task.Delay(ReplyWait, stop.Token)).ConfigureAwait(false) != loggedIn) return;
+            if (await Task.WhenAny(loggedIn, Task.Delay(LoginWait, stop.Token)).ConfigureAwait(false) != loggedIn) return;
             await ctx.SendFrameAsync(opcode, body, (byte)Random.Shared.Next(1, 256), stop.Token).ConfigureAwait(false);
             await Task.WhenAny(answered, Task.Delay(ReplyWait, stop.Token)).ConfigureAwait(false);
         }
@@ -482,7 +507,7 @@ public static class GameMasterToolConnection
     {
         try
         {
-            await Task.WhenAny(loggedIn, Task.Delay(ReplyWait, stop.Token)).ConfigureAwait(false);
+            await Task.WhenAny(loggedIn, Task.Delay(LoginWait, stop.Token)).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

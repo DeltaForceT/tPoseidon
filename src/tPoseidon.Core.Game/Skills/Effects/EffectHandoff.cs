@@ -9,16 +9,26 @@ public sealed class EffectHandoff
     {
         ArgumentNullException.ThrowIfNull(effect);
         var kind = effect.Kind;
-        return effect.IsApplied
-            && !kind.OnTarget
-            && (kind.ChangesStat || kind.IsWarpSelfBuff || kind.CarriesAtWarp)
-            && kind.Periodic is SkillPeriodicHit.None or SkillPeriodicHit.AuraScan
-            && kind.Morph == MorphRule.None
-            && !kind.HidesOwner
-            && !kind.IsAuraChild
-            && effect.EsClass >= 0
-            && effect.RemainingMs > 0;
+        if (!effect.IsApplied || effect.HeldByAnother || effect.EsClass < 0 || effect.RemainingMs <= 0
+            || kind.IsAuraChild || kind.EndsWithCaster || kind.ActionId == FormSkills.BunkerDo
+            || ZoneChangeLosses.Lost(kind.ActionId)
+            || !CarriedPeriodic.Contains(kind.Periodic))
+        {
+            return false;
+        }
+        if (kind.OnTarget)
+        {
+            return kind.PlayerCondition != 0 && kind.Rule == SkillEffectRule.NoChange || kind.ChangesStat;
+        }
+        return kind.ChangesStat || kind.IsWarpSelfBuff || kind.CarriesAtWarp || kind.PlayerCondition != 0 || kind.HidesOwner
+            || kind.Morph != MorphRule.None || kind.Periodic == SkillPeriodicHit.RevealScan;
     }
+
+    private static readonly HashSet<SkillPeriodicHit> CarriedPeriodic =
+    [
+        SkillPeriodicHit.None, SkillPeriodicHit.AuraScan, SkillPeriodicHit.Berserk, SkillPeriodicHit.HealOverTime,
+        SkillPeriodicHit.LowLifeCheck, SkillPeriodicHit.ShieldRegen, SkillPeriodicHit.MorphDrain, SkillPeriodicHit.RevealScan,
+    ];
 
     public void Store(ulong characterId, ushort ownerEntityId, IEnumerable<SkillEffect> effects, DateTimeOffset now)
     {
@@ -59,7 +69,7 @@ public sealed class EffectHandoff
                 Kind = effect.Kind,
                 SkillId = effect.SkillId,
                 EsClass = effect.EsClass,
-                CasterEntityId = effect.CasterEntityId == held.OwnerEntityId ? ownerEntityId : effect.CasterEntityId,
+                CasterEntityId = effect.CasterEntityId == held.OwnerEntityId ? ownerEntityId : effect.Kind.OnTarget ? (ushort)0 : effect.CasterEntityId,
                 OwnerEntityId = ownerEntityId,
                 Amount = effect.Amount,
                 Action = effect.Action,

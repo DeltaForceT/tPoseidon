@@ -12,17 +12,17 @@ namespace tPoseidon.Panel;
 
 public sealed record LauncherWizardServer(InstallPaths Paths, Func<bool> AnyRunning, Func<Task> RestartAsync);
 
-public sealed class LauncherWizardWindow : Window
+public sealed class LauncherWizardWindow : GameWindow
 {
-    private const double FieldHeight = 30;
+    private const double FieldHeight = 22;
 
-    private static readonly (WizardStep Step, string Title)[] Steps =
+    private static (WizardStep Step, string Title)[] Steps =>
     [
-        (WizardStep.Identity, "1  Identity"),
-        (WizardStep.Look, "2  Look"),
-        (WizardStep.Connection, "3  Connection"),
-        (WizardStep.Links, "4  Links and text"),
-        (WizardStep.Build, "5  Build"),
+        (WizardStep.Identity, Loc.T(Str.LauncherWizardWindowIdentity)),
+        (WizardStep.Look, Loc.T(Str.LauncherWizardWindowLook)),
+        (WizardStep.Connection, Loc.T(Str.LauncherWizardWindowConnection)),
+        (WizardStep.Links, Loc.T(Str.LauncherWizardWindowLinksAndText)),
+        (WizardStep.Build, Loc.T(Str.LauncherWizardWindowBuild)),
     ];
 
     private const double AudienceEditorMaxHeight = 330;
@@ -40,34 +40,34 @@ public sealed class LauncherWizardWindow : Window
     private readonly Func<byte[], byte[]> _iconFromLogo;
     private readonly Dictionary<WizardStep, StackPanel> _pages = [];
     private readonly Dictionary<WizardStep, Button> _stepButtons = [];
-    private readonly CheckBox _preset = new() { Content = "Use the tPoseidon look (test)" };
-    private readonly TextBox _name = Field("Name players see");
-    private readonly TextBox _title = Field("Text in the launcher's title bar");
-    private readonly TextBlock _logoName = Tokens.Caption("No logo chosen");
-    private readonly Button _chooseLogo = Small("Choose PNG...");
-    private readonly TextBlock _backgroundName = Tokens.Caption("No background: the accent colour is used");
-    private readonly Button _chooseBackground = Small("Choose picture...");
-    private readonly Button _removeBackground = Small("Remove");
+    private readonly CheckBox _preset = new() { Content = Loc.T(Str.LauncherWizardWindowUseTheTposeidonLookTest) };
+    private readonly TextBox _name = Field(Loc.T(Str.LauncherWizardWindowNamePlayersSee));
+    private readonly TextBox _title = Field(Loc.T(Str.LauncherWizardWindowTextInTheLauncherS));
+    private readonly TextBlock _logoName = Tokens.Caption(Loc.T(Str.LauncherWizardWindowNoLogoChosen));
+    private readonly Button _chooseLogo = Small(Loc.T(Str.LauncherWizardWindowChoosePng));
+    private readonly TextBlock _backgroundName = Tokens.Caption(Loc.T(Str.LauncherWizardWindowNoBackgroundTheAccentColour));
+    private readonly Button _chooseBackground = Small(Loc.T(Str.ChannelNewsPageChoosePicture));
+    private readonly Button _removeBackground = Small(Loc.T(Str.ChannelNewsPageRemove));
     private readonly TextBox _accent = Field("#3B82F6");
-    private readonly TextBox _address = Field("Public address players connect to");
-    private readonly TextBox _port = Field("Web port");
-    private readonly Button _checkConnection = Small("Check connection");
-    private readonly TextBox _website = Field("https://example.org (optional)");
-    private readonly TextBox _discord = Field("https://discord.gg/... (optional)");
-    private readonly TextBox _welcome = Field("A short welcome note (optional)");
+    private readonly TextBox _address = Field(Loc.T(Str.LauncherWizardWindowPublicAddressPlayersConnectTo));
+    private readonly TextBox _port = Field(Loc.T(Str.LauncherWizardWindowWebPort));
+    private readonly Button _checkConnection = Small(Loc.T(Str.LauncherWizardWindowCheckConnection));
+    private readonly TextBox _website = Field(Loc.T(Str.LauncherWizardWindowHttpsExampleOrgOptional));
+    private readonly TextBox _discord = Field(Loc.T(Str.LauncherWizardWindowHttpsDiscordGgOptional));
+    private readonly TextBox _welcome = Field(Loc.T(Str.LauncherWizardWindowAShortWelcomeNoteOptional));
     private readonly ComboBox _language = new() { Height = FieldHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap, Foreground = Tokens.TextSecondary };
-    private readonly Button _build = new() { Content = "Build launcher...", Height = 34, MinHeight = 0, Padding = new Thickness(20, 0), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Button _back = Small("Back");
-    private readonly Button _next = Small("Next");
+    private readonly Button _build = new() { Content = Loc.T(Str.LauncherWizardWindowBuildLauncher), Height = 34, MinHeight = 0, Padding = new Thickness(20, 0), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _back = Small(Loc.T(Str.LauncherWizardWindowBack));
+    private readonly Button _next = Small(Loc.T(Str.LauncherWizardWindowNext));
     private readonly Banner _banner = new();
     private readonly StackPanel _localNotice = new() { Spacing = 8 };
     private readonly TextBlock _localNoticeTitle = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _localNoticeBody = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _letJoin = Small("Let other players join...");
-    private readonly Button _testBuild = Small("Build a test launcher for this computer");
+    private readonly Button _letJoin = Small(Loc.T(Str.LauncherWizardWindowLetOtherPlayersJoin));
+    private readonly Button _testBuild = Small(Loc.T(Str.LauncherWizardWindowBuildATestLauncherFor));
     private readonly StackPanel _noticeActions = new() { Spacing = 8 };
-    private readonly Button _restartNow = Small("Restart the servers now");
+    private readonly Button _restartNow = Small(Loc.T(Str.LauncherWizardWindowRestartTheServersNow));
     private readonly StackPanel _joinPanel = new() { Spacing = 8, IsVisible = false };
     private readonly ScrollViewer _joinScroll = new() { MaxHeight = AudienceEditorMaxHeight, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
     private readonly ProgressBar _progressBar = new() { Minimum = 0, Maximum = ProgressMaximum, Height = ProgressBarHeight, MinHeight = 0, Foreground = Tokens.Accent, Background = Tokens.Surface2, CornerRadius = new CornerRadius(ProgressBarHeight / 2) };
@@ -78,14 +78,14 @@ public sealed class LauncherWizardWindow : Window
     private readonly TextBlock _finishedTitle = new() { FontSize = FinishedTitleSize, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _finishedBody = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _finishedFiles = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _openFolder = new() { Content = "Open the folder", Height = 34, MinHeight = 0, Padding = new Thickness(20, 0), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Button _buildAgain = Small("Build again");
-    private readonly Button _useForUpdates = Small("Hand it out as an update");
-    private readonly Button _closeFinished = Small("Close");
+    private readonly Button _openFolder = new() { Content = Loc.T(Str.LauncherWizardWindowOpenTheFolder), Height = 34, MinHeight = 0, Padding = new Thickness(20, 0), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _buildAgain = Small(Loc.T(Str.LauncherWizardWindowBuildAgain));
+    private readonly Button _useForUpdates = Small(Loc.T(Str.LauncherWizardWindowHandItOutAsAn));
+    private readonly Button _closeFinished = Small(Loc.T(Str.GmPlayersPageClose));
     private readonly StackPanel _nav = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
     private string _finishedFolder = "";
-    private readonly Button _saveJoin = Small("Save");
-    private readonly Button _cancelJoin = Small("Cancel");
+    private readonly Button _saveJoin = Small(Loc.T(Str.ChannelMaintenancePageSave));
+    private readonly Button _cancelJoin = Small(Loc.T(Str.AskWindowCancel));
     private readonly Border _noticeCard = new() { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12), IsVisible = false };
     private StackPanel _connectionFields = new();
     private PlayerAudienceEditor? _audienceEditor;
@@ -95,7 +95,7 @@ public sealed class LauncherWizardWindow : Window
     private readonly TextBlock _previewName = new() { FontSize = 18, FontWeight = FontWeight.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _previewTitle = new() { FontSize = 11, Foreground = Tokens.TextSecondary };
     private readonly TextBlock _previewWelcome = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap, FontSize = 11 };
-    private readonly Border _previewButton = new() { Height = 30, CornerRadius = new CornerRadius(6), Child = new TextBlock { Text = "Log in", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold } };
+    private readonly Border _previewButton = new() { Height = 30, CornerRadius = new CornerRadius(6), Child = new TextBlock { Text = Loc.T(Str.LauncherWizardWindowLogIn), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold } };
     private bool _loading;
     private LauncherBuildResult? _lastBuild;
 
@@ -108,7 +108,7 @@ public sealed class LauncherWizardWindow : Window
         _kitFolder = kitFolder ?? throw new ArgumentNullException(nameof(kitFolder));
         _check = check ?? throw new ArgumentNullException(nameof(check));
         _version = version ?? throw new ArgumentNullException(nameof(version));
-        Title = "Make a launcher for your players";
+        Title = Loc.T(Str.LauncherWizardWindowMakeALauncherForYour);
         Width = 920;
         Height = 640;
         CanResize = false;
@@ -130,7 +130,7 @@ public sealed class LauncherWizardWindow : Window
             action.HorizontalContentAlignment = HorizontalAlignment.Center;
         }
         _next.Classes.Add("primary");
-        foreach (var choice in new[] { (ClientFolder.AutomaticService, "Automatic (from the game data)"), (ClientFolder.KoreanService, "Korean"), (ClientFolder.EnglishService, "English") })
+        foreach (var choice in new[] { (ClientFolder.AutomaticService, Loc.T(Str.LauncherWizardWindowAutomaticFromTheGameData)), (ClientFolder.KoreanService, Loc.T(Str.LauncherWizardWindowKorean)), (ClientFolder.EnglishService, Loc.T(Str.LauncherWizardWindowEnglish)) })
         {
             _language.Items.Add(new ComboBoxItem { Content = choice.Item2, Tag = choice.Item1 });
         }
@@ -223,13 +223,13 @@ public sealed class LauncherWizardWindow : Window
             var (width, height) = IconMaker.Dimensions(png);
             _design.Icon = _iconFromLogo(png);
             _design.Logo = png;
-            _logoName.Text = $"{width} x {height} PNG";
+            _logoName.Text = Loc.F(Str.LauncherWizardWindowXPng, width, height);
         }
         catch (HostingException ex)
         {
             _design.Logo = null;
             _design.Icon = null;
-            _logoName.Text = "No logo chosen";
+            _logoName.Text = Loc.T(Str.LauncherWizardWindowNoLogoChosen);
             _banner.Show(BannerKind.Error, ex.Summary, ex.Hint);
         }
 
@@ -239,7 +239,7 @@ public sealed class LauncherWizardWindow : Window
     public void SetBackground(byte[]? picture)
     {
         _design.Background = picture;
-        _backgroundName.Text = picture is null ? "No background: the accent colour is used" : $"{picture.Length / 1024} KB picture";
+        _backgroundName.Text = picture is null ? Loc.T(Str.LauncherWizardWindowNoBackgroundTheAccentColour) : Loc.F(Str.LauncherWizardWindowKbPicture, picture.Length / 1024);
         _removeBackground.IsEnabled = picture is not null;
         RefreshPreview();
     }
@@ -305,7 +305,7 @@ public sealed class LauncherWizardWindow : Window
 
         if (_settings.Network.Audience == PlayerAudience.Local)
         {
-            _banner.Show(BannerKind.Info, "Players still cannot join from other computers.", "Choose Friends on my network or Anyone on the internet.");
+            _banner.Show(BannerKind.Info, Loc.T(Str.LauncherWizardWindowPlayersStillCannotJoinFrom), Loc.T(Str.LauncherWizardWindowChooseFriendsOnMyNetwork));
             return false;
         }
 
@@ -317,7 +317,7 @@ public sealed class LauncherWizardWindow : Window
         {
             _settings.Network.Audience = previousAudience;
             _settings.Network.PublicAddress = previousAddress;
-            _banner.Show(BannerKind.Error, "The change could not be saved.", ex.Message);
+            _banner.Show(BannerKind.Error, Loc.T(Str.LauncherWizardWindowTheChangeCouldNotBe), ex.Message);
             return false;
         }
 
@@ -326,9 +326,9 @@ public sealed class LauncherWizardWindow : Window
         Load();
         var running = _server.AnyRunning();
         _restartNow.IsVisible = running;
-        _banner.Show(BannerKind.Success, "Saved. Other players can now join.", running
-            ? "Restart the servers for the change to apply."
-            : "The change applies the next time the servers start.");
+        _banner.Show(BannerKind.Success, Loc.T(Str.LauncherWizardWindowSavedOtherPlayersCanNow), running
+            ? Loc.T(Str.LauncherWizardWindowRestartTheServersForThe)
+            : Loc.T(Str.LauncherWizardWindowTheChangeAppliesTheNext));
         return true;
     }
 
@@ -340,12 +340,12 @@ public sealed class LauncherWizardWindow : Window
         }
 
         _restartNow.IsEnabled = false;
-        _banner.Show(BannerKind.Info, "Restarting the servers...", "This takes a moment.");
+        _banner.Show(BannerKind.Info, Loc.T(Str.LauncherWizardWindowRestartingTheServers), Loc.T(Str.LauncherWizardWindowThisTakesAMoment));
         try
         {
             await _server.RestartAsync().ConfigureAwait(true);
             _restartNow.IsVisible = false;
-            _banner.Show(BannerKind.Success, "The servers restarted.", "The new address is in use.");
+            _banner.Show(BannerKind.Success, Loc.T(Str.LauncherWizardWindowTheServersRestarted), Loc.T(Str.LauncherWizardWindowTheNewAddressIsIn));
         }
         finally
         {
@@ -357,7 +357,7 @@ public sealed class LauncherWizardWindow : Window
     {
         _design.BuildTestForThisComputer();
         Load();
-        _banner.Show(BannerKind.Info, "Building a test launcher for this computer.", "It only works on this computer and cannot be given to players.");
+        _banner.Show(BannerKind.Info, Loc.T(Str.LauncherWizardWindowBuildingATestLauncherFor), Loc.T(Str.LauncherWizardWindowItOnlyWorksOnThis));
     }
 
     public async Task<bool> CheckConnectionAsync()
@@ -375,9 +375,9 @@ public sealed class LauncherWizardWindow : Window
             return false;
         }
 
-        _banner.Show(BannerKind.Info, "Checking the connection...");
+        _banner.Show(BannerKind.Info, Loc.T(Str.LauncherWizardWindowCheckingTheConnection));
         var result = await _check.CheckAsync(_design.ManifestUrl(), CancellationToken.None).ConfigureAwait(true);
-        _banner.Show(result.Reachable ? BannerKind.Success : BannerKind.Error, result.Reachable ? "The server answers" : "The server did not answer", result.Message);
+        _banner.Show(result.Reachable ? BannerKind.Success : BannerKind.Error, result.Reachable ? Loc.T(Str.LauncherWizardWindowTheServerAnswers) : Loc.T(Str.LauncherWizardWindowTheServerDidNotAnswer), result.Message);
         return result.Reachable;
     }
 
@@ -428,12 +428,12 @@ public sealed class LauncherWizardWindow : Window
 
     private static string StepText(LauncherBuildStep step) => step switch
     {
-        LauncherBuildStep.Copying => "Copying the launcher files",
-        LauncherBuildStep.Branding => "Adding your branding",
-        LauncherBuildStep.PackingInstaller => "Packing the installer",
-        LauncherBuildStep.PackingZip => "Packing the zip",
-        LauncherBuildStep.WritingInstaller => "Writing the installer",
-        _ => "Done",
+        LauncherBuildStep.Copying => Loc.T(Str.LauncherWizardWindowCopyingTheLauncherFiles),
+        LauncherBuildStep.Branding => Loc.T(Str.LauncherWizardWindowAddingYourBranding),
+        LauncherBuildStep.PackingInstaller => Loc.T(Str.LauncherWizardWindowPackingTheInstaller),
+        LauncherBuildStep.PackingZip => Loc.T(Str.LauncherWizardWindowPackingTheZip),
+        LauncherBuildStep.WritingInstaller => Loc.T(Str.LauncherWizardWindowWritingTheInstaller),
+        _ => Loc.T(Str.ClientScanModelDone),
     };
 
     private void ShowProgress(LauncherBuildProgress progress)
@@ -446,11 +446,11 @@ public sealed class LauncherWizardWindow : Window
     private void ShowFinished(LauncherBuildResult result, string folder)
     {
         _finishedFolder = folder;
-        _finishedTitle.Text = _design.TestOnThisComputer ? "Your test launcher is ready" : "Your launcher is ready";
+        _finishedTitle.Text = _design.TestOnThisComputer ? Loc.T(Str.LauncherWizardWindowYourTestLauncherIsReady) : Loc.T(Str.LauncherWizardWindowYourLauncherIsReady);
         _finishedBody.Text = _design.TestOnThisComputer
-            ? "It only works on this computer. Do not give it to players."
-            : "Give the installer to your players, or add the zip to your client pack.";
-        _finishedFiles.Text = $"Installer: {result.SetupPath}{Environment.NewLine}Zip: {result.ZipPath}";
+            ? Loc.T(Str.LauncherWizardWindowItOnlyWorksOnThis2)
+            : Loc.T(Str.LauncherWizardWindowGiveTheInstallerToYour);
+        _finishedFiles.Text = Loc.F(Str.LauncherWizardWindowInstallerZip, result.SetupPath, Environment.NewLine, result.ZipPath);
         _useForUpdates.IsVisible = _server is not null;
         SetFinished(true);
     }
@@ -482,7 +482,7 @@ public sealed class LauncherWizardWindow : Window
         try
         {
             var import = await Task.Run(() => LauncherUpdatePackage.Import(_server.Paths, _lastBuild.ZipPath)).ConfigureAwait(true);
-            _banner.Show(import.Info.TestOnThisComputer ? BannerKind.Warning : BannerKind.Success, import.Info.TestOnThisComputer ? "This test launcher was added to the updates" : "The launcher is ready to go out as an update", import.Info.TestOnThisComputer ? LauncherUpdatePackage.TestLauncherWarning : "Press Publish in the launcher updates window to send it to your players.");
+            _banner.Show(import.Info.TestOnThisComputer ? BannerKind.Warning : BannerKind.Success, import.Info.TestOnThisComputer ? Loc.T(Str.LauncherWizardWindowThisTestLauncherWasAdded) : Loc.T(Str.LauncherWizardWindowTheLauncherIsReadyTo), import.Info.TestOnThisComputer ? LauncherUpdatePackage.TestLauncherWarning : Loc.T(Str.LauncherWizardWindowPressPublishInTheLauncher));
             return true;
         }
         catch (HostingException ex)
@@ -496,7 +496,7 @@ public sealed class LauncherWizardWindow : Window
     {
         if (!await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_finishedFolder)).ConfigureAwait(true))
         {
-            _banner.Show(BannerKind.Warning, "The folder could not be opened.", _finishedFolder);
+            _banner.Show(BannerKind.Warning, Loc.T(Str.LauncherWizardWindowTheFolderCouldNotBe), _finishedFolder);
         }
     }
 
@@ -538,7 +538,7 @@ public sealed class LauncherWizardWindow : Window
     private Grid BuildLayout()
     {
         var steps = new StackPanel { Spacing = 4, Margin = new Thickness(16, 20) };
-        steps.Children.Add(new TextBlock { Text = "Launcher", FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        steps.Children.Add(new TextBlock { Text = Loc.T(Str.LauncherWizardWindowLauncher), FontSize = 16, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
         foreach (var (step, title) in Steps)
         {
             var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Height = 34, MinHeight = 0 };
@@ -551,24 +551,24 @@ public sealed class LauncherWizardWindow : Window
         var middle = new StackPanel { Spacing = 14, Margin = new Thickness(24, 20, 16, 12) };
         middle.Children.Add(_preset);
         _pages[WizardStep.Identity] = Page(
-            Labelled("Server name", _name),
-            Labelled("Window title", _title),
-            Labelled("Logo", RowOf(_chooseLogo, _logoName)),
-            Tokens.Caption("The icon for the shortcuts is made from the logo."));
+            Labelled(Loc.T(Str.LauncherWizardWindowServerName), _name),
+            Labelled(Loc.T(Str.LauncherWizardWindowWindowTitle), _title),
+            Labelled(Loc.T(Str.LauncherWizardWindowLogo), RowOf(_chooseLogo, _logoName)),
+            Tokens.Caption(Loc.T(Str.LauncherWizardWindowTheIconForTheShortcuts)));
         _pages[WizardStep.Look] = Page(
-            Labelled("Background picture", RowOf(_chooseBackground, _removeBackground), _backgroundName),
-            Labelled("Accent colour", _accent));
+            Labelled(Loc.T(Str.LauncherWizardWindowBackgroundPicture), RowOf(_chooseBackground, _removeBackground), _backgroundName),
+            Labelled(Loc.T(Str.LauncherWizardWindowAccentColour), _accent));
         _connectionFields = Page(
-            Labelled("Public address", _address),
-            Labelled("Web port", _port),
+            Labelled(Loc.T(Str.LauncherWizardWindowPublicAddress), _address),
+            Labelled(Loc.T(Str.LauncherWizardWindowWebPort), _port),
             RowOf(_checkConnection),
-            Tokens.Caption("The launcher logs players in and downloads updates through this web address. A launcher for players needs an address they can reach."));
+            Tokens.Caption(Loc.T(Str.LauncherWizardWindowTheLauncherLogsPlayersIn)));
         _pages[WizardStep.Connection] = Page(BuildLocalNotice(), _connectionFields);
         _pages[WizardStep.Links] = Page(
-            Labelled("Website", _website),
-            Labelled("Discord", _discord),
-            Labelled("Welcome note", _welcome),
-            Labelled("Default client language", _language));
+            Labelled(Loc.T(Str.LauncherWizardWindowWebsite), _website),
+            Labelled(Loc.T(Str.LauncherWizardWindowDiscord), _discord),
+            Labelled(Loc.T(Str.LauncherWizardWindowWelcomeNote), _welcome),
+            Labelled(Loc.T(Str.LauncherWizardWindowDefaultClientLanguage), _language));
         var progressLine = new DockPanel();
         DockPanel.SetDock(_progressPercent, Dock.Right);
         progressLine.Children.Add(_progressPercent);
@@ -593,7 +593,7 @@ public sealed class LauncherWizardWindow : Window
         middle.Children.Add(_nav);
 
         var preview = new StackPanel { Spacing = 8, Margin = new Thickness(8, 20, 20, 20) };
-        preview.Children.Add(Tokens.Caption("What your players will see"));
+        preview.Children.Add(Tokens.Caption(Loc.T(Str.LauncherWizardWindowWhatYourPlayersWillSee)));
         preview.Children.Add(BuildPreview());
 
         var grid = new Grid();
@@ -630,11 +630,11 @@ public sealed class LauncherWizardWindow : Window
         var local = _design.IsLocalOnly;
         _noticeCard.IsVisible = local;
         _localNoticeTitle.Text = _design.TestOnThisComputer
-            ? "This will be a test launcher for this computer only"
-            : "Your server only accepts players on this computer";
+            ? Loc.T(Str.LauncherWizardWindowThisWillBeATest)
+            : Loc.T(Str.LauncherWizardWindowYourServerOnlyAcceptsPlayers);
         _localNoticeBody.Text = _design.TestOnThisComputer
-            ? "It uses 127.0.0.1, so it works here and nowhere else. It cannot be given to players. You can still let other players join to build a real one."
-            : "A launcher for players needs an address they can reach, so it cannot be built yet. You can let other players join, or build a test launcher that only works on this computer and try the whole flow here.";
+            ? Loc.T(Str.LauncherWizardWindowItUsesSoItWorks)
+            : Loc.T(Str.LauncherWizardWindowALauncherForPlayersNeeds);
         _testBuild.IsVisible = !_design.TestOnThisComputer;
         _letJoin.IsVisible = _server is not null;
     }
@@ -681,8 +681,8 @@ public sealed class LauncherWizardWindow : Window
         var body = new StackPanel { Spacing = 8, Margin = new Thickness(12) };
         body.Children.Add(_previewArt);
         body.Children.Add(_previewWelcome);
-        body.Children.Add(new Border { Height = 28, CornerRadius = new CornerRadius(4), Background = Tokens.Surface2, Child = new TextBlock { Text = "Account name", Foreground = Tokens.TextMuted, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center } });
-        body.Children.Add(new Border { Height = 28, CornerRadius = new CornerRadius(4), Background = Tokens.Surface2, Child = new TextBlock { Text = "Password", Foreground = Tokens.TextMuted, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center } });
+        body.Children.Add(new Border { Height = 28, CornerRadius = new CornerRadius(4), Background = Tokens.Surface2, Child = new TextBlock { Text = Loc.T(Str.GmBlocksPageAccountName), Foreground = Tokens.TextMuted, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center } });
+        body.Children.Add(new Border { Height = 28, CornerRadius = new CornerRadius(4), Background = Tokens.Surface2, Child = new TextBlock { Text = Loc.T(Str.GmPlayersPagePassword), Foreground = Tokens.TextMuted, Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center } });
         body.Children.Add(_previewButton);
         var window = new StackPanel();
         window.Children.Add(bar);
@@ -702,8 +702,8 @@ public sealed class LauncherWizardWindow : Window
             if (_preset.IsChecked == true)
             {
                 _design.UseTPoseidonLook(LauncherIcons.Preset());
-                _logoName.Text = "The tPoseidon logo";
-                _backgroundName.Text = "The tPoseidon background";
+                _logoName.Text = Loc.T(Str.LauncherWizardWindowTheTposeidonLogo);
+                _backgroundName.Text = Loc.T(Str.LauncherWizardWindowTheTposeidonBackground);
                 _removeBackground.IsEnabled = true;
             }
             else
@@ -728,8 +728,8 @@ public sealed class LauncherWizardWindow : Window
                 _design.Language = service;
             }
         });
-        _chooseLogo.Click += async (_, _) => await ChoosePictureAsync("Choose the logo", ["*.png"], SetLogo).ConfigureAwait(true);
-        _chooseBackground.Click += async (_, _) => await ChoosePictureAsync("Choose the background", ["*.png", "*.jpg", "*.jpeg"], SetBackground).ConfigureAwait(true);
+        _chooseLogo.Click += async (_, _) => await ChoosePictureAsync(Loc.T(Str.LauncherWizardWindowChooseTheLogo), ["*.png"], SetLogo).ConfigureAwait(true);
+        _chooseBackground.Click += async (_, _) => await ChoosePictureAsync(Loc.T(Str.LauncherWizardWindowChooseTheBackground), ["*.png", "*.jpg", "*.jpeg"], SetBackground).ConfigureAwait(true);
         _removeBackground.Click += (_, _) => SetBackground(null);
         _letJoin.Click += (_, _) => OpenAudienceEditor();
         _testBuild.Click += (_, _) => UseTestLauncher();
@@ -806,15 +806,15 @@ public sealed class LauncherWizardWindow : Window
         };
         _previewBackground.Source = Picture(_design.Background);
         _previewLogo.Source = Picture(_design.Logo);
-        _previewName.Text = string.IsNullOrWhiteSpace(_design.ServerName) ? "Your server" : _design.ServerName;
-        _previewTitle.Text = string.IsNullOrWhiteSpace(_design.WindowTitle) ? "Window title" : _design.WindowTitle;
+        _previewName.Text = string.IsNullOrWhiteSpace(_design.ServerName) ? Loc.T(Str.LauncherWizardWindowYourServer) : _design.ServerName;
+        _previewTitle.Text = string.IsNullOrWhiteSpace(_design.WindowTitle) ? Loc.T(Str.LauncherWizardWindowWindowTitle) : _design.WindowTitle;
         _previewWelcome.Text = _design.Welcome ?? "";
         _previewWelcome.IsVisible = !string.IsNullOrWhiteSpace(_design.Welcome);
         _previewButton.Background = new SolidColorBrush(color);
         ((TextBlock)_previewButton.Child!).Foreground = (0.299 * color.R) + (0.587 * color.G) + (0.114 * color.B) > 150 ? Tokens.OnAccent : Brushes.White;
         _summary.Text = _design.TestOnThisComputer
-            ? $"{_design.ServerName} at {_design.Address}:{_design.WebPort}. This is a test launcher: it only works on this computer and cannot be given to players. The build makes '{LauncherBuilder.SetupFileName(_design.ServerName, true)}' and a zip of the same launcher."
-            : $"{_design.ServerName} at {_design.Address}:{_design.WebPort}. The build makes '{LauncherBuilder.SetupFileName(_design.ServerName)}' for your players and a zip of the same launcher.";
+            ? Loc.F(Str.LauncherWizardWindowAtThisIsATest, _design.ServerName, _design.Address, _design.WebPort, LauncherBuilder.SetupFileName(_design.ServerName, true))
+            : Loc.F(Str.LauncherWizardWindowAtTheBuildMakesFor, _design.ServerName, _design.Address, _design.WebPort, LauncherBuilder.SetupFileName(_design.ServerName));
     }
 
     private static Bitmap? Picture(byte[]? bytes)
@@ -878,7 +878,7 @@ public sealed class LauncherWizardWindow : Window
         {
             Title = title,
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Pictures") { Patterns = patterns }],
+            FileTypeFilter = [new FilePickerFileType(Loc.T(Str.ChannelNewsPagePictures)) { Patterns = patterns }],
         }).ConfigureAwait(true);
         if (files.Count > 0)
         {
@@ -891,7 +891,7 @@ public sealed class LauncherWizardWindow : Window
 
     private async Task ChooseFolderAndBuildAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Where should the launcher files go?", AllowMultiple = false }).ConfigureAwait(true);
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T(Str.LauncherWizardWindowWhereShouldTheLauncherFiles), AllowMultiple = false }).ConfigureAwait(true);
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
         {
             await BuildAsync(path).ConfigureAwait(true);

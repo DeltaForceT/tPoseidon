@@ -23,7 +23,7 @@ public static class LauncherIcons
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            throw new HostingException($"The logo could not be read: {ex.Message}", "Choose another PNG picture.", ex);
+            throw new HostingException(Loc.F(Str.LauncherIconsTheLogoCouldNotBe, ex.Message), Loc.T(Str.LauncherIconsChooseAnotherPngPicture), ex);
         }
     }
 

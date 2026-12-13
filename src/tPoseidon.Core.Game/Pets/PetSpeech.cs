@@ -52,8 +52,32 @@ public sealed class PetSpeechState
     public const byte RunMoveType = 2;
     public const int RunHoldMs = 10000;
     public const int MutedZoneType = 0x0E;
+    public const byte LevelUpEvent = 8;
+    public const byte TmLevelUpEvent = 9;
     public const byte OwnerSatEvent = 0x0A;
     public const byte OwnerLayDownEvent = 0x0B;
+    public const byte QuestCompleteEvent = 0x0F;
+    public const byte QuestTimerEvent = 0x10;
+    public const int QuestTimerWarningMs = 10000;
+    public const byte MoneyPickupEvent = 0x0C;
+    public const byte ItemPickupEvent = 0x0D;
+    public const byte ItemDropEvent = 0x0E;
+    public const byte DrillStartEvent = 0x11;
+    public const byte NormalUniquePickupEvent = 0x14;
+    public const byte AbsoluteUniquePickupEvent = 0x15;
+    public const byte BossKillEvent = 0x16;
+    public const byte GuardianSummonEvent = 0x17;
+    public const byte RefineFailedEvent = 0x12;
+    public const byte RefineDoneEvent = 0x13;
+
+    public static byte EventForRefine(bool success) => success ? RefineDoneEvent : RefineFailedEvent;
+
+    public static byte EventForPickup(byte uniqueKind) => uniqueKind switch
+    {
+        Items.UniqueItemKinds.Absolute => AbsoluteUniquePickupEvent,
+        Items.UniqueItemKinds.Normal => NormalUniquePickupEvent,
+        _ => ItemPickupEvent,
+    };
 
     private static readonly int[] LongCooldownEvents = [6, 7];
 

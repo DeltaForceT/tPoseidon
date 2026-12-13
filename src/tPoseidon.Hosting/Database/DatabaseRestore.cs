@@ -50,7 +50,7 @@ public static class DatabaseRestore
         ArgumentNullException.ThrowIfNull(settings);
         if (!File.Exists(backupFile))
         {
-            throw new HostingException($"The backup {backupFile} is missing.");
+            throw new HostingException(Loc.F(HostStr.HostDatabaseRestoreTheBackupIsMissing, backupFile));
         }
 
         var tool = DatabaseBackup.Locate(settings);
@@ -64,7 +64,7 @@ public static class DatabaseRestore
             : ToolRunner.CaptureFrom(RestoreProgram(tool.Executable), [.. RestoreArguments.Local(target), backupFile], environment, Stream.Null);
         if (result.ExitCode != 0)
         {
-            throw new HostingException($"pg_restore failed (exit {result.ExitCode}).", result.Output, null);
+            throw new HostingException(Loc.F(HostStr.HostDatabaseRestorePgRestoreFailedExit, result.ExitCode), result.Output, null);
         }
     }
 
@@ -72,7 +72,7 @@ public static class DatabaseRestore
     {
         var beside = Path.Combine(Path.GetDirectoryName(pgDump) ?? "", InstallPaths.Executable("pg_restore"));
         return File.Exists(beside) ? beside : ToolRunner.FindOnPath("pg_restore")
-            ?? throw new HostingException("pg_restore was not found next to pg_dump or on PATH.", "Restore the backup by hand with pg_restore.", null);
+            ?? throw new HostingException(Loc.T(HostStr.HostDatabaseRestorePgRestoreWasNotFound), Loc.T(HostStr.HostDatabaseRestoreRestoreTheBackupByHand), null);
     }
 
     private static void DropSchema(HostSettings settings)

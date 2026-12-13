@@ -7,6 +7,9 @@ public static class MemoryPortRules
     public const int SaveRefusedMapOption = 0x10;
     public const int WarpRefusedMapOption = 0x80;
     public const uint WarpRefusedReason = 4;
+    public const uint ItemUpdateError = 101;
+    public const uint ItemDeleteError = 102;
+    public const uint ItemOperationError = 103;
     public const uint NoSuchSlotError = 104;
     public const uint UndeterminedErrorCode = 0;
     public const int UseSlotDataBytes = sizeof(ushort);

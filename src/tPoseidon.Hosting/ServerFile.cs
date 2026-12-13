@@ -26,24 +26,24 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
         if (settings.Network.Audience == PlayerAudience.Local)
         {
             throw new HostingException(
-                "This server only accepts players on this computer, so there is nothing to share yet.",
-                "Run tposeidon setup again and choose LAN or the internet as the audience, then open the ports (see docs/install/hosting-securely.md).",
+                Loc.T(HostStr.HostServerFileThisServerOnlyAcceptsPlayers),
+                Loc.T(HostStr.HostServerFileRunTposeidonSetupAgainAnd),
                 null);
         }
 
         if (!settings.ShopEnabled)
         {
             throw new HostingException(
-                "Friends log in through the item shop's web port, and the item shop is turned off.",
-                "Turn the shop on in tposeidon.json (\"shopEnabled\": true) and restart the servers.",
+                Loc.T(HostStr.HostServerFileFriendsLogInThroughThe),
+                Loc.T(HostStr.HostServerFileTurnTheShopOnIn),
                 null);
         }
 
         if (settings.Ports.Lobby != ClientAddressPatch.ClientLobbyPort)
         {
             throw new HostingException(
-                $"The KR 2014 client always connects to lobby port {ClientAddressPatch.ClientLobbyPort}, but this server's lobby port is {settings.Ports.Lobby}.",
-                $"Set the lobby port back to {ClientAddressPatch.ClientLobbyPort} in tposeidon.json.",
+                Loc.F(HostStr.HostClientAddressPatchTheKrClientAlwaysConnects, ClientAddressPatch.ClientLobbyPort, settings.Ports.Lobby),
+                Loc.F(HostStr.HostServerFileSetTheLobbyPortBack, ClientAddressPatch.ClientLobbyPort),
                 null);
         }
 
@@ -62,17 +62,17 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"This is not a tPoseidon server file: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerFileThisIsNotATposeidon, ex.Message), ex);
         }
 
         if (document is null || !string.Equals(document.Format, FormatName, StringComparison.Ordinal))
         {
-            throw new HostingException("This is not a tPoseidon server file.");
+            throw new HostingException(Loc.T(HostStr.HostServerFileThisIsNotATposeidon2));
         }
 
         if (document.Version != CurrentVersion)
         {
-            throw new HostingException($"This server file is version {document.Version}, and this launcher reads version {CurrentVersion}.", "Update the launcher, or ask the server owner to export the file again.", null);
+            throw new HostingException(Loc.F(HostStr.HostServerFileThisServerFileIsVersion, document.Version, CurrentVersion), Loc.T(HostStr.HostServerFileUpdateTheLauncherOrAsk), null);
         }
 
         return new ServerFile(document.Name ?? "", document.Address ?? "", document.WebUrl, document.Note, document.Color).Validated();
@@ -86,18 +86,18 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
             var info = new FileInfo(path);
             if (info.Length > MaxFileBytes)
             {
-                throw new HostingException($"{path} is too big to be a server file.");
+                throw new HostingException(Loc.F(HostStr.HostServerFileIsTooBigToBe, path));
             }
 
             return Parse(File.ReadAllText(path));
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not read {path}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerFileCouldNotRead, path, ex.Message), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new HostingException($"Could not read {path}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerFileCouldNotRead, path, ex.Message), ex);
         }
     }
 
@@ -119,11 +119,11 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not write {path}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerFileCouldNotWrite, path, ex.Message), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new HostingException($"Could not write {path}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerFileCouldNotWrite, path, ex.Message), ex);
         }
     }
 
@@ -137,18 +137,18 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
         var address = Address?.Trim() ?? "";
         if (name.Length == 0 || name.Length > MaxNameLength)
         {
-            throw new HostingException($"A server needs a name of 1 to {MaxNameLength} characters.");
+            throw new HostingException(Loc.F(HostStr.HostServerFileAServerNeedsAName, MaxNameLength));
         }
 
         if (address.Length == 0 || address.Any(c => char.IsWhiteSpace(c) || c is '/' or ':' or '\\'))
         {
-            throw new HostingException($"'{address}' is not a server address.", "Use the server's IPv4 address or host name, without http:// and without a port.", null);
+            throw new HostingException(Loc.F(HostStr.HostServerFileIsNotAServerAddress, address), Loc.T(HostStr.HostServerFileUseTheServerSIpv4), null);
         }
 
         var note = string.IsNullOrWhiteSpace(Note) ? null : Note.Trim();
         if (note is { Length: > MaxNoteLength })
         {
-            throw new HostingException($"The note can be at most {MaxNoteLength} characters.");
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelTheNoteCanBeAt, MaxNoteLength));
         }
 
         string? web = null;
@@ -157,13 +157,13 @@ public sealed record ServerFile(string Name, string Address, string? WebUrl, str
             web = WebUrl.Trim();
             if (!Uri.TryCreate(web, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             {
-                throw new HostingException($"'{web}' is not a web address.", "Use something like https://play.example.org:9990.", null);
+                throw new HostingException(Loc.F(HostStr.HostServerFileIsNotAWebAddress, web), Loc.T(HostStr.HostServerFileUseSomethingLikeHttpsPlay), null);
             }
         }
 
         if (!string.IsNullOrWhiteSpace(Color) && !LauncherManifest.IsColor(Color.Trim()))
         {
-            throw new HostingException($"'{Color}' is not a colour like #3B82F6.");
+            throw new HostingException(Loc.F(HostStr.HostServerFileIsNotAColourLike, Color));
         }
 
         return new ServerFile(name, address, web, note, string.IsNullOrWhiteSpace(Color) ? null : Color.Trim());

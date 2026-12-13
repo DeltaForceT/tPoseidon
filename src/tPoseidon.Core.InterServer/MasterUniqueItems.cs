@@ -26,6 +26,16 @@ public sealed class MasterUniqueItems
         await client.SendAsync(Frame(client, InterServerOpcode.TpUniqueItemPickup, charUid, UniqueItemMessages.EncodePickup(itemUid, itemIndex)), ct).ConfigureAwait(false);
     }
 
+    public async Task RequestDutyInfoAsync(ulong charUid, CancellationToken ct)
+    {
+        if (_client() is not { IsConnected: true } client)
+        {
+            _log($"[unique] Master not connected; duty info of 0x{charUid:X} not requested");
+            return;
+        }
+        await client.SendAsync(Frame(client, InterServerOpcode.CcmdUniqueItemRequestDutyInfo, charUid, UniqueItemMessages.EncodeDutyInfoRequest(charUid)), ct).ConfigureAwait(false);
+    }
+
     public async Task AddCountAsync(ulong charUid, uint key, uint units, CancellationToken ct)
     {
         if (_client() is not { IsConnected: true } client)

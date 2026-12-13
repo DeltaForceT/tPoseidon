@@ -6,7 +6,17 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
+    <Using Include="tPoseidon.Localization" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Skia" Version="11.2.3" />
   </ItemGroup>
 
 </Project>

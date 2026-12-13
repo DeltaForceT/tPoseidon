@@ -7,6 +7,8 @@ public sealed record SoulSeedUseRequest(int SeedItemIndex, ulong ItemUid, byte U
 
 public sealed record GuardianAwakened(ulong GuardianUid, byte SlotNum);
 
+public sealed record SoulSeedBackup(bool Planted, int SeedItemIndex, DateTimeOffset StartAt, DateTimeOffset LastUpdateAt, IReadOnlyList<short> Points);
+
 public static class SoulSeedMessages
 {
     public const int PointCount = 8;
@@ -57,6 +59,32 @@ public static class SoulSeedMessages
         var points = new short[PointCount];
         for (var i = 0; i < PointCount; i++) points[i] = r.ReadInt16();
         return points;
+    }
+
+    public const int BackupSize = sizeof(ulong) + 1 + sizeof(int) + 2 * sizeof(long) + PointCount * sizeof(short);
+
+    public static byte[] EncodeBackup(ulong characterId, SoulSeedBackup backup)
+    {
+        ArgumentNullException.ThrowIfNull(backup);
+        var w = new PacketWriter(BackupSize);
+        w.WriteUInt64(characterId);
+        w.WriteByte(backup.Planted ? (byte)1 : (byte)0);
+        w.WriteInt32(backup.SeedItemIndex);
+        w.WriteInt64(backup.StartAt.ToUnixTimeSeconds());
+        w.WriteInt64(backup.LastUpdateAt.ToUnixTimeSeconds());
+        w.WriteBytes(EncodePoints(backup.Points));
+        return w.ToArray();
+    }
+
+    public static (ulong CharacterId, SoulSeedBackup Backup) DecodeBackup(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        var characterId = r.ReadUInt64();
+        var planted = r.ReadByte() != 0;
+        var seed = r.ReadInt32();
+        var start = DateTimeOffset.FromUnixTimeSeconds(r.ReadInt64());
+        var last = DateTimeOffset.FromUnixTimeSeconds(r.ReadInt64());
+        return (characterId, new SoulSeedBackup(planted, seed, start, last, DecodePoints(body[r.Position..])));
     }
 
     public static byte[] EncodeState(SoulSeedState? state)

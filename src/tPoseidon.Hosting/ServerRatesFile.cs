@@ -12,6 +12,14 @@ public enum RatesSaveOutcome
     ConflictReloaded,
 }
 
+public enum ServerRate
+{
+    Exp,
+    Tm,
+    Galder,
+    Drop,
+}
+
 public sealed class ServerRatesFile
 {
     public const string FileName = "server_rates.json";
@@ -19,6 +27,7 @@ public sealed class ServerRatesFile
     public const string FeaturesSection = "Features";
     public const string CapsSection = "Caps";
     public const string JumpUpKey = "JumpUp";
+    public const string AbyssDungeonKey = "AbyssDungeon";
     public const string BankCapKey = "MaxBankGalder";
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
@@ -27,7 +36,9 @@ public sealed class ServerRatesFile
     private string _loadedHash = string.Empty;
     private bool _loadedExisted;
     private bool? _jumpUp;
+    private bool? _abyssDungeon;
     private ulong? _bankCap;
+    private readonly Dictionary<ServerRate, double> _rates = [];
 
     public ServerRatesFile(string path)
     {
@@ -39,7 +50,37 @@ public sealed class ServerRatesFile
 
     public bool Existed => _loadedExisted;
 
-    public bool HasChanges => _jumpUp is not null || _bankCap is not null;
+    public bool HasChanges => _jumpUp is not null || _abyssDungeon is not null || _bankCap is not null || _rates.Count > 0;
+
+    public const string GlobalSection = "Global";
+    public const double RateMaximum = 1000;
+
+    public static double MaximumOf(ServerRate rate) => rate == ServerRate.Drop ? ServerRates.MostDropPasses : RateMaximum;
+
+    public static string KeyOf(ServerRate rate) => rate switch
+    {
+        ServerRate.Exp => nameof(ServerRates.GlobalSection.ExpRate),
+        ServerRate.Tm => nameof(ServerRates.GlobalSection.TmxpRate),
+        ServerRate.Galder => nameof(ServerRates.GlobalSection.GalderRate),
+        _ => nameof(ServerRates.GlobalSection.DropRate),
+    };
+
+    public static bool IsValidRate(ServerRate rate, double value) => double.IsFinite(value) && value >= 0 && value <= MaximumOf(rate);
+
+    public double Rate(ServerRate rate) =>
+        _rates.TryGetValue(rate, out var pending) ? pending
+        : Find(_root, GlobalSection, KeyOf(rate)) is { } node && node.GetValueKind() == JsonValueKind.Number ? node.GetValue<double>()
+        : 1;
+
+    public void SetRate(ServerRate rate, double value)
+    {
+        if (!IsValidRate(rate, value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        _rates[rate] = value;
+    }
 
     public static string For(InstallPaths paths)
     {
@@ -55,6 +96,12 @@ public sealed class ServerRatesFile
         set => _jumpUp = value;
     }
 
+    public bool AbyssDungeon
+    {
+        get => _abyssDungeon ?? ReadBool(_root, FeaturesSection, AbyssDungeonKey) ?? ServerRates.Default().Features.AbyssDungeon;
+        set => _abyssDungeon = value;
+    }
+
     public ulong BankCap
     {
         get => _bankCap ?? ReadNumber(_root, CapsSection, BankCapKey) ?? ServerRates.Default().Caps.MaxBankGalder;
@@ -62,7 +109,7 @@ public sealed class ServerRatesFile
         {
             if (value > BankCapMaximum)
             {
-                throw new HostingException($"The bank limit cannot be more than {BankCapMaximum:N0}.", "Use 0 for the original limit of 99,999,999, or a smaller number.", null);
+                throw new HostingException(Loc.F(HostStr.HostServerRatesFileTheBankLimitCannotBe, BankCapMaximum), Loc.T(HostStr.HostServerRatesFileUseForTheOriginalLimit), null);
             }
 
             _bankCap = value;
@@ -72,7 +119,9 @@ public sealed class ServerRatesFile
     public void Load()
     {
         _jumpUp = null;
+        _abyssDungeon = null;
         _bankCap = null;
+        _rates.Clear();
         if (!File.Exists(Path))
         {
             _root = new JsonObject();
@@ -85,13 +134,13 @@ public sealed class ServerRatesFile
         {
             var bytes = File.ReadAllBytes(Path);
             _root = JsonNode.Parse(bytes) as JsonObject
-                ?? throw new HostingException($"{Path} must hold a JSON object.", "Fix or delete the file, then open the settings again.", null);
+                ?? throw new HostingException(Loc.F(HostStr.HostServerRatesFileMustHoldAJsonObject, Path), Loc.T(HostStr.HostServerRatesFileFixOrDeleteTheFile), null);
             _loadedHash = Hash(bytes);
             _loadedExisted = true;
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"{Path} is not valid JSON: {ex.Message}", "Fix or delete the file, then open the settings again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerRatesFileIsNotValidJson, Path, ex.Message), Loc.T(HostStr.HostServerRatesFileFixOrDeleteTheFile), ex);
         }
     }
 
@@ -118,9 +167,19 @@ public sealed class ServerRatesFile
             Section(FeaturesSection)[Existing(Section(FeaturesSection), JumpUpKey)] = jumpUp;
         }
 
+        if (_abyssDungeon is { } abyssDungeon)
+        {
+            Section(FeaturesSection)[Existing(Section(FeaturesSection), AbyssDungeonKey)] = abyssDungeon;
+        }
+
         if (_bankCap is { } bankCap)
         {
             Section(CapsSection)[Existing(Section(CapsSection), BankCapKey)] = JsonValue.Create(bankCap);
+        }
+
+        foreach (var (rate, value) in _rates)
+        {
+            Section(GlobalSection)[Existing(Section(GlobalSection), KeyOf(rate))] = JsonValue.Create(value);
         }
 
         var bytes = Encoding.UTF8.GetBytes(_root.ToJsonString(WriteOptions));
@@ -138,11 +197,13 @@ public sealed class ServerRatesFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"{Path} could not be saved: {ex.Message}", "Close whatever holds the file open, then try again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostServerRatesFileCouldNotBeSaved, Path, ex.Message), Loc.T(HostStr.HostServerRatesFileCloseWhateverHoldsTheFile), ex);
         }
 
         _jumpUp = null;
+        _abyssDungeon = null;
         _bankCap = null;
+        _rates.Clear();
         _loadedHash = Hash(bytes);
         _loadedExisted = true;
         return RatesSaveOutcome.Saved;

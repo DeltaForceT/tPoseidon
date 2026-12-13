@@ -54,6 +54,15 @@ public static class ItemUseRules
     public const int FirstMonsterCardSubType = 18;
     public const int LastMonsterCardSubType = 27;
 
+    public const int FirstAttackCardSubType = 13;
+    public const int SecondAttackCardSubType = 16;
+
+    public static bool IsAttackCard(ItemParamEntry definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.Type == CardType && definition.SubType is FirstAttackCardSubType or SecondAttackCardSubType;
+    }
+
     public static bool IsMonsterCard(ItemParamEntry definition)
     {
         ArgumentNullException.ThrowIfNull(definition);

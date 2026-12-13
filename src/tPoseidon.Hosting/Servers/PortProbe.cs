@@ -29,6 +29,11 @@ public static class PortProbe
         return Accepts(port, bindAddress);
     }
 
+    public static bool? Listed(int port, string bindAddress) => Listed(ListenerTable(), port, bindAddress);
+
+    public static bool? Listed(IReadOnlyList<IPEndPoint>? listeners, int port, string bindAddress) =>
+        listeners is null ? null : Clashes(listeners, port, IPAddress.TryParse(bindAddress, out var address) ? address : IPAddress.Any);
+
     public static bool Accepts(int port, IPAddress bindAddress)
     {
         using var client = new TcpClient();
@@ -54,7 +59,7 @@ public static class PortProbe
     private static bool IsWildcard(IPAddress address) =>
         address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any);
 
-    private static IPEndPoint[]? ListenerTable()
+    public static IReadOnlyList<IPEndPoint>? ListenerTable()
     {
         try
         {

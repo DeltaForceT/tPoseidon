@@ -7,11 +7,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
     <ProjectReference Include="..\tPoseidon.Core.Common\tPoseidon.Core.Common.csproj" />
+    <ProjectReference Include="..\tPoseidon.Core.Content\tPoseidon.Core.Content.csproj" />
     <ProjectReference Include="..\tPoseidon.Core.Data.Postgres\tPoseidon.Core.Data.Postgres.csproj" />
     <ProjectReference Include="..\tPoseidon.Core.Net\tPoseidon.Core.Net.csproj" />
     <ProjectReference Include="..\tPoseidon.Hosting\tPoseidon.Hosting.csproj" />
     <ProjectReference Include="..\tPoseidon.LauncherKit\tPoseidon.LauncherKit.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="tPoseidon.Core.Content.Tests" />
+    <Using Include="tPoseidon.Localization" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
   </ItemGroup>
 
 </Project>

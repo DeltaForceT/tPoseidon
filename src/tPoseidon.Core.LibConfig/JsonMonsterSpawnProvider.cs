@@ -5,12 +5,18 @@ namespace tPoseidon.Core.LibConfig;
 
 public sealed class JsonMonsterSpawnProvider : IMonsterSpawnProvider
 {
-    private readonly Dictionary<ushort, MonsterSpawnPoint[]> _byMap;
+    private volatile Dictionary<ushort, MonsterSpawnPoint[]> _byMap;
 
     public JsonMonsterSpawnProvider(IReadOnlyDictionary<ushort, IReadOnlyList<MonsterSpawnPoint>> data)
     {
         ArgumentNullException.ThrowIfNull(data);
         _byMap = data.ToDictionary(kv => kv.Key, kv => kv.Value.ToArray());
+    }
+
+    public void Replace(JsonMonsterSpawnProvider other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        _byMap = other._byMap;
     }
 
     public IReadOnlyList<MonsterSpawnPoint> GetSpawnPoints(ushort mapId) =>

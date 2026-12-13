@@ -1,0 +1,510 @@
+{
+ "CharacterInfo": {
+  "7508": {
+   "CommonName": "Polar Bear Boy T"
+  },
+  "7509": {
+   "CommonName": "Polar Bear Boy T2"
+  },
+  "7510": {
+   "CommonName": "Polar Bear Boy T3"
+  },
+  "7511": {
+   "CommonName": "Polar Bear Boy T4"
+  },
+  "3122": {
+   "CommonName": "Frozen Polar Bear"
+  },
+  "1413": {
+   "CommonName": "Animal Trainer Mimi"
+  },
+  "6329": {
+   "CommonName": "Animal Trainer Mimi"
+  }
+ },
+ "QuestInfo": {
+  "5032": {
+   "Name": "Gambler Job Quest",
+   "Client": "Delphinus's Messenger",
+   "Pos": "Room of the Otherworldly Guardian - Raccoon",
+   "Comment": "Dimensional Jewel"
+  },
+  "5033": {
+   "Name": "Duke Job Quest",
+   "Client": "Flashire Snake's Messenger",
+   "Pos": "Room of the Otherworldly Guardian - Raccoon",
+   "Comment": "Dimensional Jewel"
+  },
+  "1284": {
+   "Name": "Trainer Job Quest",
+   "Client": "Animal Trainer Mimi",
+   "Pos": "Azteca or Megalopolis",
+   "Comment": "Find 1 Growth Badge and 3 100000 Galder Checks"
+  },
+  "1285": {
+   "Name": "Zoologist Job Quest",
+   "Client": "Vulcan Phoenix's Messenger",
+   "Pos": "Room of the Otherworldly Guardian",
+   "Comment": "Find 1 Harkon, 1 Needleless Compass and 1 Sealed Guardian"
+  },
+  "1286": {
+   "Name": "Bring the Zoologist Guardian Stone",
+   "Client": "Animal Trainer Mimi",
+   "Pos": "Rose Field 3 - Maze of Blue Rose",
+   "Comment": "Find 1 each of Red Ruby and Sacred Water"
+  },
+  "1287": {
+   "Name": "Bring the Compass Frame",
+   "Client": "Animal Trainer Mimi",
+   "Pos": "Rose Field 3 - Maze of Blue Rose",
+   "Comment": "Bring 1 Compass Frame"
+  },
+  "1288": {
+   "Name": "Set the Guardian Stones into the 16 Points of the Compass",
+   "Client": "Animal Trainer Mimi",
+   "Pos": "Rose Field 3 - Maze of Blue Rose",
+   "Comment": "Find 1 each of Stone of Patience and Marble of Triumph"
+  }
+ },
+ "ChangeJobStrings": {
+  "Job_34": {
+   "Value": "Dukes can learn Entertainer skills. Combine the wide variety of skills from both Jobs to develop your own style."
+  },
+  "Job_35": {
+   "Value": "Gambler is the advanced Job of Card Master. Gamblers have many fun skills, such as card attacks and dice attacks that rely on variables and luck."
+  },
+  "Job_36": {
+   "Value": "Zoologist is the advanced Job of Trainer. You will learn skills unique to hammer weapons and stronger attack skills."
+  }
+ },
+ "SkillShopTalk_Relics_Town": {
+  "6329": {
+   "Message0": "Hello! My name is Mimi. If you want to become an Animal Trainer, please ask me~!\\Exit\\SkillShop_Exit\\Master a Skill\\1\\Sell Skill Cards\\SkillShop_Sell\\Buy Skill Cards\\SkillShop_Buy\\Change Job to Trainer\\CJQuest_Check,2,3,4,6,7,8,11",
+   "Message1": "Want to master a Skill? Then please prove your ability.\\Back\\0\\Master a Skill\\SkillMasterUI",
+   "Message2": "Want to change Job to Trainer? I think anyone who loves animals is qualified to try. But we do need to test whether you have the skill to match, right? So, would you like to take the test I give you?\\Maybe later\\5\\OK. I'll do it\\CJQuest_Accept,q0,q3,7,11\\*\\*block",
+   "Message3": "Wow~ You've already gotten everything? Now hand over the things you brought, and I'll start the Job change procedure.\\No. Maybe next time\\5\\Here, take them\\CJQuest_Complete,q4,q5,q4,11\\*\\*block",
+   "Message4": "Haven't found all the items yet? Don't rush, take your time and give it a try.\\Exit\\SkillShop_Exit\\Where can I get them?\\10",
+   "Message5": "If you change your mind, come back. I'll be waiting~!\\Exit\\SkillShop_Exit",
+   "Message6": "You've passed all the tests I gave you, so I can change your Job right now. Will you change your Job to Trainer?\\Later\\9\\Change Job to Trainer\\CJUIOpen",
+   "Message7": "Hmmmm~ You aren't high enough to change jobs yet. By Megalo Company rules, you need Level 60 or higher and TM Level 50 or higher.\\Exit\\SkillShop_Exit",
+   "Message8": "Hmmmm~ Sorry, but only Animal Lovers (Bear) can change to Trainer.\\Exit\\SkillShop_Exit",
+   "Message9": "If you change your mind, come back. I'll be waiting~!",
+   "Message10": "You can get the [Growth Badge] by defeating the mighty Monster 'Kaboom' deep underground in the Caballa Relics. And you can get [3 100000 Galder Checks] from the Megalopolis Bank or from Andrew in the Azteca shopping district.",
+   "Message11": "Error"
+  }
+ },
+ "SkillShopTalk_SkillShrine2": {
+  "6329": {
+   "Message0": "Hello! My name is Mimi. If you want to become an Animal Trainer, please ask me~!\\Exit\\SkillShop_Exit\\Master a Skill\\1\\Sell Skill Cards\\SkillShop_Sell\\Buy Skill Cards\\SkillShop_Buy\\Change Job to Trainer\\CJQuest_Check,2,3,4,6,7,8,11",
+   "Message1": "Want to master a Skill? Then please prove your ability.\\Back\\0\\Master a Skill\\SkillMasterUI",
+   "Message2": "Want to change Job to Trainer? I think anyone who loves animals is qualified to try. But we do need to test whether you have the skill to match, right? So, would you like to take the test I give you?\\Maybe later\\5\\OK. I'll do it\\CJQuest_Accept,q0,q3,7,11\\*\\*block",
+   "Message3": "Wow~ You've already gotten everything? Now hand over the things you brought, and I'll start the Job change procedure.\\No. Maybe next time\\5\\Here, take them\\CJQuest_Complete,q4,q5,q4,11\\*\\*block",
+   "Message4": "Haven't found all the items yet? Don't rush, take your time and give it a try.\\Exit\\SkillShop_Exit\\Where can I get them?\\10",
+   "Message5": "If you change your mind, come back. I'll be waiting~!\\Exit\\SkillShop_Exit",
+   "Message6": "You've passed all the tests I gave you, so I can change your Job right now. Will you change your Job to Trainer?\\Later\\9\\Change Job to Trainer\\CJUIOpen",
+   "Message7": "Hmmmm~ You aren't high enough to change jobs yet. By Megalo Company rules, you need Level 60 or higher and TM Level 50 or higher.\\Exit\\SkillShop_Exit",
+   "Message8": "Hmmmm~ Sorry, but only Animal Lovers (Bear) can change to Trainer.\\Exit\\SkillShop_Exit",
+   "Message9": "If you change your mind, come back. I'll be waiting~!",
+   "Message10": "You can get the [Growth Badge] by defeating the mighty Monster 'Kaboom' deep underground in the Caballa Relics. And you can get [3 100000 Galder Checks] from the Megalopolis Bank or from Andrew in the Azteca shopping district.",
+   "Message11": "Error"
+  }
+ },
+ "PetSpeech_WhiteBear": {
+  "0": {
+   "Speech0": "Yaaa-it! (Hug~)"
+  },
+  "2": {
+   "Speech0": "Aung...",
+   "Speech1": "Garung..."
+  },
+  "3": {
+   "Speech0": "Shall I turn into a teddy bear~<3",
+   "Speech1": "Master, please pet me~"
+  },
+  "4": {
+   "Speech0": "I'm Polar Bear Boy!"
+  },
+  "1": {
+   "Speech0": "Strong as a bear!",
+   "Speech1": "Polar Bear Change!"
+  }
+ },
+ "MonsterParamEx2": {
+  "3122": {
+   "Name": "Frozen Polar Bear"
+  }
+ },
+ "NpcMsg_JobQuest2": {
+  "30": {
+   "Message": "Bring me the Harkon, the Needleless Compass and the Guardian Soul made from the Gambler Guardian Stone. In return, I will give you new power."
+  },
+  "31": {
+   "Message": "It is foolish to ask for help with your own trial.. Work it out yourself! ...Hmm... But I will tell you one thing. Where everyone gathers in the plaza, on the road leading north into the cold forest, one who has received my revelation will lend you a hand. Find him and ask for his help."
+  },
+  "32": {
+   "Message": "Bring me the Harkon, the Needleless Compass and the Guardian Soul made from the Duke Guardian Stone. In return, I will give you new power."
+  },
+  "33": {
+   "Message": "It is foolish to ask for help with your own trial.. Work it out yourself! ...Hmm... But I will tell you one thing. Where everyone gathers in the plaza, on the road leading north into the cold forest, one who has received my revelation will lend you a hand. Find him and ask for his help."
+  },
+  "34": {
+   "Message": "Bring me the Harkon, the Needleless Compass and the Guardian Soul made from the Zoologist Guardian Stone. In return, I will give you new power."
+  },
+  "35": {
+   "Message": "It is foolish to ask for help with your own trial.. Work it out yourself! ...Hmm... But I will tell you one thing. In the gorgeous maze where the laughter and scent of a woman drift, one who has received my revelation will lend you a hand. Find him and ask for his help."
+  }
+ },
+ "SkillShopTalk_SkillShrine19": {
+  "6327": {
+   "Message0": "Welcome. I am a Nightmare, an envoy of Morpheus, lord of dreams and the unconscious, and a messenger bearing word from the Guardian who protects 'Poseidon's Blessing'.\\Exit\\SkillShop_Exit\\Master a Skill\\1\\Sell Skill Cards\\SkillShop_Sell\\Buy Skill Cards\\17\\Advance to Gambler.\\CJQuest2_Check,2,3,4,6,7,8,20\\I want to know more about who you are. Tell me.\\11",
+   "Message1": "Mastering a skill is not for the weak. Prove your worthiness to me.\\Back\\0\\Master a Skill\\SkillMasterUI",
+   "Message2": "As you may already know, the Gambler inherits the traits of the previous Job, Card Master, and keeps developing them. You can learn card attacks and dice attacks that use various variables and luck. You can learn all of the Card Master's skills and also the new skills only a Gambler has. Do you sincerely wish to advance to Gambler?\\No, let me think a bit more\\9\\Yes. I'll become a Gambler\\18",
+   "Message3": "I have received the Dimensional Jewels you brought. Before I turn them into the Light Compass, let me explain the compass. Part of the Dimensional Jewels will become gems symbolizing the sixteen Guardians, set on the 16 points of the compass. And the power of Harkon within the jewels will become the needle of the compass. The needle made of Harkon always points to the Harkon statue called 'Poseidon's Blessing', wherever you are.\\I'll decide more carefully.\\5\\I'll advance to 'Gambler'.\\CJQuest2_Complete,q4,q5,q4,20",
+   "Message4": "Don't you have the [Dimensional Jewel]? Hurry and bring it!\\Exit\\SkillShop_Exit",
+   "Message5": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.\\Exit\\SkillShop_Exit",
+   "Message6": "You have completed every step needed to rise one level higher. What are you hesitating for? Choose the path of the 'Gambler' and grow stronger than anyone.\\Later\\9\\Advance to Gambler\\CJUIOpen",
+   "Message7": "You do not yet meet the requirements to become a 'Gambler', one level higher. You need at least Level 130 and TM Level 120. Grow stronger and return.\\Exit\\SkillShop_Exit",
+   "Message8": "This is not your path. Only a Card Master can become a Gambler.\\Exit\\SkillShop_Exit",
+   "Message9": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.",
+   "Message11": "Very well. Telling you the truth is also my duty. You know the story of the fall of the Alteo Empire, do you not? Our master Morpheus made a covenant with Poseidon long ago, when the Alteo Empire was racing toward its end. We were sent to keep the promise of that covenant.\\Exit\\SkillShop_Exit\\What covenant?\\12\\*\\*block",
+   "Message12": "When the great catastrophe and the Nereides' revenge began, Poseidon could not stop it. The reason was to avoid making the problem worse through conflict with the other gods. Instead, to protect Nefertiti, he turned her into a spirit and made her one with the Harkon statue, which has immortal properties, and he ordered the sixteen Guardians to hide away from danger together with the Harkon statue.\\I've heard enough.\\SkillShop_Exit\\And then what happened?\\13\\*\\*block",
+   "Message13": "The only way to find them, asleep and hiding their presence in a deep and secret place no one could find, was to borrow the power of Morpheus, who rules the dreams they dream. The Nereides learned this and were about to call upon Morpheus to find them, but Poseidon made his move first.\\I've heard enough.\\SkillShop_Exit\\Morpheus... And what did Poseidon do?\\14\\*\\*block",
+   "Message14": "In exchange for granting Morpheus even greater power, Poseidon had him protect the sleeping world of Nefertiti and the sixteen Guardians against anyone's orders, and answer only Nefertiti's call, serving as her herald whenever she needed.\\I've heard enough.\\SkillShop_Exit\\And?\\15\\*\\*block",
+   "Message15": "What Morpheus gained in return for this covenant was the power to show in the real and conscious world the forms that could only be made in the world of dreams and the unconscious. In other words, he gained the ability to draw dreams out as forms outside the mind.\\I've heard enough.\\SkillShop_Exit\\But what if Morpheus takes the power and betrays you?\\16\\*\\*block",
+   "Message16": "But that power is given only on the condition that 'Poseidon's Blessing', that is, Nefertiti's safety, is protected. It is a measure to keep Morpheus from siding with the Nereides. Well.. that is the end of my explanation.\\I see. So that was the secret.\\SkillShop_Exit",
+   "Message17": "Do not try to learn any more new skills from me. The harder a thing is to obtain, the more valuable it becomes. From now on you will find new skills from the town shops, from underground, and from the otherworldly beings that dwell in the fields.",
+   "Message18": "If that is your resolve, so be it. The Guardian of the Gambler is 'Delphinus', the incarnation of Lapis Lazuli, who wins by the cleverness of reading an opponent's mood, controlling their mind, and winning their favor to change his own image. Are you ready to take the challenge?\\Maybe later\\5\\Of course! But first, tell me what the mirage is\\CJQuest2_Accept,q0,q3,7,20",
+   "Message19": "As you may already know, the Gambler inherits the traits of the previous Job, Card Master, and keeps developing them. You can learn card attacks and dice attacks that use various variables and luck. You can learn all of the Card Master's skills and also the new skills only a Gambler has. Do you sincerely wish to advance to Gambler?\\No, let me think a bit more\\9\\Yes. I'll become a Gambler\\18",
+   "Message20": "Error"
+  },
+  "6328": {
+   "Message0": "Welcome. I am a Nightmare, an envoy of Morpheus, lord of dreams and the unconscious, and a messenger bearing word from the Guardian who protects 'Poseidon's Blessing'.\\Exit\\SkillShop_Exit\\Master a Skill\\1\\Sell Skill Cards\\SkillShop_Sell\\Buy Skill Cards\\17\\Advance to Duke.\\CJQuest2_Check,2,3,4,6,7,8,20\\I want to know more about who you are. Tell me.\\11",
+   "Message1": "You do not need to master the skills you have learned from me. Go and find Elicia, the Skill Master of the Entertainer.",
+   "Message2": "As you may already know, the Duke is a Job that can use the skills of the previous Job, Card Master, together with the skills of the Entertainer (Cat) that a Card Master could not learn. Rather than learning new skills, you learn a variety of skills. So the Duke is the Job where you can develop your own traits through the combination of the skills of the two Jobs. Do you sincerely wish to advance to Duke?\\No, let me think a bit more\\9\\Yes. I'll become a Duke\\18",
+   "Message3": "I have received the Dimensional Jewels you brought. Before I turn them into the Light Compass, let me explain the compass. Part of the Dimensional Jewels will become gems symbolizing the sixteen Guardians, set on the 16 points of the compass. And the power of Harkon within the jewels will become the needle of the compass. The needle made of Harkon always points to the Harkon statue called 'Poseidon's Blessing', wherever you are.\\I'll decide more carefully.\\5\\I'll advance to 'Duke'.\\CJQuest2_Complete,q4,q5,q4,20",
+   "Message4": "Don't you have the [Dimensional Jewel]? Hurry and bring it!\\Exit\\SkillShop_Exit",
+   "Message5": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.\\Exit\\SkillShop_Exit",
+   "Message6": "You have completed every step needed to rise one level higher. What are you hesitating for? Choose the path of the 'Duke' and grow stronger than anyone.\\Later\\9\\Advance to Duke\\CJUIOpen",
+   "Message7": "You do not yet meet the requirements to become a 'Duke', one level higher. You need at least Level 130 and TM Level 120. Grow stronger and return.\\Exit\\SkillShop_Exit",
+   "Message8": "This is not your path. Only a Card Master can become a Duke.\\Exit\\SkillShop_Exit",
+   "Message9": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.",
+   "Message11": "Very well. Telling you the truth is also my duty. You know the story of the fall of the Alteo Empire, do you not? Our master Morpheus made a covenant with Poseidon long ago, when the Alteo Empire was racing toward its end. We were sent to keep the promise of that covenant.\\Exit\\SkillShop_Exit\\What covenant?\\12\\*\\*block",
+   "Message12": "When the great catastrophe and the Nereides' revenge began, Poseidon could not stop it. The reason was to avoid making the problem worse through conflict with the other gods. Instead, to protect Nefertiti, he turned her into a spirit and made her one with the Harkon statue, which has immortal properties, and he ordered the sixteen Guardians to hide away from danger together with the Harkon statue.\\I've heard enough.\\SkillShop_Exit\\And then what happened?\\13\\*\\*block",
+   "Message13": "The only way to find them, asleep and hiding their presence in a deep and secret place no one could find, was to borrow the power of Morpheus, who rules the dreams they dream. The Nereides learned this and were about to call upon Morpheus to find them, but Poseidon made his move first.\\I've heard enough.\\SkillShop_Exit\\Morpheus... And what did Poseidon do?\\14\\*\\*block",
+   "Message14": "In exchange for granting Morpheus even greater power, Poseidon had him protect the sleeping world of Nefertiti and the sixteen Guardians against anyone's orders, and answer only Nefertiti's call, serving as her herald whenever she needed.\\I've heard enough.\\SkillShop_Exit\\And?\\15\\*\\*block",
+   "Message15": "What Morpheus gained in return for this covenant was the power to show in the real and conscious world the forms that could only be made in the world of dreams and the unconscious. In other words, he gained the ability to draw dreams out as forms outside the mind.\\I've heard enough.\\SkillShop_Exit\\But what if Morpheus takes the power and betrays you?\\16\\*\\*block",
+   "Message16": "But that power is given only on the condition that 'Poseidon's Blessing', that is, Nefertiti's safety, is protected. It is a measure to keep Morpheus from siding with the Nereides. Well.. that is the end of my explanation.\\I see. So that was the secret.\\SkillShop_Exit",
+   "Message17": "You have chosen broad freedom over deep enlightenment in one place. I have no new skills to show you. Go to Elicia, the Skill Master of the Entertainer, and forge your new path.",
+   "Message18": "If that is your resolve, so be it. The Guardian of the Duke is the 'Flashire Snake', the incarnation of White Opal, which joins the worlds with a rainbow of promise made of ever-changing colors. Are you ready to take the challenge?\\Maybe later\\5\\Of course! But first, tell me what the mirage is\\CJQuest2_Accept,q0,q3,7,20",
+   "Message19": "As you may already know, the Duke is a Job that can use the skills of the previous Job, Card Master, together with the skills of the Entertainer (Cat) that a Card Master could not learn. Rather than learning new skills, you learn a variety of skills. So the Duke is the Job where you can develop your own traits through the combination of the skills of the two Jobs. Do you sincerely wish to advance to Duke?\\No, let me think a bit more\\9\\Yes. I'll become a Duke\\18",
+   "Message20": "Error"
+  }
+ },
+ "QuestResult_5032": {
+  "1": {
+   "Msg0": "The message of the mirage that appeared over the sea was a memory and a message from deep within the unconscious of Nefertiti, made with the power Morpheus received from Poseidon. The Guardians who sensed Nefertiti's message sent messengers like me to the island to hasten the awakening of Tricksters, to wake them, and to find the Trickster who will summon Nefertiti.\\I see.\\q1\\*\\*block",
+   "Msg1": "That is right. Normally you would have to go through many trials to prove your qualification, but you hold the [Dimensional Jewel]. You have already proven it. Hand that jewel to me shortly. In return, I will give you new power.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg3": "Stay devoted to one Job advancement quest at a time.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg4": "My mission to deliver to you is now complete, and the Light Compass to hand over to you is ready. Only Tricksters can use this compass, and you need it to meet the Guardians. Now, all that's left is to start anew in a new form.\\Later\\q8\\Advance to Gambler\\CJUIOpen\\*\\*block",
+   "Msg5": "What I give you is something you truly need. Even if you give up everything else, accept this.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg8": "If it is to choose carefully, I will wait. Come again."
+  }
+ },
+ "QuestResult_5033": {
+  "1": {
+   "Msg0": "The message of the mirage that appeared over the sea was a memory and a message from deep within the unconscious of Nefertiti, made with the power Morpheus received from Poseidon. The Guardians who sensed Nefertiti's message sent messengers like me to the island to hasten the awakening of Tricksters, to wake them, and to find the Trickster who will summon Nefertiti.\\I see.\\q1\\*\\*block",
+   "Msg1": "That is right. Normally you would have to go through many trials to prove your qualification, but you hold the [Dimensional Jewel]. You have already proven it. Hand that jewel to me shortly. In return, I will give you new power.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg3": "Stay devoted to one Job advancement quest at a time.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg4": "My mission to deliver to you is now complete, and the Light Compass to hand over to you is ready. Only Tricksters can use this compass, and you need it to meet the Guardians. Now, all that's left is to start anew in a new form.\\Later\\q8\\Advance to Duke\\CJUIOpen\\*\\*block",
+   "Msg5": "What I give you is something you truly need. Even if you give up everything else, accept this.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg8": "If it is to choose carefully, I will wait. Come again."
+  }
+ },
+ "JobTypeInfo": {
+  "34": {
+   "Name": "Duke"
+  },
+  "35": {
+   "Name": "Gambler"
+  },
+  "9": {
+   "Name": "Animal Lover"
+  },
+  "18": {
+   "Name": "Trainer"
+  },
+  "36": {
+   "Name": "Zoologist"
+  }
+ },
+ "ChrTypeInfo": {
+  "9": {
+   "Name": "Bear"
+  }
+ },
+ "QuestResult_1284": {
+  "1": {
+   "Msg0": "The Caballa Relics, west of Megalopolis, is a place that still holds traces of the ancient Alteans. A fearsome Monster called 'Kaboom' lives in the underground dungeon there.\\Continue\\q1\\*\\*block",
+   "Msg1": "'Kaboom' is a mighty beast the Alteans fought against to prove their own strength. They say that if you defeat 'Kaboom' you can obtain the [Growth Badge], proof of strength. Please bring it to me.\\Continue\\q2\\*\\*block",
+   "Msg2": "And to change Jobs, you need [3 100000 Galder Checks] to receive certification from Megalo Company. It is not a small sum, but you will get it if you keep adventuring hard.\\OK. I'll get them\\q6\\Where can I get them?\\q7\\*\\*block",
+   "Msg3": "You can only work on one Job advancement quest at a time.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg4": "You've passed all the tests I gave you, so I can change your Job right now. Will you change your Job to Trainer?\\Later\\q8\\Change Job to Trainer\\CJUIOpen\\*\\*block",
+   "Msg5": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg6": "I'm cheering for you to pass the test safely~!",
+   "Msg7": "You can get the [Growth Badge] by defeating the mighty Monster 'Kaboom' deep underground in the Caballa Relics. And you can get [3 100000 Galder Checks] from the Megalopolis Bank or from Andrew in the Azteca shopping district.\\OK. I'll get them\\q6\\*\\*block",
+   "Msg8": "If you change your mind, come back. I'll be waiting~!"
+  }
+ },
+ "SkillShopTalk_SkillShrine21": {
+  "6312": {
+   "Message0": "Welcome. I am a Nightmare, an envoy of Morpheus, lord of dreams and the unconscious, and a messenger bearing word from the Guardian who protects 'Poseidon's Blessing'.\\Exit\\SkillShop_Exit\\Master a Skill\\1\\Sell Skill Cards\\SkillShop_Sell\\Buy Skill Cards\\17\\Advance to Zoologist.\\CJQuest2_Check,2,3,4,6,7,8,20\\I want to know more about who you are. Tell me.\\11",
+   "Message1": "Mastering a skill is not for the weak. Prove your worthiness to me.\\Back\\0\\Master a Skill\\SkillMasterUI",
+   "Message2": "You have shown ample potential to become a Trickster at the Door of Tribulation. But you are not yet awakened. My mission is to help you draw out your full potential by becoming a 'Zoologist', one level higher than you are now.\\Continue\\19",
+   "Message3": "Better than I expected. I sincerely want to praise you. Now, before I turn what you brought into the Light Compass, I will explain the compass. The jewels you brought, symbolizing the sixteen Guardians, are set into the 16 points of the compass. The Harkon you brought will be made into the compass needle. The needle made of Harkon always points to the Harkon statue called 'Poseidon's Blessing', wherever you are.\\I'll decide more carefully.\\5\\Yes, make it.\\CJQuest2_Complete,q4,q5,q4,20",
+   "Message4": "The harder a thing is to obtain, the more valuable it is. Do not give up, press on. The Guardians do not deal with the weak. To stand tall before them you must grow stronger. Remember that their judgment is not far off.\\Exit\\SkillShop_Exit\\Where can I get them?\\10",
+   "Message5": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.\\Exit\\SkillShop_Exit",
+   "Message6": "You have completed every step needed to rise one level higher. What are you hesitating for? Choose the path of the 'Zoologist' and grow stronger than anyone.\\Later\\9\\Advance to Zoologist\\CJUIOpen",
+   "Message7": "You do not yet meet the requirements to become a 'Zoologist', one level higher. You need at least Level 130 and TM Level 120. Grow stronger and return.\\Exit\\SkillShop_Exit",
+   "Message8": "This is not your path. Only a Trainer can become a Zoologist.\\Exit\\SkillShop_Exit",
+   "Message9": "Not ready yet? You have to trust yourself. I hope you can make an unwavering choice next time.",
+   "Message10": "In the gorgeous maze where the laughter and scent of a woman drift, one who has received my revelation will lend you a hand. Find him and ask for his help.",
+   "Message11": "Very well. Telling you the truth is also my duty. You know the story of the fall of the Alteo Empire, do you not? Our master Morpheus made a covenant with Poseidon long ago, when the Alteo Empire was racing toward its end. We were sent to keep the promise of that covenant.\\Exit\\SkillShop_Exit\\What covenant?\\12\\*\\*block",
+   "Message12": "When the great catastrophe and the Nereides' revenge began, Poseidon could not stop it. The reason was to avoid making the problem worse through conflict with the other gods. Instead, to protect Nefertiti, he turned her into a spirit and made her one with the Harkon statue, which has immortal properties, and he ordered the sixteen Guardians to hide away from danger together with the Harkon statue.\\I've heard enough.\\SkillShop_Exit\\And then what happened?\\13\\*\\*block",
+   "Message13": "The only way to find them, asleep and hiding their presence in a deep and secret place no one could find, was to borrow the power of Morpheus, who rules the dreams they dream. The Nereides learned this and were about to call upon Morpheus to find them, but Poseidon made his move first.\\I've heard enough.\\SkillShop_Exit\\Morpheus.... And what did Poseidon do?\\14\\*\\*block",
+   "Message14": "In exchange for granting Morpheus even greater power, Poseidon had him protect the sleeping world of Nefertiti and the sixteen Guardians against anyone's orders, and answer only Nefertiti's call, serving as her herald whenever she needed.\\I've heard enough.\\SkillShop_Exit\\And?\\15\\*\\*block",
+   "Message15": "What Morpheus gained in return for this covenant was the power to show in the real and conscious world the forms that could only be made in the world of dreams and the unconscious. In other words, he gained the ability to draw dreams out as forms outside the mind.\\I've heard enough.\\SkillShop_Exit\\But what if Morpheus takes the power and betrays you?\\16\\*\\*block",
+   "Message16": "But that power is given only on the condition that 'Poseidon's Blessing', that is, Nefertiti's safety, is protected. It is a measure to keep Morpheus from siding with the Nereides. Well.. that is the end of my explanation.\\I see. So that was the secret.\\SkillShop_Exit",
+   "Message17": "Do not try to learn any more new skills from me. The harder a thing is to obtain, the more valuable it becomes. From now on you will find new skills from the town shops, from underground, and from the otherworldly beings that dwell in the fields.",
+   "Message18": "If that is your resolve, so be it. The Guardian of the Zoologist is the 'Vulcan Phoenix', the incarnation of the Ruby, which symbolizes a fierce yet warm and beautiful heart. Are you ready to take the challenge?\\Maybe later\\5\\Of course! But first, tell me what the mirage is\\CJQuest2_Accept,q0,q3,7,20",
+   "Message19": "As you may already know, the Zoologist inherits the traits of the previous Job, Trainer, and keeps developing them. You can learn all of the Trainer's skills plus new skills unique to the Zoologist, an advanced form of the Trainer. Do you sincerely wish to advance to Zoologist?\\No, let me think a bit more\\9\\Yes. I'll become a Zoologist\\18",
+   "Message20": "Error"
+  }
+ },
+ "NpcMsg_RosePlay3_Npc414_01": {
+  "0": {
+   "Message": "Hello. My name is Mimi. If you don't mind, would you listen to my dream?\\Leave\\Exit\\What kind of dream?\\CheckHaveItem,58,8,4,4"
+  },
+  "1": {
+   "Message": "Some strange men in masks, who called themselves Messengers, appeared and said they'd borrow my dream for a while. They said they needed my help to bring out more of the abilities a Trainer has.\\Leave\\Exit\\Messengers... Hmm...\\CheckQuestState_2,60,2"
+  },
+  "2": {
+   "Message": "And then..\\Leave\\Exit\\Go on\\CheckQuestState,40,3"
+  },
+  "3": {
+   "Message": "I thought it was a dream that felt too real, but when I woke up I really did have the things the Messengers gave me. That's how I knew it was not just a dream.\\Hmm, I see.\\6"
+  },
+  "4": {
+   "Message": "Because of a promise I made to the man in my dream, I can only tell this dream to someone who is ready. If you haven't passed the Door of Tribulation, or you have already finished the trial, I'm afraid you'll have to just go back.\\Leave\\Exit"
+  },
+  "5": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "6": {
+   "Message": "If my guess is right, you met the Messengers and then came to find me, didn't you, adventurer? Then from now on, let's make the Guardian Soul and the compass together. Shall we start with the Guardian Soul?\\Exit\\Exit\\Yes. Let's do it!\\7"
+  },
+  "7": {
+   "Message": "First, there's one thing I need to check. Which Job did you tell the Messenger you wanted?\\I want to be a Zoologist.\\ActiveQuestID_0,80,82"
+  },
+  "8": {
+   "Message": "Mm... Well, about that dream.\\Leave\\Exit\\Go on, tell me\\Check_Job,1,9"
+  },
+  "9": {
+   "Message": "Oh? Your Job isn't Trainer. In my dream I only heard what a Trainer needs. You know each Job has a different Job Master, right? Why not meet another Master and hear their story?\\Leave\\Exit"
+  },
+  "10": {
+   "Message": "Did you know the Zoologist's Guardian Stone is the 'Red Ruby'? The 'Red Ruby', which stands for a heart far warmer and fiercer than an ordinary Ruby, is what you need, adventurer. You'll also need 'Sacred Water' to awaken the Guardian Stone's power.\\Where do I find them?\\17\\@\\@img,i11613,i11620"
+  },
+  "11": {
+   "Message": "I'll make the Guardian Soul from the materials you brought. But to draw out the Guardian Stone's power from the Guardian Soul I made, you'll have to go to the 'Messenger' later and break the seal. Now, please take the finished Guardian Soul.\\I won't take it\\14\\Yes, but what about the Needleless Compass?\\Quest_Complete,q2,87,41"
+  },
+  "12": {
+   "Message": "Then please bring the Zoologist's Guardian Stone, the 'Red Ruby', and the 'Sacred Water'.\\Leave\\Exit"
+  },
+  "13": {
+   "Message": "Then please think it over carefully and come back. I'll be waiting~\\Leave\\Exit"
+  },
+  "14": {
+   "Message": "Hmph~ If you don't take the Guardian Soul, I can't tell you about the compass.\\Leave\\Exit"
+  },
+  "16": {
+   "Message": "Only Level 130 and above is qualified for this task.\\Leave\\Exit"
+  },
+  "20": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "21": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "22": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "23": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "24": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "26": {
+   "Message": "Hmph~ You need to be Level 130 to do this with me.\\Leave\\Exit"
+  },
+  "40": {
+   "Message": "If there's something you want to ask me, please do.\\Leave\\Exit\\What do I do about the compass?\\Quest_Check_2,41,42,43,60"
+  },
+  "41": {
+   "Message": "Take the scroll I gave you to [Happisto Stallone] and have him make the compass frame first, and I'll make the Needleless Compass for you. They say the scroll lists what's needed to make the compass frame. Oh, [Happisto Stallone] is at the [Snow Hill Entrance].\\I won't\\44\\Yes, I'll go.\\Quest_Accept_2,88,89,47\\@\\@img,i11598"
+  },
+  "42": {
+   "Message": "You made the compass frame! But the compass isn't finished yet. First, please take this key.\\I won't take it\\45\\Take it.\\Quest_Complete_2,q2,90,61"
+  },
+  "43": {
+   "Message": "To get to the [Snow Hill Entrance], go through the [Frostwind Forest Path] from [Megalopolis Forest Path 3 - Northwest] and keep heading north. Then go to [Happisto Stallone] at the [Snow Hill Entrance] and have him make the [Compass Frame].\\Leave\\Exit"
+  },
+  "44": {
+   "Message": "Are you giving up here? If you change your mind, please come back. I'll be waiting~!\\Leave\\Exit"
+  },
+  "45": {
+   "Message": "Hmph~ If you don't take this, I can't tell you about the compass.\\Leave\\Exit"
+  },
+  "47": {
+   "Message": "Hmph~ You need to be Level 130 to do this with me.\\Leave\\Exit"
+  },
+  "58": {
+   "Message": "Mm... Well, about that story.\\Leave\\Exit\\Go on, tell me.\\CheckQuestState,60,59"
+  },
+  "59": {
+   "Message": "Oh, I've already told you the dream, so shall I tell you something else you need, adventurer?\\Leave\\Exit\\Yes, please.\\60"
+  },
+  "60": {
+   "Message": "You must now take on a difficult trial, adventurer. It's a course called the 'Path of Trials', where trial spaces prepared by sixteen Guardians are linked together. They say you must pass through all of them to be acknowledged by the Guardians.\\Leave\\Exit\\Path of Trials...?\\Quest_Check_3,61,62,63,70"
+  },
+  "61": {
+   "Message": "If you pass the Path of Trials I send you to all the way to the end, you'll be given a [Stone of Patience] as proof that you've obtained all 16 Guardian Stones. You need the [Stone of Patience] to complete the Needleless Compass. Just bring that [Stone of Patience] and the [Marble of Triumph] you received when you passed the Door of Tribulation to me. Are you confident?\\I won't\\64\\OK. I'll do it\\Quest_Accept_3,100,101,67\\@\\@img,i11609,i11642"
+  },
+  "62": {
+   "Message": "You brought both the [Stone of Patience] and the [Marble of Triumph]. Now I'll set the Guardian Stones into the 16 points and make the Needleless Compass. The Messenger said he would make the needle that's missing from the compass, so please take this to the Messenger.\\I won't take it\\65\\Take it.\\Quest_Complete_3,q2,102,70"
+  },
+  "63": {
+   "Message": "You haven't passed the Path of Trials yet. You have to get through that path and bring back the Stone of Patience. Would you like to take on the Path of Trials again?\\I won't\\Exit\\Yes. I'll take it on\\Teleport_Check,0,66,68,69"
+  },
+  "64": {
+   "Message": "Are you giving up here? If you change your mind, please come back. I'll be waiting~!\\Leave\\Exit"
+  },
+  "65": {
+   "Message": "Hmph~ If you don't take this, you can't continue the Job advancement quest.\\Leave\\Exit"
+  },
+  "67": {
+   "Message": "Hmph~ You need to be Level 130 to do this with me.\\Leave\\Exit"
+  },
+  "70": {
+   "Message": "Everything we had to do together is finished now. You've worked really hard all this time. I wish you good luck in all that lies ahead, adventurer~!\\Leave\\Exit\\Where do I find the Harkon?\\84"
+  },
+  "66": {
+   "Message": "Then I'll send you to the Path of Trials!\\Move\\Teleport_Start,0"
+  },
+  "68": {
+   "Message": "Hmph~ Only Level 130 and above can move there.\\Leave\\Exit"
+  },
+  "69": {
+   "Message": "Hmph~ You don't have enough Galder to move.\\Leave\\Exit"
+  },
+  "71": {
+   "Message": "When you're ready, please come see me again. I'll be waiting~!\\Leave\\Exit"
+  },
+  "80": {
+   "Message": "Did you really choose Zoologist? If so, I think I can help you.\\Yes. Help me\\Quest_Check,10,11,12,40"
+  },
+  "81": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "82": {
+   "Message": "Hmph.. You haven't made a contract to become a Zoologist. Lying isn't good if you dream of being a Zoologist. Please meet the Messenger again, make the contract, and then come find me.\\Leave\\Exit"
+  },
+  "83": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "17": {
+   "Message": "I'll pass on the answer to that question as I heard it from the Messenger. The 'Sacred Water' will be buried underground in a new area leading from [Caballa Relics - Azteca], an area where the more you struggle, the deeper you sink into the mire, and..\\And..?\\18"
+  },
+  "18": {
+   "Message": "The 'Red Ruby', redder than blood, is held by one in dark crimson armor, wielding hard hands, in a palace filled with water deep beneath the beautiful sea.\\Hmm.. I think I can work it out.\\19"
+  },
+  "19": {
+   "Message": "The problem is.. a person can only get one Guardian Soul. So once you get the Zoologist's Guardian Soul, you can never get another. Please choose very carefully.\\Then, I won't do it\\13\\I will make the Zoologist's Guardian Soul for sure.\\Quest_Accept,85,86,16"
+  },
+  "27": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "28": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "29": {
+   "Message": "Dialogue to be registered when the 2-2 Job advancement is added"
+  },
+  "84": {
+   "Message": "I also got a hint about the 'Harkon' from the Messenger. The 'Harkon' lies in the endless white land, in a mine in a region that revels in cold ice and blizzards. Please go and find it. [Blacksmith Max] at the mine may know something.\\Leave\\Exit\\@\\@ref,n26"
+  },
+  "85": {
+   "Message": "The Guardian Soul will be proof of your choice, adventurer. The preparation won't be easy, but do your best!\\Leave\\Exit"
+  },
+  "86": {
+   "Message": "You can't work with me if you're doing too many things at once!\\Leave\\Exit"
+  },
+  "87": {
+   "Message": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  },
+  "88": {
+   "Message": "To get to the [Snow Hill Entrance], go through the [Frostwind Forest Path] from [Megalopolis Forest Path 3 - Northwest] and keep heading north. Then go to [Happisto Stallone] at the [Snow Hill Entrance] and have him make the [Compass Frame].\\Leave\\Exit"
+  },
+  "89": {
+   "Message": "You can't work with me if you're doing too many things at once!\\Leave\\Exit"
+  },
+  "90": {
+   "Message": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  },
+  "100": {
+   "Message": "Then I'll move you to the Path of Trials. Oh, and if you don't clear the Path of Trials to the end, you can't leave until you faint. So make sure you prepare thoroughly before you set out!\\Not yet, I'm not ready\\71\\Yes, I'm ready\\Teleport_Check,0,66,68,69"
+  },
+  "101": {
+   "Message": "You can't work with me if you're doing too many things at once!\\Leave\\Exit"
+  },
+  "102": {
+   "Message": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  }
+ },
+ "QuestResult_1285": {
+  "1": {
+   "Msg0": "The message of the mirage that appeared over the sea was a memory and a message from deep within the unconscious of Nefertiti, made with the power Morpheus received from Poseidon. The Guardians who sensed Nefertiti's message sent messengers like me to the island to hasten the awakening of Tricksters, to wake them, and to find the Trickster who will summon Nefertiti.\\I see. So what should I do?\\q1\\*\\*block",
+   "Msg1": "Bring me the Harkon, the Needleless Compass and the Guardian Soul made from the Zoologist Guardian Stone. In return, I will give you new power.\\OK. I'll get them\\q6\\Where can I get them?\\q7\\*\\*block",
+   "Msg3": "Stay devoted to one Job advancement quest at a time.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg4": "My mission to deliver to you is now complete, and the Light Compass to hand over to you is ready. Only Tricksters can use this compass, and you need it to meet the Guardians. Now, all that's left is to start anew in a new form.\\Later\\q8\\Advance to Zoologist\\CJUIOpen\\*\\*block",
+   "Msg5": "What I give you is something you truly need. Even if you give up everything else, accept this.\\Exit\\SkillShop_Exit\\*\\*block",
+   "Msg6": "I wish you the best in the harsh training you must overcome.",
+   "Msg7": "It is foolish to ask for help with your own trial.. Work it out yourself! ...Hmm... But I will tell you one thing. In the gorgeous maze where the laughter and scent of a woman drift, one who has received my revelation will lend you a hand. Find him and ask for his help.\\OK. I'll get them\\q6\\*\\*block",
+   "Msg8": "If it is to choose carefully, I will wait. Come again."
+  }
+ },
+ "QuestResult_1286": {
+  "1": {
+   "Msg0": "The Guardian Soul will be proof of your choice, adventurer. The preparation won't be easy, but do your best!\\Leave\\Exit",
+   "Msg1": "You can't work with me if you're doing too many things at once!\\Leave\\Exit",
+   "Msg2": "Error",
+   "Msg3": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  }
+ },
+ "QuestResult_1287": {
+  "1": {
+   "Msg0": "To get to the [Snow Hill Entrance], go through the [Frostwind Forest Path] from [Megalopolis Forest Path 3 - Northwest] and keep heading north. Then go to [Happisto Stallone] at the [Snow Hill Entrance] and have him make the [Compass Frame].\\Leave\\Exit",
+   "Msg1": "You can't work with me if you're doing too many things at once!\\Leave\\Exit",
+   "Msg2": "Error",
+   "Msg3": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  }
+ },
+ "QuestResult_1288": {
+  "1": {
+   "Msg0": "Then I'll move you to the Path of Trials. Oh, and if you don't clear the Path of Trials to the end, you can't leave until you faint. So make sure you prepare thoroughly before you set out!\\Not yet, I'm not ready\\71\\Yes, I'm ready\\Teleport_Check,0,66,68,69",
+   "Msg1": "You can't work with me if you're doing too many things at once!\\Leave\\Exit",
+   "Msg2": "Error",
+   "Msg3": "You are carrying too many items. If you hold 300 or more kinds of items, or go over your weight limit, you cannot receive my gift.\\Leave\\Exit"
+  }
+ }
+}

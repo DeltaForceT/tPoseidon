@@ -4,5 +4,5 @@ namespace tPoseidon.Hosting;
 
 public static class ReferencedItemRows
 {
-    public static LibConfigRowPatchData Data { get; } = new(ReferencedRows.Patches, "rows the game data leads to", "ids", "found");
+    public static LibConfigRowPatchData Data => new(ReferencedRows.Patches, Loc.T(HostStr.HostReferencedItemRowsRowsTheGameDataLeads), LibConfigRowKind.Ids);
 }

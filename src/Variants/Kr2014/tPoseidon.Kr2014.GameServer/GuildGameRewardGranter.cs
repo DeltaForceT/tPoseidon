@@ -18,6 +18,8 @@ internal sealed class GuildGameRewardGranter
         _bagCapacity = bagCapacity;
     }
 
+    public bool Knows(int itemId) => _catalog.GetById(itemId) is not null;
+
     public (IReadOnlyList<BagOperation> Operations, IReadOnlyList<(uint ItemId, ushort Count)> Given) Grant(ulong characterId, IReadOnlyList<(int ItemId, int Count)> rewards)
     {
         ArgumentNullException.ThrowIfNull(rewards);
@@ -31,6 +33,40 @@ internal sealed class GuildGameRewardGranter
             given.Add(((uint)itemId, amount));
         }
         return (operations, given);
+    }
+
+    public BagOperation? Plan(ulong characterId, int itemId, ushort amount)
+    {
+        var definition = _catalog.GetById(itemId);
+        var itemClass = definition?.ObjectClass ?? (byte)ItemParamEntry.StackableClass;
+        var bag = _items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
+        var stack = definition is { IsStackable: true } ? bag.FirstOrDefault(item => item.ItemIndex == itemId) : null;
+        if (stack is not null)
+        {
+            var total = (ushort)Math.Min(stack.Stack + amount, ushort.MaxValue);
+            return new BagOperation(QuestResultFrames.StackChanged, itemClass, (uint)itemId, BagItemIds.OnWire(stack.ItemUid), total);
+        }
+        if (_items.BagSlotsInUse(characterId) >= _bagCapacity) return null;
+        return new BagOperation(QuestResultFrames.Created, itemClass, (uint)itemId, 0, _itemManager.NewStack(itemId, amount));
+    }
+
+    public IReadOnlyList<BagOperation> Complete(IReadOnlyList<BagOperation> executed)
+    {
+        ArgumentNullException.ThrowIfNull(executed);
+        var completed = new List<BagOperation>(executed.Count);
+        foreach (var operation in executed)
+        {
+            if (operation.Kind == QuestResultFrames.Created && _items.FindByUid(BagItemIds.Stored(operation.ItemUid)) is { } created)
+            {
+                var item = _itemManager.CompleteMintedGrant(created);
+                completed.Add(operation with { Count = item.Stack });
+            }
+            else
+            {
+                completed.Add(operation);
+            }
+        }
+        return completed;
     }
 
     private BagOperation? Grant(ulong characterId, int itemId, ushort amount)

@@ -24,19 +24,19 @@ public sealed class TradeHandler : IInterServerHandler
         byte[] body;
         try
         {
-            var (first, second, bagCapacity) = TradeMessages.DecodeTrade(frame.Body);
-            var result = _store.Trade(first, second, bagCapacity);
+            var request = TradeMessages.DecodeApply(charUid, frame.Body);
+            var result = _store.Apply(request);
             (opcode, body) = result.Succeeded
-                ? (InterServerOpcode.IcmdItemExchangeAckOk, TradeMessages.EncodeResult(result.First!, result.Second!))
-                : (InterServerOpcode.IcmdItemExchangeAckCancel, TradeMessages.EncodeError(result.Error));
+                ? (InterServerOpcode.IcmdItemExchangeAckOk, TradeMessages.EncodeApplied(result))
+                : (InterServerOpcode.IcmdItemExchangeAckCancel, []);
             ctx.Log(result.Succeeded
-                ? $"trade 0x{first.CharacterId:X16} <-> 0x{second.CharacterId:X16}: {first.Slots.Count} + {second.Slots.Count} items, {first.Money} / {second.Money} money"
-                : $"trade 0x{first.CharacterId:X16} <-> 0x{second.CharacterId:X16}: refused with code {result.Error}");
+                ? $"trade 0x{request.FirstCharacterId:X16} <-> 0x{request.SecondCharacterId:X16}: {request.FirstOps.Count} + {request.SecondOps.Count} list entries, money {request.FirstMoney.Before}->{request.FirstMoney.After} / {request.SecondMoney.Before}->{request.SecondMoney.After}"
+                : $"trade 0x{request.FirstCharacterId:X16} <-> 0x{request.SecondCharacterId:X16}: refused with code {result.Error}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ctx.Log($"trade char 0x{charUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
-            (opcode, body) = (InterServerOpcode.IcmdItemExchangeAckCancel, TradeMessages.EncodeError(TradeRules.StoreFailed));
+            (opcode, body) = (InterServerOpcode.IcmdItemExchangeAckCancel, []);
         }
         await session.SendAsync(new InterServerFrame
         {

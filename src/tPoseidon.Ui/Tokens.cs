@@ -39,12 +39,14 @@ public static class Glyph
     public const string Backup = "";
     public const string Folder = "";
     public const string Panel = "";
+    public const string Tools = "";
     public const string Exit = "";
 
     private const double ViewBox = 16;
 
     private static readonly Dictionary<string, (string Data, bool Filled)> Shapes = new(StringComparer.Ordinal)
     {
+        [Tools] = ("M9.2,7.3 A3.6,3.6 0 0 1 14.3,2.9 L11.9,5.2 L12.3,6.2 L13.2,6.5 L15.3,4.3 A3.6,3.6 0 0 1 10.7,8.5 L5.2,14 A1.7,1.7 0 0 1 2.8,11.6 Z", false),
         [Play] = ("M4.5,2.5 L13,8 L4.5,13.5 Z", false),
         [Stop] = ("M3.5,3.5 H12.5 V12.5 H3.5 Z", false),
         [Restart] = ("M13.2,8 A5.2,5.2 0 1 1 11.6,4.25 M12,1.6 V4.6 H9", false),
@@ -161,42 +163,90 @@ public sealed class GlyphView : Decorator
 
 public static class Tokens
 {
-    public static readonly FontFamily UiFont = OperatingSystem.IsWindows() ? new("Segoe UI Variable Text, Segoe UI") : FontFamily.Default;
-    public static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    public static readonly FontFamily MonoFont = new(
+    private static string _uiBase = OperatingSystem.IsWindows() ? "Segoe UI Variable Text, Segoe UI" : FontFamily.DefaultFontFamilyName;
+
+    public static string UiFontBase => _uiBase;
+
+    public static string? CjkFallback { get; set; }
+
+    public static FontFamily UiFont => new(CjkFallback is null ? _uiBase : _uiBase + ", " + CjkFallback);
+    public static FontFamily IconFont { get; } = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    public static FontFamily MonoFont { get; } = new(
         OperatingSystem.IsWindows() ? "Cascadia Mono, Consolas, monospace"
         : OperatingSystem.IsMacOS() ? "Menlo, Monaco, monospace"
         : "DejaVu Sans Mono, Liberation Mono, monospace");
-    public static readonly IBrush Surface0 = Brush("#14171C");
-    public static readonly IBrush Surface1 = Brush("#1B1F26");
-    public static readonly IBrush Surface2 = Brush("#222730");
-    public static readonly IBrush Surface3 = Brush("#2B313C");
-    public static readonly IBrush BorderSubtle = Brush("#2A303B");
-    public static readonly IBrush TextPrimary = Brush("#E6E9EF");
-    public static readonly IBrush TextSecondary = Brush("#9AA3B2");
-    public static readonly IBrush TextMuted = Brush("#6B7585");
-    public static readonly IBrush Accent = Brush("#5B9DFF");
-    public static readonly IBrush AccentHover = Brush("#7DB2FF");
-    public static readonly IBrush AccentPressed = Brush("#4A88E6");
-    public static readonly IBrush AccentSoft = Brush("#1F3A66");
-    public static readonly IBrush OnAccent = Brush("#0B1B33");
-    public static readonly IBrush Success = Brush("#4ADE80");
-    public static readonly IBrush Warning = Brush("#FBBF24");
-    public static readonly IBrush Danger = Brush("#F87171");
-    public static readonly IBrush SuccessTint = Brush("#1A2F26");
-    public static readonly IBrush WarningTint = Brush("#2E2814");
-    public static readonly IBrush DangerTint = Brush("#32191C");
-    public static readonly IBrush InfoTint = Brush("#17283F");
+    public static bool GameStyle { get; private set; }
+    public static IBrush Surface0 { get; private set; } = Brush("#14171C");
+    public static IBrush Surface1 { get; private set; } = Brush("#1B1F26");
+    public static IBrush Surface2 { get; private set; } = Brush("#222730");
+    public static IBrush Surface3 { get; private set; } = Brush("#2B313C");
+    public static IBrush BorderSubtle { get; private set; } = Brush("#2A303B");
+    public static IBrush TextPrimary { get; private set; } = Brush("#E6E9EF");
+    public static IBrush TextSecondary { get; private set; } = Brush("#9AA3B2");
+    public static IBrush TextMuted { get; private set; } = Brush("#6B7585");
+    public static IBrush Accent { get; private set; } = Brush("#5B9DFF");
+    public static IBrush AccentHover { get; private set; } = Brush("#7DB2FF");
+    public static IBrush AccentPressed { get; private set; } = Brush("#4A88E6");
+    public static IBrush AccentSoft { get; private set; } = Brush("#1F3A66");
+    public static IBrush OnAccent { get; private set; } = Brush("#0B1B33");
+    public static IBrush Success { get; private set; } = Brush("#4ADE80");
+    public static IBrush Warning { get; private set; } = Brush("#FBBF24");
+    public static IBrush Danger { get; private set; } = Brush("#F87171");
+    public static IBrush SuccessTint { get; private set; } = Brush("#1A2F26");
+    public static IBrush WarningTint { get; private set; } = Brush("#2E2814");
+    public static IBrush DangerTint { get; private set; } = Brush("#32191C");
+    public static IBrush InfoTint { get; private set; } = Brush("#17283F");
+    public static IBrush Frame { get; private set; } = Brush("#848CD6");
+    public static IBrush FrameShade { get; private set; } = Brush("#5A6394");
+    public static IBrush FrameLight { get; private set; } = Brush("#BDC6EF");
+    public static IBrush Outline { get; private set; } = Brush("#29214A");
+    public static IBrush Cream { get; private set; } = Brush("#F7E7BD");
+    public static IBrush CreamStrip { get; private set; } = Brush("#FFEFCE");
+    public static IBrush Pink { get; private set; } = Brush("#FF6B94");
+    public static IBrush Orange { get; private set; } = Brush("#FF8421");
+    public static IBrush NavyPanel { get; private set; } = Brush("#102373");
+    public static IBrush OnNavyPanel { get; private set; } = Brush("#FFFFFF");
+    public static IBrush NavyInfo { get; } = Brush("#CEC6E7");
+    public static IBrush NavyWarn { get; } = Brush("#FFD66B");
+    public static IBrush NavyError { get; } = Brush("#FF9A7A");
+    public static IBrush Selection { get; private set; } = Brush("#2B313C");
     public const double FontSizeBody = 12;
     public const double FontSizeCaption = 11;
     public const double HeaderHeight = 48;
     public const double StatusBarHeight = 24;
     public const double RowHeight = 36;
 
+    public static void UseGameStyle()
+    {
+        GameStyle = true;
+        _uiBase = "Tahoma, Segoe UI";
+        Surface0 = Brush("#FFFFF7");
+        Surface1 = Brush("#EFE7F7");
+        Surface2 = Brush("#F7E7BD");
+        Surface3 = Brush("#CEC6E7");
+        BorderSubtle = Brush("#ADB5E7");
+        TextPrimary = Brush("#393984");
+        TextSecondary = Brush("#5A5AA5");
+        TextMuted = Brush("#6F6FAA");
+        Accent = Brush("#5263AD");
+        AccentHover = Brush("#6475BF");
+        AccentPressed = Brush("#434F94");
+        AccentSoft = Brush("#FF6B94");
+        OnAccent = Brush("#FFFFFF");
+        Success = Brush("#3F9F1E");
+        Warning = Brush("#C77700");
+        Danger = Brush("#D13A00");
+        SuccessTint = Brush("#E4F5CF");
+        WarningTint = Brush("#FFF0C8");
+        DangerTint = Brush("#FFDEC6");
+        InfoTint = Brush("#E3EAFB");
+        Selection = Brush("#CEC6E7");
+    }
+
     public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 
     public static TextBlock Caption(string text = "") =>
-        new() { Text = text, FontSize = FontSizeCaption, Foreground = TextSecondary, VerticalAlignment = VerticalAlignment.Center };
+        new() { Text = text, FontSize = FontSizeCaption, Foreground = TextSecondary, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
 
     public static GlyphView Glyphs(string glyph, double size = 12, IBrush? foreground = null) =>
         new(glyph, size, foreground ?? TextPrimary);
@@ -352,6 +402,8 @@ public sealed class Banner : Border
 
     public string Title => _title.Text ?? "";
 
+    public BannerKind Kind { get; private set; }
+
     public void Show(BannerKind kind, string title, string? detail = null)
     {
         var (glyph, tint, accent) = kind switch
@@ -361,6 +413,7 @@ public sealed class Banner : Border
             BannerKind.Error => (Glyph.Error, Tokens.DangerTint, Tokens.Danger),
             _ => (Glyph.Info, Tokens.InfoTint, Tokens.Accent),
         };
+        Kind = kind;
         _icon.Symbol = glyph;
         _icon.Foreground = accent;
         Background = tint;

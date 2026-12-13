@@ -5,9 +5,15 @@ using tPoseidon.Hosting;
 
 namespace tPoseidon.Launcher;
 
-public sealed record QualityChoice(int Value, string Label);
+public sealed record QualityChoice(int Value, LauncherStr Key)
+{
+    public string Label => Loc.T(Key);
+}
 
-public sealed record SoundChannelChoice(string Label, int Samples2D, int Samples3D, int SamplesStream);
+public sealed record SoundChannelChoice(LauncherStr Key, int Samples2D, int Samples3D, int SamplesStream)
+{
+    public string Label => Loc.T(Key);
+}
 
 public sealed record ClientSetup(
     int Width,
@@ -30,20 +36,20 @@ public sealed record ClientSetup(
 
     public static readonly IReadOnlyList<SoundChannelChoice> Channels =
     [
-        new("8 Channel", 4, 4, 1),
-        new("16 Channel", 8, 8, 2),
-        new("32 Channel", 16, 16, 2),
-        new("48 Channel", 32, 16, 2),
+        new(LauncherStr.LauncherClientSetupChannel, 4, 4, 1),
+        new(LauncherStr.LauncherClientSetupChannel2, 8, 8, 2),
+        new(LauncherStr.LauncherClientSetupChannel3, 16, 16, 2),
+        new(LauncherStr.LauncherClientSetupChannel4, 32, 16, 2),
     ];
 
     public static readonly IReadOnlyList<string> ScreenShotFormats = ["BMP", "JPG"];
 
     public static readonly IReadOnlyList<QualityChoice> Qualities =
     [
-        new(50, "Low"),
-        new(75, "Middle"),
-        new(85, "High"),
-        new(100, "Very High"),
+        new(50, LauncherStr.LauncherClientSetupLow),
+        new(75, LauncherStr.LauncherClientSetupMiddle),
+        new(85, LauncherStr.LauncherClientSetupHigh),
+        new(100, LauncherStr.LauncherClientSetupVeryHigh),
     ];
 
     public static ClientSetup Defaults { get; } = new(1024, 768, false, true, 44100, 16, 1, true, true, "JPG", 85);
@@ -120,7 +126,7 @@ public sealed class RegistryClientSetupStore : IClientSetupStore
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
-            throw new HostingException($"The client settings could not be read: {ex.Message}", ex);
+            throw new HostingException(Loc.F(LauncherStr.LauncherClientSetupTheClientSettingsCouldNot, ex.Message), ex);
         }
     }
 
@@ -130,7 +136,7 @@ public sealed class RegistryClientSetupStore : IClientSetupStore
         ArgumentNullException.ThrowIfNull(setup);
         if (!setup.IsValid)
         {
-            throw new HostingException("These client settings are not ones the client offers.");
+            throw new HostingException(Loc.T(LauncherStr.LauncherClientSetupTheseClientSettingsAreNot));
         }
 
         try
@@ -153,7 +159,7 @@ public sealed class RegistryClientSetupStore : IClientSetupStore
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
-            throw new HostingException($"The client settings could not be saved: {ex.Message}", ex);
+            throw new HostingException(Loc.F(LauncherStr.LauncherClientSetupTheClientSettingsCouldNot2, ex.Message), ex);
         }
     }
 

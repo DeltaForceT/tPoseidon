@@ -3,6 +3,8 @@
   <PropertyGroup>
     <AssemblyName>tPoseidon.LauncherKit</AssemblyName>
     <RootNamespace>tPoseidon.LauncherKit</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1708</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

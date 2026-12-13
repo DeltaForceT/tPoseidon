@@ -20,4 +20,10 @@ public sealed class TmLevelChart
 
     public int NextTmExp(int tmLevel) =>
         tmLevel >= FirstLevel && tmLevel <= LastLevel ? _nextTmExp[tmLevel] : NoSuchLevel;
+
+    public int HighestFrom(int tmLevel)
+    {
+        while (NextTmExp(tmLevel) > 0) tmLevel++;
+        return tmLevel;
+    }
 }

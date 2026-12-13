@@ -42,6 +42,47 @@ public sealed class ZoneGeometry
     public byte[] SecondaryCells { get; init; } = Array.Empty<byte>();
     public byte[] Heights { get; init; } = Array.Empty<byte>();
 
+    public const int PathLayers = 5;
+
+    private readonly CellBits?[] _blockedLayers = new CellBits?[PathLayers];
+    private readonly object _layerGate = new();
+
+    public CellBits BlockedLayer(int layer)
+    {
+        if ((uint)layer >= PathLayers) throw new ArgumentOutOfRangeException(nameof(layer));
+        lock (_layerGate)
+        {
+            return _blockedLayers[layer] ??= BuildBlockedLayer(layer + 1);
+        }
+    }
+
+    private CellBits BuildBlockedLayer(int size)
+    {
+        var total = CellAttributes.Length;
+        var blocked = new CellBits(total);
+        if (size == 1)
+        {
+            for (var i = 0; i < total; i++) blocked[i] = CellAttributes[i] == CellBlocked;
+            return blocked;
+        }
+
+        var below = size / 2;
+        var above = size % 2 == 0 ? size / 2 - 1 : size / 2;
+        for (var cell = 0; cell < total; cell++)
+        {
+            if (CellAttributes[cell] != CellBlocked) continue;
+            for (var offsetY = -below; offsetY <= above; offsetY++)
+            {
+                for (var offsetX = -below; offsetX <= above; offsetX++)
+                {
+                    var index = cell + offsetX + CellsX * offsetY;
+                    if (index >= 0 && index < total) blocked[index] = true;
+                }
+            }
+        }
+        return blocked;
+    }
+
     public bool HasGroundTypes => GroundTypes.Length == CellsX * CellsY && GroundTypes.Length > 0;
 
     public byte GroundTypeAt(int cellX, int cellY) => GroundTypes[cellY * CellsX + cellX];

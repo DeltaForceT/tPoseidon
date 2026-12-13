@@ -39,7 +39,13 @@ public sealed record ManifestChanges(IReadOnlyList<FileChange> Files, bool Banne
     }
 
     public string Describe() =>
-        string.Join(", ", NewsPosts == 1 ? "1 news post" : $"{NewsPosts} news posts", BannerChanged ? "banner changed" : "banner unchanged", (Added == 1 ? "1 file added" : $"{Added} files added"), $"{Changed} changed", $"{Removed} removed");
+        string.Join(
+            Loc.T(CommonStr.ChangeSeparator),
+            NewsPosts == 1 ? Loc.T(CommonStr.ChangeNewsPostOne) : Loc.F(CommonStr.ChangeNewsPostMany, NewsPosts),
+            BannerChanged ? Loc.T(CommonStr.ChangeBannerChanged) : Loc.T(CommonStr.ChangeBannerUnchanged),
+            Added == 1 ? Loc.T(CommonStr.ChangeFileAddedOne) : Loc.F(CommonStr.ChangeFileAddedMany, Added),
+            Loc.F(CommonStr.ChangeChanged, Changed),
+            Loc.F(CommonStr.ChangeRemoved, Removed));
 
     private static string Key(ManifestFile file) => (file.Group ?? "") + "\n" + file.Path;
 

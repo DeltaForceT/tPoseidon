@@ -15,10 +15,12 @@ public sealed class MemoryPortHandler : IInterServerHandler
     };
 
     private readonly IMemoryPortStore _store;
+    private readonly IItemStore _items;
 
-    public MemoryPortHandler(IMemoryPortStore store)
+    public MemoryPortHandler(IMemoryPortStore store, IItemStore items)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _items = items ?? throw new ArgumentNullException(nameof(items));
     }
 
     public async ValueTask HandleAsync(MasterServerSession session, InterServerFrame frame, MasterContext ctx, CancellationToken ct)
@@ -33,7 +35,7 @@ public sealed class MemoryPortHandler : IInterServerHandler
             reply = frame.Opcode switch
             {
                 InterServerOpcode.McmdMemoryPortOpen => Open(charUid, MemoryPortMessages.DecodeType(frame.Body)),
-                InterServerOpcode.McmdMemoryPortUse => Use(charUid, MemoryPortMessages.DecodeSlotRequest(frame.Body)),
+                InterServerOpcode.McmdMemoryPortUse => Use(charUid, MemoryPortMessages.DecodeUse(frame.Body)),
                 InterServerOpcode.McmdMemoryPortAdd => Add(MemoryPortMessages.DecodeSlot(charUid, frame.Body)),
                 _ => Delete(charUid, MemoryPortMessages.DecodeSlotRequest(frame.Body)),
             };
@@ -63,10 +65,24 @@ public sealed class MemoryPortHandler : IInterServerHandler
     private (InterServerOpcode, byte[]) Open(ulong charUid, byte portType) =>
         (InterServerOpcode.McmdMemoryPortOpenAckOk, MemoryPortMessages.EncodeSlots(_store.GetForCharacterByType(charUid, portType)));
 
-    private (InterServerOpcode, byte[]) Use(ulong charUid, MemoryPortSlotRequest request) =>
-        request.Slot <= byte.MaxValue && _store.Find(charUid, request.PortType, (byte)request.Slot) is { } slot
-            ? (InterServerOpcode.McmdMemoryPortUseAckOk, MemoryPortMessages.EncodeSlot(slot))
-            : (InterServerOpcode.McmdMemoryPortUseAckCancel, MemoryPortMessages.EncodeCode(MemoryPortRules.NoSuchSlotError));
+    private (InterServerOpcode, byte[]) Use(ulong charUid, MemoryPortUseRequest request)
+    {
+        var slot = request.Slot <= byte.MaxValue ? _store.Find(charUid, request.PortType, (byte)request.Slot) : null;
+        if (slot is null) return Refused(MemoryPortRules.NoSuchSlotError);
+        var item = request.Item;
+        var error = item.Op switch
+        {
+            MasterItemOp.Update => _items.SetStack(item.ItemUid, item.ItemAttr) ? 0u : MemoryPortRules.ItemUpdateError,
+            MasterItemOp.Delete => _items.Delete(item.ItemUid) ? 0u : MemoryPortRules.ItemDeleteError,
+            _ => MemoryPortRules.ItemOperationError,
+        };
+        return error == 0
+            ? (InterServerOpcode.McmdMemoryPortUseAckOk, MemoryPortMessages.EncodeUseAnswer(slot, item))
+            : Refused(error);
+    }
+
+    private static (InterServerOpcode, byte[]) Refused(uint code) =>
+        (InterServerOpcode.McmdMemoryPortUseAckCancel, MemoryPortMessages.EncodeCode(code));
 
     private (InterServerOpcode, byte[]) Add(MemoryPort slot) =>
         _store.TryInsert(slot)

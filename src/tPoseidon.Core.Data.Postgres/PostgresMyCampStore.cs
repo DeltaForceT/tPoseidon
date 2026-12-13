@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace tPoseidon.Core.Data.Postgres;
 
-public sealed class PostgresMyCampStore : IMyCampStore
+public sealed class PostgresMyCampStore : IMyCampStore, ILevelMyCampGiftStore
 {
     private readonly NpgsqlDataSource _dataSource;
 
@@ -47,6 +47,54 @@ public sealed class PostgresMyCampStore : IMyCampStore
 
         tx.Commit();
         return true;
+    }
+
+    public IReadOnlyList<int>? GrantLevelItems(ulong characterId, short level, IReadOnlyList<int> itemIndexes)
+    {
+        ArgumentNullException.ThrowIfNull(itemIndexes);
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        long accountId;
+        using (var owner = new NpgsqlCommand("SELECT account_id FROM characters WHERE character_id = @char_uid", conn, tx))
+        {
+            owner.Parameters.AddWithValue("char_uid", unchecked((long)characterId));
+            if (owner.ExecuteScalar() is not long found) return null;
+            accountId = found;
+        }
+
+        using (var guard = new NpgsqlCommand(
+            """
+            INSERT INTO char_level_mycamp_log (char_uid, char_level, given_at)
+            VALUES (@char_uid, @char_level, NOW())
+            ON CONFLICT (char_uid, char_level) DO NOTHING
+            """,
+            conn,
+            tx))
+        {
+            guard.Parameters.AddWithValue("char_uid", unchecked((long)characterId));
+            guard.Parameters.AddWithValue("char_level", level);
+            if (guard.ExecuteNonQuery() == 0) return null;
+        }
+
+        if (itemIndexes.Count == 0) return null;
+        foreach (var itemIndex in itemIndexes)
+        {
+            using var insert = new NpgsqlCommand(
+                """
+                INSERT INTO mycamp_item (account_id, item_index, item_where, item_buy_date, sell_code)
+                VALUES (@account_id, @item_index, @item_where, NOW(), @sell_code)
+                """,
+                conn,
+                tx);
+            insert.Parameters.AddWithValue("account_id", accountId);
+            insert.Parameters.AddWithValue("item_index", itemIndex);
+            insert.Parameters.AddWithValue("item_where", (short)MyCampItemWhere.New);
+            insert.Parameters.AddWithValue("sell_code", MyCampStarterSet.SellCode);
+            insert.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return itemIndexes.Distinct().ToList();
     }
 
     public MyCampSlot CreateSlotForCharacter(ulong characterId, string slotName = "")

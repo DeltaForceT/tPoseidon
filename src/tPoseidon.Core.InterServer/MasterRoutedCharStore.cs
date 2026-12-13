@@ -196,6 +196,24 @@ public sealed class MasterRoutedCharStore : ICharStore
         }
     }
 
+    public bool SetTutorialStep(ulong characterId, byte counter)
+    {
+        try
+        {
+            if (!FireAndForget(characterId, CharStoreSubOp.SetTutorialStep, new[] { counter }))
+            {
+                _log($"char SetTutorialStep char 0x{characterId:X16}: master not connected; using local fallback");
+                return _fallback.SetTutorialStep(characterId, counter);
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log($"char SetTutorialStep char 0x{characterId:X16}: master send failed ({ex.GetType().Name}); using local fallback");
+            return _fallback.SetTutorialStep(characterId, counter);
+        }
+    }
+
     public bool RecordCharacterLoad(ulong characterId)
     {
         try

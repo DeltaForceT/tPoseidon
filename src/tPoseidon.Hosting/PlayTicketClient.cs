@@ -15,7 +15,7 @@ public static class PlayTicketClient
         var text = string.IsNullOrWhiteSpace(webUrl) ? $"http://{server}:{shopPort}" : webUrl.Trim();
         if (!Uri.TryCreate(text, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https"))
         {
-            throw new HostingException($"'{text}' is not a web address. Use something like https://play.example.org:9990.");
+            throw new HostingException(Loc.F(HostStr.HostPlayTicketClientIsNotAWebAddress, text));
         }
 
         return new Uri(baseUri, EndpointPath);
@@ -41,17 +41,17 @@ public static class PlayTicketClient
         {
             throw new PlayFailure(
                 PlayFailureReason.WebPortClosed,
-                $"The server's web port is closed ({endpoint.Authority} refused the connection).",
+                Loc.F(HostStr.HostPlayTicketClientTheServerSWebPort, endpoint.Authority),
                 PlayFailure.WebPortClosedHint,
                 ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The server at {endpoint.Authority} could not be reached: {ex.Message}", "Check the address, your internet connection and that the server is running.", ex);
+            throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(HostStr.HostPlayTicketClientTheServerAtCouldNot, endpoint.Authority, ex.Message), Loc.T(HostStr.HostPlayTicketClientCheckTheAddressYourInternet), ex);
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The server at {endpoint.Authority} did not answer in time.", "Check the address, your internet connection and that the server is running.", ex);
+            throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(HostStr.HostPlayTicketClientTheServerAtDidNot, endpoint.Authority), Loc.T(HostStr.HostPlayTicketClientCheckTheAddressYourInternet), ex);
         }
 
         using (response)
@@ -61,11 +61,11 @@ public static class PlayTicketClient
                 case HttpStatusCode.OK:
                     return ServiceIn(await ReadReplyAsync(response, ct).ConfigureAwait(false));
                 case HttpStatusCode.Unauthorized:
-                    throw new PlayFailure(PlayFailureReason.WrongPassword, "The account name or password is wrong.");
+                    throw new PlayFailure(PlayFailureReason.WrongPassword, Loc.T(HostStr.HostPlayTicketClientTheAccountNameOrPassword));
                 case HttpStatusCode.TooManyRequests:
-                    throw new PlayFailure(PlayFailureReason.TooManyAttempts, "Too many failed logins. Wait a few minutes and try again.");
+                    throw new PlayFailure(PlayFailureReason.TooManyAttempts, Loc.T(HostStr.HostPlayTicketClientTooManyFailedLoginsWait));
                 default:
-                    throw new PlayFailure(PlayFailureReason.ServerRefused, $"The server refused the login ({(int)response.StatusCode}).");
+                    throw new PlayFailure(PlayFailureReason.ServerRefused, Loc.F(HostStr.HostPlayTicketClientTheServerRefusedTheLogin, (int)response.StatusCode));
             }
         }
     }

@@ -18,6 +18,7 @@ public sealed record VipShopPlayer
 
 public sealed class VipShopService
 {
+    public const ushort EnterRequest = 0x037E;
     public const ushort UnknownOffer = 1;
     public const ushort NoEggs = 5;
     public const ushort TooFewEggs = 6;
@@ -59,6 +60,8 @@ public sealed class VipShopService
     public bool IsOpen { get; private set; }
 
     public void Leave() => IsOpen = false;
+
+    public void Enter() => IsOpen = true;
 
     public static bool OverWeight(int bagWeight, int eggWeight, int eggCost, int maxWeight) => bagWeight + eggWeight * eggCost > maxWeight;
 

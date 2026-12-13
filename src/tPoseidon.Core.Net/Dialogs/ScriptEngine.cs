@@ -22,6 +22,7 @@ public sealed class ScriptEngine
     private readonly object _gate = new();
     private ScriptLibrary _library = ScriptLibrary.Empty;
     private ScriptScheduler _scheduler;
+    private string? _seenReloadToken;
 
     public ScriptEngine(string directory, Action<string> log, int instructionBudget = ScriptMachine.DefaultInstructionBudget)
     {
@@ -30,6 +31,40 @@ public sealed class ScriptEngine
         _log = log ?? throw new ArgumentNullException(nameof(log));
         InstructionBudget = instructionBudget;
         _scheduler = new ScriptScheduler(_library.Timers, DateTimeOffset.Now);
+        _seenReloadToken = ReadReloadToken(directory);
+    }
+
+    public static string WriteReloadRequest(string directory)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(directory);
+        Directory.CreateDirectory(directory);
+        var token = Guid.NewGuid().ToString("N");
+        File.WriteAllText(Path.Combine(directory, ReloadRequestFile), token);
+        return token;
+    }
+
+    public void RequestReloadOnEveryServer()
+    {
+        var token = WriteReloadRequest(_directory);
+        lock (_gate) _seenReloadToken = token;
+    }
+
+    private static string? ReadReloadToken(string directory)
+    {
+        var marker = Path.Combine(directory, ReloadRequestFile);
+        if (!File.Exists(marker)) return null;
+        try
+        {
+            return File.ReadAllText(marker).Trim();
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public int InstructionBudget { get; }
@@ -57,16 +92,12 @@ public sealed class ScriptEngine
 
     public bool ConsumeReloadRequest()
     {
-        var marker = Path.Combine(_directory, ReloadRequestFile);
-        if (!File.Exists(marker)) return false;
-        try
+        var token = ReadReloadToken(_directory);
+        if (token is null) return false;
+        lock (_gate)
         {
-            File.Delete(marker);
-        }
-        catch (IOException exception)
-        {
-            _log($"[scripts] the reload request {marker} could not be removed: {exception.Message}");
-            return false;
+            if (string.Equals(token, _seenReloadToken, StringComparison.Ordinal)) return false;
+            _seenReloadToken = token;
         }
         return true;
     }

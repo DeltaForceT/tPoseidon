@@ -64,7 +64,7 @@ public static class SecurityState
         var range = Parse(address);
         if (length is { } span && span <= TimeSpan.Zero)
         {
-            throw new HostingException("A ban needs a length above zero, or no length for a ban until you lift it.");
+            throw new HostingException(Loc.T(HostStr.HostSecurityStateABanNeedsALength));
         }
 
         LedgerBan? entry = null;
@@ -105,7 +105,7 @@ public static class SecurityState
     public static AddressRange Parse(string address) =>
         AddressRange.TryParse(address, out var range)
             ? range
-            : throw new HostingException($"'{address}' is not an address or a range like 203.0.113.0/24.");
+            : throw new HostingException(Loc.F(HostStr.HostSecurityStateIsNotAnAddressOr, address));
 
     private static SecurityLedger LoadLedger(InstallPaths paths)
     {
@@ -115,7 +115,7 @@ public static class SecurityState
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"{SecurityFiles.LedgerPath(paths.Security)} is not valid: {ex.Message}", "Fix or delete the file; the servers keep the lists they last read.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientFixLogIsNotValid, SecurityFiles.LedgerPath(paths.Security), ex.Message), Loc.T(HostStr.HostSecurityStateFixOrDeleteTheFile), ex);
         }
     }
 
@@ -127,11 +127,11 @@ public static class SecurityState
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"{SecurityFiles.LedgerPath(paths.Security)} is not valid: {ex.Message}", "Fix or delete the file, then try again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientFixLogIsNotValid, SecurityFiles.LedgerPath(paths.Security), ex.Message), Loc.T(HostStr.HostSecurityStateFixOrDeleteTheFile2), ex);
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not update {SecurityFiles.LedgerPath(paths.Security)}: {ex.Message}", "Try again in a moment.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, SecurityFiles.LedgerPath(paths.Security), ex.Message), Loc.T(HostStr.HostSecurityStateTryAgainInAMoment), ex);
         }
     }
 }

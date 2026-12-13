@@ -24,6 +24,7 @@ public sealed class PostgresCharStore : ICharStore
         "hair_2, hair_3, job_state, " +
         "char_state, home, " +
         "char_authority, guild_state, is_guild_chief, gen_time, " +
+        "tutorial_step, " +
         "(SELECT is_member FROM accounts WHERE accounts.account_id = characters.account_id)";
 
     private readonly NpgsqlDataSource _dataSource;
@@ -37,9 +38,10 @@ public sealed class PostgresCharStore : ICharStore
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
-            $"SELECT {CharacterSelectColumns} FROM characters WHERE account_id = @account_id ORDER BY slot",
+            $"SELECT {CharacterSelectColumns} FROM characters WHERE account_id = @account_id AND char_authority <> @sleeping_authority ORDER BY slot",
             conn);
         cmd.Parameters.AddWithValue("account_id", (long)accountId);
+        cmd.Parameters.AddWithValue("sleeping_authority", (short)CharacterAuthorities.Sleeping);
         using var reader = cmd.ExecuteReader();
         var result = new List<Character>();
         while (reader.Read()) result.Add(ReadCharacter(reader, []));
@@ -50,9 +52,10 @@ public sealed class PostgresCharStore : ICharStore
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
-            $"SELECT {CharacterSelectColumns} FROM characters WHERE character_id = @character_id",
+            $"SELECT {CharacterSelectColumns} FROM characters WHERE character_id = @character_id AND char_authority <> @sleeping_authority",
             conn);
         cmd.Parameters.AddWithValue("character_id", unchecked((long)characterId));
+        cmd.Parameters.AddWithValue("sleeping_authority", (short)CharacterAuthorities.Sleeping);
         var bossKills = LoadBossKills(conn, characterId);
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) return null;
@@ -178,6 +181,17 @@ public sealed class PostgresCharStore : ICharStore
             "UPDATE characters SET home = @home WHERE character_id = @character_id",
             conn);
         cmd.Parameters.AddWithValue("home", (short)homeMapId);
+        cmd.Parameters.AddWithValue("character_id", unchecked((long)characterId));
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
+    public bool SetTutorialStep(ulong characterId, byte counter)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            "UPDATE characters SET tutorial_step = @counter WHERE character_id = @character_id",
+            conn);
+        cmd.Parameters.AddWithValue("counter", (short)counter);
         cmd.Parameters.AddWithValue("character_id", unchecked((long)characterId));
         return cmd.ExecuteNonQuery() == 1;
     }
@@ -475,7 +489,8 @@ public sealed class PostgresCharStore : ICharStore
         GuildState = reader.GetInt16(65),
         IsGuildChief = reader.GetBoolean(66),
         GenTime = new DateTimeOffset(reader.GetDateTime(67), TimeSpan.Zero),
-        IsMember = !reader.IsDBNull(68) && reader.GetBoolean(68),
+        TutorialStep = (byte)reader.GetInt16(68),
+        IsMember = !reader.IsDBNull(69) && reader.GetBoolean(69),
         BossKills = bossKills,
     };
 }

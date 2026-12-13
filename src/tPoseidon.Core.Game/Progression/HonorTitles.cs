@@ -93,6 +93,30 @@ public static class HonorTitleRules
     private static ushort Clamp(int value) => (ushort)Math.Clamp(value, 0, ushort.MaxValue);
 }
 
+public sealed class HonorTitleGradeBook
+{
+    private readonly IReadOnlyList<HonorTitleGradeEntry> _rows;
+
+    public HonorTitleGradeBook(IEnumerable<HonorTitleGradeEntry> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        _rows = rows.ToList();
+    }
+
+    public static HonorTitleGradeBook Empty { get; } = new(Array.Empty<HonorTitleGradeEntry>());
+
+    public int GradeOf(int titleCount)
+    {
+        foreach (var row in _rows)
+        {
+            if (row.TitleCountMin <= titleCount && titleCount <= row.TitleCountMax) return (byte)row.Id;
+        }
+        return 0;
+    }
+
+    public bool AllowsShopType(int titleCount, byte shopType) => shopType <= GradeOf(titleCount);
+}
+
 public sealed class HonorTitleList
 {
     private readonly List<ushort> _ids = new();

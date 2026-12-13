@@ -28,14 +28,14 @@ public sealed class ShopsBackend : IDisposable
 
     public ShopsSource LoadSource()
     {
-        var settings = _settings() ?? throw new HostingException("The server is not set up yet.", "Run the first-time setup so the server has its game data.", null);
+        var settings = _settings() ?? throw new HostingException(Loc.T(Str.ShopsBackendTheServerIsNotSet), Loc.T(Str.ShopsBackendRunTheFirstTimeSetup), null);
         var libconfig = ServerClientData.LibConfigOrClient(_paths, settings);
         if (!File.Exists(libconfig))
         {
-            throw new HostingException($"The game data file {libconfig} was not found.", "Set the client folder in the setup, then start the servers once so they copy the game data.", null);
+            throw new HostingException(Loc.F(Str.ShopsBackendTheGameDataFileWas, libconfig), Loc.T(Str.ShopsBackendSetTheClientFolderIn), null);
         }
 
-        return ShopsSource.Load(libconfig, ClientFolder.MapFolder(settings.ClientFolder));
+        return ShopsSource.Load(libconfig, ClientFolder.MapFolder(settings.ClientFolder), _paths, settings);
     }
 
     public ICashShopStore? OpenStore()

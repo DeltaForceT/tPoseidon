@@ -86,7 +86,7 @@ public static class SkillActions
     public static bool MayTarget(MonsterEntity monster, MonsterParamEntry definition)
     {
         ArgumentNullException.ThrowIfNull(monster);
-        return !monster.IsDefended && MayTarget(definition);
+        return !monster.IsDefended && !monster.RefusesSkills && MayTarget(definition);
     }
 
     public static int ElementOf(int actionId) =>

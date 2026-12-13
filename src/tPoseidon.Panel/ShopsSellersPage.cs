@@ -13,39 +13,39 @@ public sealed class ShopsSellersPage : Grid
     public const int NpcZoom = 2;
 
     private readonly ShopsModel _model;
-    private readonly TextBox _mapFilter = GmKit.Box("Search by name or number", double.NaN);
+    private readonly TextBox _mapFilter = GmKit.Box(Loc.T(Str.ShopsSellersPageSearchByNameOrNumber), double.NaN);
     private readonly ListBox _maps = new() { Height = 420 };
-    private readonly TextBox _rate = GmKit.Box("Rate", 90);
-    private readonly Button _applyRate = GmKit.Plain("Set the rate");
+    private readonly TextBox _rate = GmKit.Box(Loc.T(Str.ShopsSellersPageRate), 90);
+    private readonly Button _applyRate = GmKit.Plain(Loc.T(Str.ShopsSellersPageSetTheRate));
     private readonly TextBlock _rateNote = GmKit.Hint(string.Empty);
     private readonly ListBox _sellers = new() { MinHeight = 70, MaxHeight = 170 };
-    private readonly Button _restoreSeller = GmKit.Plain("Back to the libconfig row");
-    private readonly Button _removeSeller = GmKit.Plain("Remove the seller");
-    private readonly TextBox _sellerTable = GmKit.Box("Goods table", 200);
-    private readonly TextBox _sellerPurchase = GmKit.Box("Rate", 80);
-    private readonly TextBox _sellerSelling = GmKit.Box("Rate", 80);
-    private readonly TextBox _sellerScript = GmKit.Lines("The seller's dialog script", 56);
+    private readonly Button _restoreSeller = GmKit.Plain(Loc.T(Str.ShopsSellersPageBackToTheLibconfigRow));
+    private readonly Button _removeSeller = GmKit.Plain(Loc.T(Str.ShopsSellersPageRemoveTheSeller));
+    private readonly TextBox _sellerTable = GmKit.Box(Loc.T(Str.ShopsSellersPageGoodsTable), 200);
+    private readonly TextBox _sellerPurchase = GmKit.Box(Loc.T(Str.ShopsSellersPageRate), 80);
+    private readonly TextBox _sellerSelling = GmKit.Box(Loc.T(Str.ShopsSellersPageRate), 80);
+    private readonly TextBox _sellerScript = GmKit.Lines(Loc.T(Str.ShopsSellersPageTheSellerSDialogScript), 56);
     private readonly Control _scriptField;
-    private readonly Button _applySeller = GmKit.Plain("Apply the seller", primary: true);
-    private readonly ComboBox _newKind = GmKit.Choice(["Shop", "Skill shop"], 120);
-    private readonly TextBox _newNpc = GmKit.Box("Number", 90);
+    private readonly Button _applySeller = GmKit.Plain(Loc.T(Str.ShopsSellersPageApplyTheSeller), primary: true);
+    private readonly ComboBox _newKind = GmKit.Choice([Loc.T(Str.ShopsModelShop), Loc.T(Str.ShopsModelSkillShop)], 120);
+    private readonly TextBox _newNpc = GmKit.Box(Loc.T(Str.MyShopPageNumber), 90);
     private readonly ComboBox _newPoint = GmKit.Choice([], 90);
-    private readonly TextBox _newTable = GmKit.Box("Goods table", 200);
-    private readonly Button _addSeller = GmKit.Plain("Add the seller");
+    private readonly TextBox _newTable = GmKit.Box(Loc.T(Str.ShopsSellersPageGoodsTable), 200);
+    private readonly Button _addSeller = GmKit.Plain(Loc.T(Str.ShopsSellersPageAddTheSeller));
     private readonly TextBlock _newNote = GmKit.Hint(string.Empty);
     private readonly StackPanel _goods = new() { Spacing = 2 };
-    private readonly TextBlock _goodsNote = GmKit.Hint("Pick a seller above to see what it sells.");
-    private readonly Button _applyGoods = GmKit.Plain("Apply the goods edits");
-    private readonly TextBox _itemSearch = GmKit.Box("Item name or number", 240);
+    private readonly TextBlock _goodsNote = GmKit.Hint(Loc.T(Str.ShopsSellersPagePickASellerAboveTo));
+    private readonly Button _applyGoods = GmKit.Plain(Loc.T(Str.ShopsSellersPageApplyTheGoodsEdits));
+    private readonly TextBox _itemSearch = GmKit.Box(Loc.T(Str.ShopsSellersPageItemNameOrNumber), 240);
     private readonly ListBox _items = new() { MinHeight = 0, MaxHeight = 170 };
-    private readonly Button _resetOrder = GmKit.Plain("Back to the libconfig order");
-    private readonly Button _addItem = GmKit.Plain("Add the item to the seller's goods");
+    private readonly Button _resetOrder = GmKit.Plain(Loc.T(Str.ShopsSellersPageBackToTheLibconfigOrder));
+    private readonly Button _addItem = GmKit.Plain(Loc.T(Str.ShopsSellersPageAddTheItemToThe));
     private readonly StackPanel _missing = new() { Spacing = 1 };
     private readonly TextBlock _problem = new() { Foreground = Tokens.Danger, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Tokens.TextSecondary, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _save = GmKit.Plain("Save and apply", primary: true);
-    private readonly Button _discard = GmKit.Plain("Discard the changes");
-    private readonly Button _reload = GmKit.Plain("Load again");
+    private readonly Button _save = GmKit.Plain(Loc.T(Str.ShopsSellersPageSaveAndApply), primary: true);
+    private readonly Button _discard = GmKit.Plain(Loc.T(Str.ShopsSellersPageDiscardTheChanges));
+    private readonly Button _reload = GmKit.Plain(Loc.T(Str.MyShopPageLoadAgain));
     private readonly List<(GoodsRow Row, TextBox Purchase, TextBox Selling, CheckBox Stock)> _goodsControls = [];
     private readonly GmPictureSlot _npcPicture;
     private readonly ShopWindowPreview _preview;
@@ -53,6 +53,11 @@ public sealed class ShopsSellersPage : Grid
     private bool _refreshing;
     private int _mapsSeen = -1;
     private int _sellersSeen = -1;
+    public const double StackBelow = 990;
+    public const double ListColumn = 280;
+    private Control _left = new Border();
+    private Control _right = new Border();
+    private bool _stacked;
     private int _goodsSeen = -1;
     private int _formSeen = -1;
     private int _itemsSeen = -1;
@@ -63,12 +68,12 @@ public sealed class ShopsSellersPage : Grid
         _npcPicture = new GmPictureSlot(() => _model.ArtLibrary, NpcBox, NpcZoom);
         _preview = new ShopWindowPreview(_model);
         _items.ItemTemplate = new FuncDataTemplate<ItemChoice>((choice, _) => choice is null ? new Avalonia.Controls.Panel() : ItemLine(choice), false);
-        _scriptField = GmKit.Field("Script", _sellerScript);
+        _scriptField = GmKit.Field(Loc.T(Str.ShopsSellersPageScript), _sellerScript);
         _sellerScript.Width = 420;
         _items.Background = Tokens.Surface0;
         _maps.Background = Tokens.Surface0;
         _sellers.Background = Tokens.Surface0;
-        ColumnDefinitions.Add(new ColumnDefinition(new GridLength(310)));
+        ColumnDefinitions.Add(new ColumnDefinition(new GridLength(ListColumn)));
         ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -78,23 +83,62 @@ public sealed class ShopsSellersPage : Grid
         Children.Add(bar);
 
         var left = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 14, 0) };
-        left.Children.Add(Tokens.Caption("Maps that have sellers"));
+        left.Children.Add(Tokens.Caption(Loc.T(Str.ShopsSellersPageMapsThatHaveSellers)));
         left.Children.Add(_mapFilter);
         left.Children.Add(Framed(_maps));
-        left.Children.Add(new TextBlock { Text = "Sellers without a map point", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
-        left.Children.Add(GmKit.Hint("The client only shows a seller at a point stored in its own map file. These are in the data but nobody stands there."));
+        left.Children.Add(new TextBlock { Text = Loc.T(Str.ShopsSellersPageSellersWithoutAMapPoint), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 0) });
+        left.Children.Add(GmKit.Hint(Loc.T(Str.ShopsSellersPageTheClientOnlyShowsA)));
         left.Children.Add(_missing);
         SetRow(left, 1);
         Children.Add(left);
 
         var right = BuildRight();
+        _left = left;
+        _right = right;
         SetRow(right, 1);
         SetColumn(right, 1);
         Children.Add(right);
+        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width);
 
         Wire();
         _model.Changed += Refresh;
         Refresh();
+    }
+
+    public bool Stacked => _stacked;
+
+    public void ApplyLayout(double width)
+    {
+        var stack = width > 0 && width < StackBelow;
+        if (stack == _stacked && RowDefinitions.Count > 0)
+        {
+            return;
+        }
+
+        _stacked = stack;
+        ColumnDefinitions.Clear();
+        RowDefinitions.Clear();
+        RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        if (stack)
+        {
+            RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            SetRow(_left, 1);
+            SetColumn(_left, 0);
+            SetRow(_right, 2);
+            SetColumn(_right, 0);
+            _left.Margin = new Thickness(0, 10, 0, 10);
+            return;
+        }
+
+        ColumnDefinitions.Add(new ColumnDefinition(new GridLength(ListColumn)));
+        ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        SetRow(_left, 1);
+        SetColumn(_left, 0);
+        SetRow(_right, 1);
+        SetColumn(_right, 1);
+        _left.Margin = new Thickness(0, 10, 14, 0);
     }
 
     public ShopsModel Model => _model;
@@ -187,49 +231,49 @@ public sealed class ShopsSellersPage : Grid
     {
         var right = new StackPanel { Spacing = 10, Margin = new Thickness(0, 10, 0, 0) };
         right.Children.Add(GmKit.Section(
-            "Price rate of the map",
+            Loc.T(Str.ShopsSellersPagePriceRateOfTheMap),
             null,
             _rateNote,
-            GmKit.Line(GmKit.Field("Rate", _rate), _applyRate)));
+            GmKit.Line(GmKit.Field(Loc.T(Str.ShopsSellersPageRate), _rate), _applyRate)));
 
         var sellerForm = GmKit.Line(
-            GmKit.Field("Goods table", _sellerTable),
-            GmKit.Field("Purchase rate", _sellerPurchase),
-            GmKit.Field("Selling rate", _sellerSelling));
+            GmKit.Field(Loc.T(Str.ShopsSellersPageGoodsTable), _sellerTable),
+            GmKit.Field(Loc.T(Str.ShopsSellersPagePurchaseRate), _sellerPurchase),
+            GmKit.Field(Loc.T(Str.ShopsSellersPageSellingRate), _sellerSelling));
         right.Children.Add(GmKit.Section(
-            "Sellers on the chosen map",
-            "Shops and skill shops, from the game data and your changes. A rate of 0 means the default.",
+            Loc.T(Str.ShopsSellersPageSellersOnTheChosenMap),
+            Loc.T(Str.ShopsSellersPageShopsAndSkillShopsFrom),
             Framed(_sellers),
             GmKit.Line(_restoreSeller, _removeSeller),
             sellerForm,
             _scriptField,
             GmKit.Line(_applySeller)));
 
-        var npcFrame = new Border { Child = _npcPicture, Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 0) };
-        var previewRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var npcFrame = new Border { Child = _npcPicture, Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 14, 8) };
+        var previewRow = new WrapPanel { Orientation = Orientation.Horizontal };
         previewRow.Children.Add(npcFrame);
         previewRow.Children.Add(_preview);
         right.Children.Add(GmKit.Section(
-            "The seller and its shop window",
-            "The NPC as players see it and the shop window with the goods of the chosen seller, at the prices players pay (map price rate included). The game shows the goods of an NPC shop sorted by price, cheapest first, so the preview is sorted by price too and the order you set only decides between goods of the same price. Drag a row onto another row to change the set order, hold Ctrl to swap the two. Then save.",
+            Loc.T(Str.ShopsSellersPageTheSellerAndItsShop),
+            Loc.T(Str.ShopsSellersPageTheNpcAsPlayersSee),
             previewRow,
             _previewNote,
             GmKit.Line(_resetOrder)));
 
         right.Children.Add(GmKit.Section(
-            "Add a seller",
+            Loc.T(Str.ShopsSellersPageAddASeller),
             null,
-            GmKit.Line(GmKit.Field("Kind", _newKind), GmKit.Field("NPC type", _newNpc), GmKit.Field("Free map point", _newPoint), GmKit.Field("Goods table", _newTable), _addSeller),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmBlocksPageKind), _newKind), GmKit.Field(Loc.T(Str.GmPickersNpcType), _newNpc), GmKit.Field(Loc.T(Str.ShopsSellersPageFreeMapPoint), _newPoint), GmKit.Field(Loc.T(Str.ShopsSellersPageGoodsTable), _newTable), _addSeller),
             _newNote));
 
         right.Children.Add(GmKit.Section(
-            "Goods of the chosen seller",
+            Loc.T(Str.ShopsSellersPageGoodsOfTheChosenSeller),
             null,
             _goodsNote,
             _goods,
             GmKit.Line(_applyGoods),
-            new TextBlock { Text = "Add an item", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-            GmKit.Line(GmKit.Field("Search by name or number", _itemSearch)),
+            new TextBlock { Text = Loc.T(Str.ShopsSellersPageAddAnItem), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
+            GmKit.Line(GmKit.Field(Loc.T(Str.ShopsSellersPageSearchByNameOrNumber), _itemSearch)),
             Framed(_items),
             GmKit.Line(_addItem)));
         return right;
@@ -422,11 +466,11 @@ public sealed class ShopsSellersPage : Grid
         }
 
         _goods.Children.Add(GoodsLine(
-            Tokens.Caption("Item"),
-            Tokens.Caption("Purchase rate"),
-            Tokens.Caption("Selling rate"),
-            Tokens.Caption("Out of stock"),
-            Tokens.Caption("State"),
+            Tokens.Caption(Loc.T(Str.ShopsSellersPageItem)),
+            Tokens.Caption(Loc.T(Str.ShopsSellersPagePurchaseRate)),
+            Tokens.Caption(Loc.T(Str.ShopsSellersPageSellingRate)),
+            Tokens.Caption(Loc.T(Str.ShopsSellersPageOutOfStock)),
+            Tokens.Caption(Loc.T(Str.ShopsSellersPageState)),
             Tokens.Caption(string.Empty),
             Tokens.Caption(string.Empty)));
         foreach (var row in _model.Goods)
@@ -434,13 +478,13 @@ public sealed class ShopsSellersPage : Grid
             var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             name.Children.Add(new GmPictureSlot(() => _model.ArtLibrary, GmPicker.IconRowBox, 1, row.Art));
             name.Children.Add(new TextBlock { Text = $"{row.ItemName}  ({row.ItemId})", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-            var purchase = GmKit.Box("Rate", 80, row.PurchaseText);
-            var selling = GmKit.Box("Rate", 80, row.SellingText);
+            var purchase = GmKit.Box(Loc.T(Str.ShopsSellersPageRate), 80, row.PurchaseText);
+            var selling = GmKit.Box(Loc.T(Str.ShopsSellersPageRate), 80, row.SellingText);
             var stock = new CheckBox { IsChecked = row.OutOfStock, VerticalAlignment = VerticalAlignment.Center };
             var state = new TextBlock { Text = row.State, Foreground = Tokens.Accent, VerticalAlignment = VerticalAlignment.Center };
-            var remove = GmKit.Plain("Remove");
+            var remove = GmKit.Plain(Loc.T(Str.ChannelNewsPageRemove));
             remove.Click += (_, _) => Act(() => _model.RemoveGoods(row));
-            var restore = GmKit.Plain("Restore");
+            var restore = GmKit.Plain(Loc.T(Str.ShopsSellersPageRestore));
             restore.Click += (_, _) => Act(() => _model.RestoreGoods(row));
             _goodsControls.Add((row, purchase, selling, stock));
             _goods.Children.Add(GoodsLine(name, purchase, selling, stock, state, remove, restore));
@@ -462,14 +506,14 @@ public sealed class ShopsSellersPage : Grid
             return string.Empty;
         }
 
-        var source = _model.Layout.FromClient ? "The window size comes from the client's own ShopUI.ucf." : "The client folder is not set, so the window is drawn with the standard size.";
-        var prices = _model.PreviewPriced ? "Prices use the map price rate and the item values. The game sorts an NPC shop by price, cheapest first, so the set order only decides between equal prices." : "A skill shop has its own window; only the goods and their set order are shown, without prices.";
+        var source = _model.Layout.FromClient ? Loc.T(Str.ShopsSellersPageTheWindowSizeComesFrom) : Loc.T(Str.ShopsSellersPageTheClientFolderIsNot);
+        var prices = _model.PreviewPriced ? Loc.T(Str.ShopsSellersPagePricesUseTheMapPrice) : Loc.T(Str.ShopsSellersPageASkillShopHasIts);
         return $"{source} {prices}";
     }
 
     private static Grid GoodsLine(params Control[] cells)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,96,90,60,80,80"), Margin = new Thickness(0, 1) };
+        var grid = new Grid { MinWidth = 676, ColumnDefinitions = new ColumnDefinitions("*,88,88,84,56,80,80"), Margin = new Thickness(0, 1) };
         for (var i = 0; i < cells.Length; i++)
         {
             cells[i].Margin = new Thickness(0, 0, 8, 0);
@@ -490,7 +534,7 @@ public sealed class ShopsSellersPage : Grid
         _missing.Children.Clear();
         if (_model.MissingPoints.Count == 0)
         {
-            _missing.Children.Add(Tokens.Caption("Every seller has its map point."));
+            _missing.Children.Add(Tokens.Caption(Loc.T(Str.ShopsSellersPageEverySellerHasItsMap)));
             return;
         }
 

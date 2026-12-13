@@ -55,6 +55,8 @@ public sealed class PanelPreferences
 
     public bool ReduceAnimations { get; set; }
 
+    public string? Language { get; set; }
+
     public bool ShowWhatsNew { get; set; } = true;
 
     public string? LastSeenVersion { get; set; }
@@ -66,6 +68,8 @@ public sealed class PanelPreferences
     public BubbleVisibility? Bubble { get; set; }
 
     public bool BubbleEnabled { get; set; } = true;
+
+    public List<string> GuidesAnswered { get; set; } = [];
 
     public int BubbleLayoutVersion { get; set; }
 
@@ -113,7 +117,7 @@ public sealed class PanelPreferences
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            problem = $"Panel preferences in {path} could not be read ({ex.Message}). Using the defaults.";
+            problem = Loc.F(Str.MotionPanelPreferencesInCouldNot, path, ex.Message);
             return new PanelPreferences();
         }
     }
@@ -126,7 +130,7 @@ public sealed class PanelPreferences
     public void Save(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + ".tmp";
+        var temporary = path + Loc.T(Str.MotionTmp);
         File.WriteAllText(temporary, JsonSerializer.Serialize(this, JsonOptions));
         File.Move(temporary, path, overwrite: true);
     }
@@ -140,7 +144,7 @@ public sealed class PanelPreferences
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            LogHub.Write(LogHub.PanelSource, LogLevel.Warn, $"Could not save the panel preferences to {StorePath ?? FilePath}: {ex.Message}");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Warn, Loc.F(Str.MotionCouldNotSaveThePanel, StorePath ?? FilePath, ex.Message));
             return false;
         }
     }

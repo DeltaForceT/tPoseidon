@@ -8,12 +8,23 @@ namespace tPoseidon.Kr2014.SystemServer;
 
 public sealed class ReportSlot
 {
-    public required string Defendant { get; init; }
+    public required string Defendant { get; set; }
     public required ulong DefendantCharUid { get; init; }
+    public string Reporter { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public ushort Kind { get; set; }
     public List<ReportChatLine> Chat { get; } = new();
+
+    public void Apply(ReportForm form)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+        Reporter = form.Reporter;
+        Defendant = form.Defendant;
+        Title = form.Title;
+        Description = form.Description;
+        Kind = form.Kind;
+    }
 }
 
 public sealed class ReportServer
@@ -106,9 +117,7 @@ public sealed class ReportServer
         if (_room.Find(ctx) is not { Reports: { } slots }) return Task.CompletedTask;
         var form = ReportFrames.ReadForm(payload.Span, _text);
         if (form.Slot >= slots.Length || slots[form.Slot] is not { } report) return Task.CompletedTask;
-        report.Title = form.Title;
-        report.Description = form.Description;
-        report.Kind = form.Kind;
+        report.Apply(form);
         return Task.CompletedTask;
     }
 

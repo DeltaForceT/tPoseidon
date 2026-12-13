@@ -6,6 +6,8 @@ public sealed record SoulSeedRecord(bool Planted, int SeedItemId, DateTimeOffset
 
 public sealed record SoulSeedBuff(int Group, int MillisecondsLeft, int Stacks, IReadOnlyList<int> Values);
 
+public sealed record SoulSeedCarry(IReadOnlyList<short> Counters, SoulSeedBuff Buff);
+
 public sealed record SoulSeedEventOutcome(
     bool Processed,
     bool Granted,
@@ -243,6 +245,32 @@ public sealed class SoulSeedGrowth
     public SoulSeedBuff Buff()
     {
         lock (_gate) return new SoulSeedBuff(BuffGroup, BuffMillisecondsLeft, BuffStacks, _buffValues.ToArray());
+    }
+
+    public SoulSeedCarry? Carry()
+    {
+        lock (_gate)
+        {
+            return Planted
+                ? new SoulSeedCarry(_counters.ToArray(), new SoulSeedBuff(BuffGroup, BuffMillisecondsLeft, BuffStacks, _buffValues.ToArray()))
+                : null;
+        }
+    }
+
+    public bool RestoreCarry(SoulSeedCarry carry)
+    {
+        ArgumentNullException.ThrowIfNull(carry);
+        lock (_gate)
+        {
+            if (!Planted) return false;
+            for (var i = 0; i < SoulSeedRules.EventTypeCount; i++) _counters[i] = i < carry.Counters.Count ? carry.Counters[i] : (short)0;
+            BuffGroup = carry.Buff.Group;
+            BuffMillisecondsLeft = carry.Buff.MillisecondsLeft;
+            BuffStacks = carry.Buff.Stacks;
+            for (var i = 0; i < SoulSeedRules.BuffValueSlots; i++) _buffValues[i] = i < carry.Buff.Values.Count ? carry.Buff.Values[i] : 0;
+            Complete = CompleteNow();
+            return true;
+        }
     }
 
     public int BuffValueOf(int stat)

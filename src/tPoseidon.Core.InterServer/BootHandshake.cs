@@ -49,22 +49,28 @@ public sealed class ServerLoginRequest
 
 public sealed class ServerLoginAckOk
 {
-    public byte Spare { get; init; }
-    public required uint ServerTime { get; init; }
-    public required uint ServerTimeMs { get; init; }
+    public const int EventRowSize = 19;
+    public const int SystemTimeSize = 16;
+
+    public byte WorldIndex { get; init; }
+    public required uint ServerTick { get; init; }
     public ushort[] ZoneIds { get; init; } = Array.Empty<ushort>();
-    public bool SyncHourEnabled { get; init; }
+    public bool ExpEventEnabled { get; init; }
+    public float AddExp { get; init; }
+    public float AddTmxp { get; init; }
+    public byte EventFlag { get; init; }
     public byte SyncHour { get; init; }
     public byte SyncMinute { get; init; }
-    public ushort WorldCoordConstX { get; init; }
-    public ushort WorldCoordConstY { get; init; }
+    public DateTime LocalTime { get; init; }
+    public ushort RateA { get; init; }
+    public ushort RateB { get; init; }
+    public IReadOnlyList<byte[]> EventRows { get; init; } = Array.Empty<byte[]>();
 
     public byte[] EncodeBody()
     {
-        var writer = new PacketWriter(32 + (ZoneIds.Length * 2));
-        writer.WriteByte(Spare);
-        writer.WriteUInt32(ServerTime);
-        writer.WriteUInt32(ServerTimeMs);
+        var writer = new PacketWriter(64 + (ZoneIds.Length * 2) + (EventRows.Count * EventRowSize));
+        writer.WriteByte(WorldIndex);
+        writer.WriteUInt32(ServerTick);
         if (ZoneIds.Length > ushort.MaxValue)
         {
             throw new InvalidPacketException(
@@ -75,42 +81,93 @@ public sealed class ServerLoginAckOk
         {
             writer.WriteUInt16(z);
         }
-        writer.WriteByte((byte)(SyncHourEnabled ? 1 : 0));
+        writer.WriteByte((byte)(ExpEventEnabled ? 1 : 0));
+        writer.WriteUInt32(BitConverter.SingleToUInt32Bits(AddExp));
+        writer.WriteUInt32(BitConverter.SingleToUInt32Bits(AddTmxp));
+        writer.WriteByte(EventFlag);
         writer.WriteByte(SyncHour);
         writer.WriteByte(SyncMinute);
-        writer.WriteUInt16(WorldCoordConstX);
-        writer.WriteUInt16(WorldCoordConstY);
+        WriteSystemTime(writer, LocalTime);
+        writer.WriteUInt16(RateA);
+        writer.WriteUInt16(RateB);
+        writer.WriteUInt16(checked((ushort)EventRows.Count));
+        foreach (var row in EventRows)
+        {
+            if (row.Length != EventRowSize)
+            {
+                throw new InvalidPacketException($"event row is {row.Length} bytes; the Master row is {EventRowSize}.");
+            }
+            writer.WriteBytes(row);
+        }
         return writer.ToArray();
     }
 
     public static ServerLoginAckOk DecodeBody(ReadOnlySpan<byte> body)
     {
         var reader = new PacketReader(body);
-        var spare = reader.ReadByte();
-        var time = reader.ReadUInt32();
-        var timeMs = reader.ReadUInt32();
+        var world = reader.ReadByte();
+        var tick = reader.ReadUInt32();
         var count = reader.ReadUInt16();
         var zones = new ushort[count];
         for (var i = 0; i < count; i++)
         {
             zones[i] = reader.ReadUInt16();
         }
-        var syncFlag = reader.ReadByte() != 0;
-        var syncHour = reader.ReadByte();
-        var syncMinute = reader.ReadByte();
-        var x = reader.ReadUInt16();
-        var y = reader.ReadUInt16();
+        var enabled = reader.ReadByte() != 0;
+        var addExp = BitConverter.UInt32BitsToSingle(reader.ReadUInt32());
+        var addTmxp = BitConverter.UInt32BitsToSingle(reader.ReadUInt32());
+        var flag = reader.ReadByte();
+        var hour = reader.ReadByte();
+        var minute = reader.ReadByte();
+        var local = ReadSystemTime(ref reader);
+        var rateA = reader.ReadUInt16();
+        var rateB = reader.ReadUInt16();
+        var rowCount = reader.ReadUInt16();
+        var rows = new List<byte[]>(rowCount);
+        for (var i = 0; i < rowCount; i++)
+        {
+            rows.Add(reader.ReadBytes(EventRowSize));
+        }
         return new ServerLoginAckOk
         {
-            Spare = spare,
-            ServerTime = time,
-            ServerTimeMs = timeMs,
+            WorldIndex = world,
+            ServerTick = tick,
             ZoneIds = zones,
-            SyncHourEnabled = syncFlag,
-            SyncHour = syncHour,
-            SyncMinute = syncMinute,
-            WorldCoordConstX = x,
-            WorldCoordConstY = y,
+            ExpEventEnabled = enabled,
+            AddExp = addExp,
+            AddTmxp = addTmxp,
+            EventFlag = flag,
+            SyncHour = hour,
+            SyncMinute = minute,
+            LocalTime = local,
+            RateA = rateA,
+            RateB = rateB,
+            EventRows = rows,
         };
+    }
+
+    private static void WriteSystemTime(PacketWriter writer, DateTime time)
+    {
+        writer.WriteUInt16((ushort)time.Year);
+        writer.WriteUInt16((ushort)time.Month);
+        writer.WriteUInt16((ushort)time.DayOfWeek);
+        writer.WriteUInt16((ushort)time.Day);
+        writer.WriteUInt16((ushort)time.Hour);
+        writer.WriteUInt16((ushort)time.Minute);
+        writer.WriteUInt16((ushort)time.Second);
+        writer.WriteUInt16((ushort)time.Millisecond);
+    }
+
+    private static DateTime ReadSystemTime(ref PacketReader reader)
+    {
+        var year = reader.ReadUInt16();
+        var month = reader.ReadUInt16();
+        reader.ReadUInt16();
+        var day = reader.ReadUInt16();
+        var hour = reader.ReadUInt16();
+        var minute = reader.ReadUInt16();
+        var second = reader.ReadUInt16();
+        var millisecond = reader.ReadUInt16();
+        return new DateTime(year, month, day, hour, minute, second, millisecond, DateTimeKind.Local);
     }
 }

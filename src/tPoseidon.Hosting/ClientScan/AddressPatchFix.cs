@@ -6,7 +6,7 @@ public sealed class AddressPatchFix : IClientFix
 
     public string Id => FixId;
 
-    public string Title => "Point the client at this server";
+    public string Title => Loc.T(HostStr.HostAddressPatchFixPointTheClientAtThis);
 
     public bool CanRestore(ClientScanContext context)
     {
@@ -17,31 +17,31 @@ public sealed class AddressPatchFix : IClientFix
     public FixOutcome Apply(ClientScanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var executable = context.ExecutablePath ?? throw new HostingException("There is no client program in this folder.");
+        var executable = context.ExecutablePath ?? throw new HostingException(Loc.T(HostStr.HostAddressPatchFixThereIsNoClientProgram));
         if (context.ServerAddress is null || context.LobbyPort == 0)
         {
-            throw new HostingException("The server address is not set yet, so the client cannot be pointed at it. Finish the network step of the setup first.");
+            throw new HostingException(Loc.T(HostStr.HostAddressPatchFixTheServerAddressIsNot));
         }
 
         var result = ClientAddressPatch.Apply(executable, context.ServerAddress, context.LobbyPort, context.ShopPort, context.StorageWeightLimit);
         return result.Changed
-            ? new FixOutcome(true, $"The client now connects to {result.Address}. The original is kept as {Path.GetFileName(executable)}{ClientAddressPatch.BackupSuffix}.")
-            : new FixOutcome(false, $"The client already connects to {result.Address}.");
+            ? new FixOutcome(true, Loc.F(HostStr.HostAddressPatchFixTheClientNowConnectsTo, result.Address, Path.GetFileName(executable), ClientAddressPatch.BackupSuffix))
+            : new FixOutcome(false, Loc.F(HostStr.HostAddressPatchFixTheClientAlreadyConnectsTo, result.Address));
     }
 
     public FixOutcome Restore(ClientScanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var executable = context.ExecutablePath ?? throw new HostingException("There is no client program in this folder.");
+        var executable = context.ExecutablePath ?? throw new HostingException(Loc.T(HostStr.HostAddressPatchFixThereIsNoClientProgram));
         var backup = executable + ClientAddressPatch.BackupSuffix;
         if (!File.Exists(backup))
         {
-            return new FixOutcome(false, "There is no saved original of the client program.");
+            return new FixOutcome(false, Loc.T(HostStr.HostAddressPatchFixThereIsNoSavedOriginal));
         }
 
         if (File.ReadAllBytes(backup).AsSpan().SequenceEqual(File.ReadAllBytes(executable)))
         {
-            return new FixOutcome(false, "The client program is already the original.");
+            return new FixOutcome(false, Loc.T(HostStr.HostAddressPatchFixTheClientProgramIsAlready));
         }
 
         try
@@ -50,13 +50,13 @@ public sealed class AddressPatchFix : IClientFix
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not restore {executable}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, executable, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not restore {executable}: {ex.Message}", "Give your account write access to the client folder.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, executable, ex.Message), Loc.T(HostStr.HostAddressPatchFixGiveYourAccountWriteAccess), ex);
         }
 
-        return new FixOutcome(true, $"{Path.GetFileName(executable)} is the original again.");
+        return new FixOutcome(true, Loc.F(HostStr.HostAddressPatchFixIsTheOriginalAgain, Path.GetFileName(executable)));
     }
 }

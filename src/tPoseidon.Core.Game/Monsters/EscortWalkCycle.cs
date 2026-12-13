@@ -22,6 +22,7 @@ public sealed class EscortWalkCycle
     private readonly Random _rng;
     private readonly object _gate = new();
     private readonly Dictionary<ushort, Slot> _slots = new();
+    private PathScene? _paths;
 
     public EscortWalkCycle(IMonsterParamLookup catalog, Random? rng = null)
     {
@@ -45,7 +46,7 @@ public sealed class EscortWalkCycle
         return waypoints.Count == 0 ? (ushort)0 : (ushort)waypoints[^1].Param;
     }
 
-    public IReadOnlyList<MonsterWanderEvent> Tick(ZoneGeometry geometry, IReadOnlyCollection<MonsterEntity> escorts, DateTimeOffset now)
+    public IReadOnlyList<MonsterWanderEvent> Tick(ZoneGeometry geometry, IReadOnlyCollection<MonsterEntity> escorts, DateTimeOffset now, PathScene? paths = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(escorts);
@@ -57,6 +58,7 @@ public sealed class EscortWalkCycle
 
         lock (_gate)
         {
+            _paths = paths;
             foreach (var escort in escorts)
             {
                 if (escort.IsDead)
@@ -127,9 +129,10 @@ public sealed class EscortWalkCycle
     {
         var (fromX, fromY) = escort.GetInterpolatedPosition(now);
         var definition = _catalog.GetById(escort.MonsterParamId);
+        var mover = _paths?.Mover(PathMoverKind.Monster, escort.EntityId, escort.MonsterParamId);
         var route = definition is null || definition.WalkSpeed <= 0
             ? null
-            : WanderRoute.FindToPoint(geometry, fromX, fromY, waypoint.X, waypoint.Y);
+            : mover is null ? WanderRoute.FindToPoint(geometry, fromX, fromY, waypoint.X, waypoint.Y) : WanderRoute.FindToPoint(mover, fromX, fromY, waypoint.X, waypoint.Y);
 
         if (route is null || definition is null)
         {
@@ -150,7 +153,7 @@ public sealed class EscortWalkCycle
         slot.Moving = true;
         slot.ArrivesAt = now + TimeSpan.FromMilliseconds(travelMs + ArrivalNoticeDelayMs);
         slot.PendingLegs.Clear();
-        var legs = WanderRoute.Legs(geometry, fromX, fromY, route.Points);
+        var legs = mover is null ? WanderRoute.Legs(geometry, fromX, fromY, route.Points) : WanderRoute.Legs(mover, fromX, fromY, route.Points);
         for (var i = 0; i < legs.Count; i++)
         {
             var leg = legs[i];

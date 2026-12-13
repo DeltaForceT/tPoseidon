@@ -36,17 +36,17 @@ public sealed class UpdateSettings
         var problems = new List<string>();
         if (AutomaticHour is < 0 or > 23)
         {
-            problems.Add($"updates.automaticHour is {AutomaticHour}; use a whole number from 0 to 23.");
+            problems.Add(Loc.F(HostStr.HostUpdateSettingsUpdatesAutomatichourIsUseA, AutomaticHour));
         }
 
         if (CountdownMinutes is < 0 or > MaxCountdownMinutes)
         {
-            problems.Add($"updates.countdownMinutes is {CountdownMinutes}; use a whole number from 0 to {MaxCountdownMinutes}.");
+            problems.Add(Loc.F(HostStr.HostUpdateSettingsUpdatesCountdownminutesIsUseA, CountdownMinutes, MaxCountdownMinutes));
         }
 
         if (FeedUrl.Length > 0 && !Uri.TryCreate(FeedUrl, UriKind.Absolute, out _))
         {
-            problems.Add("updates.feedUrl is not a web address.");
+            problems.Add(Loc.T(HostStr.HostUpdateSettingsUpdatesFeedurlIsNotA));
         }
 
         return problems;

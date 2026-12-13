@@ -77,7 +77,7 @@ public sealed class ClientArtLibrary
         try
         {
             var sprite = Open(file);
-            return frame == SpriteFrame ? sprite.ReadStanding() : frame <= FirstImageFrame ? sprite.ReadImage(FirstImageFrame - frame) : sprite.ReadBundle(frame);
+            return frame == SpriteFrame ? ReadSprite(sprite) : frame <= FirstImageFrame ? sprite.ReadImage(FirstImageFrame - frame) : sprite.ReadBundle(frame);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -87,6 +87,25 @@ public sealed class ClientArtLibrary
             }
 
             return null;
+        }
+    }
+
+    private static ClientPicture ReadSprite(NriFile sprite)
+    {
+        try
+        {
+            return sprite.ReadStanding();
+        }
+        catch (InvalidDataException)
+        {
+            try
+            {
+                return sprite.ReadImage(0);
+            }
+            catch (InvalidDataException)
+            {
+                return sprite.ReadStanding();
+            }
         }
     }
 

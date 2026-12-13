@@ -86,6 +86,9 @@ public static class GameMasterFrames
     public const ushort MegaphoneNotice = 0x1539;
     public const ushort MegaphoneNoticeOk = 0x153A;
     public const ushort MegaphoneNoticeFail = 0x153B;
+    public const ushort SetTmLevel = 0x153C;
+    public const ushort SetTmLevelOk = 0x153D;
+    public const ushort SetTmLevelFail = 0x153E;
     public const byte NoticeRefusedEmpty = 1;
     public const byte NoticeRefusedTooLong = 2;
     public const byte NoticeRefusedNotSaved = 3;
@@ -186,6 +189,7 @@ public static class GameMasterFrames
     public const ushort ReportSetFlight = 0x6B;
     public const ushort ReportLearnSkill = 0x6C;
     public const ushort ReportSetLevel = 0x6D;
+    public const ushort ReportSetTmLevel = 0x6E;
     public const int NpcOnOffAckLength = 15;
     public const uint AckOk = 0;
     public const byte TeleportToChrRelay = 0;
@@ -251,6 +255,7 @@ public static class GameMasterFrames
     public const ushort OrderLearnSkill = 0x73;
     public const ushort OrderSetLevel = 0x74;
     public const ushort OrderColorChat = 0x75;
+    public const ushort OrderSetTmLevel = 0x76;
 
     public const int MemoLength = 35;
     public const ushort FirstIndex = 1;
@@ -314,6 +319,7 @@ public static class GameMasterFrames
         OrderSetFlight,
         OrderLearnSkill,
         OrderSetLevel,
+        OrderSetTmLevel,
         OrderColorChat,
     };
 
@@ -339,6 +345,7 @@ public static class GameMasterFrames
         OrderSetFlight => ReportSetFlight,
         OrderLearnSkill => ReportLearnSkill,
         OrderSetLevel => ReportSetLevel,
+        OrderSetTmLevel => ReportSetTmLevel,
         _ => null,
     };
 

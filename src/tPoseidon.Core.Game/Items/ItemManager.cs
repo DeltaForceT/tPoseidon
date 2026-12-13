@@ -121,6 +121,22 @@ public sealed class ItemManager
         return granted;
     }
 
+    public Item CompleteMintedGrant(Item created, int? periodMinutes = null)
+    {
+        ArgumentNullException.ThrowIfNull(created);
+        var completed = _itemStore is MixSlotItemStore mixed ? mixed.Complete(created) : created;
+        completed = StampPeriod(completed, periodMinutes ?? TimedItemPeriods.MinutesOf(_itemCatalog.GetById(created.ItemIndex), TimerMinutes));
+        ItemGranted?.Invoke(new ItemGrantedEvent
+        {
+            CharacterId = created.CharacterId,
+            Item = completed,
+            QuestId = 0,
+            IsNewlyMinted = true,
+            IsEquipment = IsEquipmentClass(created.ItemIndex),
+        });
+        return completed;
+    }
+
     private byte ResolveItemClassFromCatalog(int itemIndex)
     {
         var def = _itemCatalog.GetById(itemIndex);

@@ -6,16 +6,23 @@ namespace tPoseidon.Core.InterServer;
 
 public sealed class ZoneRoutingTable
 {
+    public const string EveryServerName = "*all";
+
     private readonly IReadOnlyDictionary<ushort, ushort> _zoneToServerIndex;
     private readonly ushort _defaultServerIndex;
+    private readonly IReadOnlySet<ushort> _everyServerZones;
 
     public ZoneRoutingTable(
         IReadOnlyDictionary<ushort, ushort> zoneToServerIndex,
-        ushort defaultServerIndex)
+        ushort defaultServerIndex,
+        IReadOnlySet<ushort>? everyServerZones = null)
     {
         _zoneToServerIndex = zoneToServerIndex ?? throw new ArgumentNullException(nameof(zoneToServerIndex));
         _defaultServerIndex = defaultServerIndex;
+        _everyServerZones = everyServerZones ?? new HashSet<ushort>();
     }
+
+    public bool IsEveryServerZone(ushort zoneId) => _everyServerZones.Contains(zoneId);
 
     public int Count => _zoneToServerIndex.Count;
     public ushort DefaultServerIndex => _defaultServerIndex;
@@ -71,14 +78,20 @@ public sealed class ZoneRoutingTable
             ?? throw new InvalidDataException($"INI missing [world {worldIndex}] section");
 
         var map = new Dictionary<ushort, ushort>();
+        var everyServer = new HashSet<ushort>();
         foreach (var route in IniZoneRouteParser.ParseZoneRoutes(section))
         {
             if (route.ZoneId < 0 || route.ZoneId > ushort.MaxValue) continue;
+            if (string.Equals(route.ServerName, EveryServerName, StringComparison.OrdinalIgnoreCase))
+            {
+                everyServer.Add((ushort)route.ZoneId);
+                continue;
+            }
             if (!TryResolveGameServerIndex(route.ServerName, out var idx)) continue;
             map[(ushort)route.ZoneId] = idx;
         }
 
-        return new ZoneRoutingTable(map, ServerIdentity.Game1.ServerIndex);
+        return new ZoneRoutingTable(map, ServerIdentity.Game1.ServerIndex, everyServer);
     }
 
     public static IniSection? FindWorldSection(IniFile ini, int worldIndex)

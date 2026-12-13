@@ -68,7 +68,7 @@ public static class ClientAddressPatch
         {
             return parsed.AddressFamily == AddressFamily.InterNetwork
                 ? parsed.ToString()
-                : throw new HostingException($"The KR 2014 client only connects to IPv4 addresses, and {trimmed} is not one.", "Use the server's IPv4 address.", null);
+                : throw new HostingException(Loc.F(HostStr.HostClientAddressPatchTheKrClientOnlyConnects, trimmed), Loc.T(HostStr.HostClientAddressPatchUseTheServerSIpv4), null);
         }
 
         IPAddress[] found;
@@ -78,11 +78,11 @@ public static class ClientAddressPatch
         }
         catch (SocketException ex)
         {
-            throw new HostingException($"Could not look up {trimmed}: {ex.Message}", "Check the server address, or use its IPv4 address.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientAddressPatchCouldNotLookUp, trimmed, ex.Message), Loc.T(HostStr.HostClientAddressPatchCheckTheServerAddressOr), ex);
         }
 
         return found.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork)?.ToString()
-            ?? throw new HostingException($"{trimmed} has no IPv4 address, and the KR 2014 client only connects to IPv4 addresses.", "Use the server's IPv4 address.", null);
+            ?? throw new HostingException(Loc.F(HostStr.HostClientAddressPatchHasNoIpv4AddressAnd, trimmed), Loc.T(HostStr.HostClientAddressPatchUseTheServerSIpv4), null);
     }
 
     public static ClientAddressResult Apply(string executablePath, string serverAddress, int lobbyPort, int shopPort = 0, int storageWeightLimit = ClientStorageWeightPatch.OriginalFormula)
@@ -91,8 +91,8 @@ public static class ClientAddressPatch
         if (lobbyPort != ClientLobbyPort)
         {
             throw new HostingException(
-                $"The KR 2014 client always connects to lobby port {ClientLobbyPort}, but this server's lobby port is {lobbyPort}.",
-                $"Set the lobby port back to {ClientLobbyPort} in tposeidon.json (or run tposeidon setup again).",
+                Loc.F(HostStr.HostClientAddressPatchTheKrClientAlwaysConnects, ClientLobbyPort, lobbyPort),
+                Loc.F(HostStr.HostClientAddressPatchSetTheLobbyPortBack, ClientLobbyPort),
                 null);
         }
 
@@ -103,8 +103,8 @@ public static class ClientAddressPatch
         {
             throw new PlayFailure(
                 PlayFailureReason.NotKr2014Client,
-                $"{Path.GetFileName(executablePath)} is not the KR 2014 client tPoseidon knows: the lobby addresses it connects to were not found.",
-                "Use the 2014.01.28 KR client, or reinstall it.",
+                Loc.F(HostStr.HostClientAddressPatchIsNotTheKrClient, Path.GetFileName(executablePath)),
+                Loc.T(HostStr.HostClientAddressPatchUseTheKrClientOr),
                 null);
         }
 
@@ -140,7 +140,7 @@ public static class ClientAddressPatch
                 var shopResult = KrShopAddressPatch.Apply(bytes, shopUrl!);
                 if (!shopResult.Succeeded)
                 {
-                    throw new PlayFailure(PlayFailureReason.NotKr2014Client, shopResult.Message, "Use the 2014.01.28 KR client, or reinstall it.", null);
+                    throw new PlayFailure(PlayFailureReason.NotKr2014Client, shopResult.Message, Loc.T(HostStr.HostClientAddressPatchUseTheKrClientOr), null);
                 }
             }
 
@@ -173,11 +173,11 @@ public static class ClientAddressPatch
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {executablePath}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, executablePath, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update {executablePath}: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, executablePath, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
 
         return new ClientAddressResult(address, true, backup);

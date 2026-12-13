@@ -31,7 +31,7 @@ public sealed class CashBoxHandler : IInterServerHandler
         {
             if (listing)
             {
-                (opcode, body) = (InterServerOpcode.IcmdPsgRetrieveItemAckOk, CashBoxMessages.EncodeRows(_store.ListWaiting(CashBoxMessages.DecodeList(frame.Body))));
+                (opcode, body) = (InterServerOpcode.IcmdPsgRetrieveItemAckOk, CashBoxMessages.EncodeRows(charUid, _store.ListWaiting(CashBoxMessages.DecodeList(frame.Body))));
             }
             else
             {
@@ -46,7 +46,7 @@ public sealed class CashBoxHandler : IInterServerHandler
         {
             ctx.Log($"cash box 0x{(ushort)frame.Opcode:X4} char 0x{charUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
             (opcode, body) = listing
-                ? (InterServerOpcode.IcmdPsgRetrieveItemAckCancel, Array.Empty<byte>())
+                ? (InterServerOpcode.IcmdPsgRetrieveItemAckCancel, CashBoxMessages.EncodeRefused(charUid))
                 : (InterServerOpcode.IcmdPsgExchangeAckCancel, CashBoxMessages.EncodeError(ChargedItemRules.MoveFailed));
         }
         await session.SendAsync(new InterServerFrame

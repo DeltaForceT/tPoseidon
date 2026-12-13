@@ -36,7 +36,7 @@ public sealed class SoulSeedHandler : IInterServerHandler
             {
                 InterServerOpcode.TpSoulSeedLoad => (InterServerOpcode.TpSoulSeedLoadAckOk, SoulSeedMessages.EncodeState(_seeds.LoadActive(charUid))),
                 InterServerOpcode.McmdSoulSeedUse => Use(charUid, SoulSeedMessages.DecodeUse(frame.Body), ctx),
-                InterServerOpcode.McmdSoulSeedUpdate => Update(charUid, SoulSeedMessages.DecodePoints(frame.Body), ctx),
+                InterServerOpcode.McmdSoulSeedUpdate => Update(SoulSeedMessages.DecodeBackup(frame.Body), ctx),
                 InterServerOpcode.CcmdGuardianAwakenReset => Reset(charUid, SoulSeedMessages.DecodeReset(frame.Body), ctx),
                 _ => Awaken(SoulSeedMessages.DecodeAwaken(charUid, frame.Body), ctx),
             };
@@ -74,12 +74,13 @@ public sealed class SoulSeedHandler : IInterServerHandler
         ctx.Log($"soul seed use char 0x{charUid:X16} seed {request.SeedItemIndex}: {error}");
         return error == SoulSeedUseError.None
             ? (InterServerOpcode.McmdSoulSeedUseAckOk, SoulSeedMessages.EncodeUid(request.ItemUid))
-            : (InterServerOpcode.McmdSoulSeedUseAckCancel, SoulSeedMessages.EncodeCode((uint)error));
+            : (InterServerOpcode.McmdSoulSeedUseAckCancel, []);
     }
 
-    private (InterServerOpcode, byte[])? Update(ulong charUid, IReadOnlyList<short> points, MasterContext ctx)
+    private (InterServerOpcode, byte[])? Update((ulong CharacterId, SoulSeedBackup Backup) update, MasterContext ctx)
     {
-        if (!_seeds.SavePoints(charUid, points)) ctx.Log($"soul seed update char 0x{charUid:X16}: no seed row");
+        var (charUid, backup) = update;
+        if (!_seeds.SavePoints(charUid, backup.Points)) ctx.Log($"soul seed update char 0x{charUid:X16}: no seed row");
         return null;
     }
 
@@ -96,6 +97,6 @@ public sealed class SoulSeedHandler : IInterServerHandler
         ctx.Log($"awaken char 0x{awakening.CharacterId:X16} type {awakening.GuardianType} rare {awakening.RareType}: {result.Error}");
         return result.Succeeded
             ? (InterServerOpcode.CcmdGuardianAwakenAckOk, SoulSeedMessages.EncodeAwakened(new GuardianAwakened(result.GuardianUid, result.SlotNum)))
-            : (InterServerOpcode.CcmdGuardianAwakenAckCancel, SoulSeedMessages.EncodeCode((uint)result.Error));
+            : (InterServerOpcode.CcmdGuardianAwakenAckCancel, []);
     }
 }

@@ -46,7 +46,7 @@ public sealed class HttpUpdateSource : IUpdateSource
         }
         catch (InvalidDataException ex)
         {
-            throw new PlayFailure(PlayFailureReason.UpdateFailed, $"The server's update information is not usable: {ex.Message}", "Tell the server owner.", ex);
+            throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherUpdateSourceTheServerSUpdateInformation, ex.Message), Loc.T(LauncherStr.LauncherLauncherSelfUpdateTellTheServerOwner), ex);
         }
     }
 
@@ -66,7 +66,7 @@ public sealed class HttpUpdateSource : IUpdateSource
         {
             target.SetLength(0);
             target.Position = 0;
-            throw new PlayFailure(PlayFailureReason.ServerUnreachable, "The server could not continue the download. Starting it again.");
+            throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.T(LauncherStr.LauncherUpdateSourceTheServerCouldNotContinue));
         }
 
         Check(response, url);
@@ -91,11 +91,11 @@ public sealed class HttpUpdateSource : IUpdateSource
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The download from {url.Authority} stalled.");
+                throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(LauncherStr.LauncherUpdateSourceTheDownloadFromStalled, url.Authority));
             }
             catch (IOException ex)
             {
-                throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The download from {url.Authority} was interrupted: {ex.Message}", null, ex);
+                throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(LauncherStr.LauncherUpdateSourceTheDownloadFromWasInterrupted, url.Authority, ex.Message), null, ex);
             }
 
             if (read == 0)
@@ -106,7 +106,7 @@ public sealed class HttpUpdateSource : IUpdateSource
             total += read;
             if (total > maxBytes)
             {
-                throw new PlayFailure(PlayFailureReason.UpdateFailed, $"{url.AbsolutePath} is bigger than the manifest says.");
+                throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherUpdateSourceIsBiggerThanTheManifest, url.AbsolutePath));
             }
 
             await target.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
@@ -130,7 +130,7 @@ public sealed class HttpUpdateSource : IUpdateSource
             Check(response, url);
             if (response.Content.Headers.ContentLength > limit)
             {
-                throw new PlayFailure(PlayFailureReason.UpdateFailed, $"{url.AbsolutePath} is bigger than the allowed {limit} bytes.");
+                throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherUpdateSourceIsBiggerThanTheAllowed, url.AbsolutePath, limit));
             }
 
             await using var body = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
@@ -141,7 +141,7 @@ public sealed class HttpUpdateSource : IUpdateSource
             {
                 if (memory.Length + read > limit)
                 {
-                    throw new PlayFailure(PlayFailureReason.UpdateFailed, $"{url.AbsolutePath} is bigger than the allowed {limit} bytes.");
+                    throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherUpdateSourceIsBiggerThanTheAllowed, url.AbsolutePath, limit));
                 }
 
                 memory.Write(buffer, 0, read);
@@ -151,7 +151,7 @@ public sealed class HttpUpdateSource : IUpdateSource
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The server at {url.Authority} did not answer in time.", "Check the address, your internet connection and that the server is running.", null);
+            throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(LauncherStr.LauncherUpdateSourceTheServerAtDidNot, url.Authority), Loc.T(LauncherStr.LauncherUpdateSourceCheckTheAddressYourInternet), null);
         }
     }
 
@@ -164,11 +164,11 @@ public sealed class HttpUpdateSource : IUpdateSource
         }
         catch (HttpRequestException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
         {
-            throw new PlayFailure(PlayFailureReason.WebPortClosed, $"The server's web port is closed ({url.Authority} refused the connection).", PlayFailure.WebPortClosedHint, ex);
+            throw new PlayFailure(PlayFailureReason.WebPortClosed, Loc.F(LauncherStr.LauncherUpdateSourceTheServerSWebPort, url.Authority), PlayFailure.WebPortClosedHint, ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ServerUnreachable, $"The server at {url.Authority} could not be reached: {ex.Message}", "Check the address, your internet connection and that the server is running.", ex);
+            throw new PlayFailure(PlayFailureReason.ServerUnreachable, Loc.F(LauncherStr.LauncherUpdateSourceTheServerAtCouldNot, url.Authority, ex.Message), Loc.T(LauncherStr.LauncherUpdateSourceCheckTheAddressYourInternet), ex);
         }
     }
 
@@ -180,7 +180,7 @@ public sealed class HttpUpdateSource : IUpdateSource
         }
 
         throw response.StatusCode == HttpStatusCode.TooManyRequests
-            ? new PlayFailure(PlayFailureReason.ServerBusy, $"{url.Authority} is limiting your requests.")
-            : new PlayFailure(PlayFailureReason.ServerRefused, $"The server refused {url.AbsolutePath} ({(int)response.StatusCode}).");
+            ? new PlayFailure(PlayFailureReason.ServerBusy, Loc.F(LauncherStr.LauncherUpdateSourceIsLimitingYourRequests, url.Authority))
+            : new PlayFailure(PlayFailureReason.ServerRefused, Loc.F(LauncherStr.LauncherUpdateSourceTheServerRefused, url.AbsolutePath, (int)response.StatusCode));
     }
 }

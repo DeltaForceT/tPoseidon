@@ -1,6 +1,363 @@
 # Changelog
 
-Every release is listed here, newest first. Versions look like `0.MINOR.PATCH-beta`; [BETA.md](docs/beta/BETA.md) explains what the numbers mean. Back up your database before every update. A release that changes the database says so at the top.
+Every release is listed here, newest first. From 1.0.0 on, versions look like `MAJOR.MINOR.PATCH`; the older ones were betas. Back up your database before every update. A release that changes the database says so at the top.
+
+## 1.0.0
+
+This is the release I have been working toward since the first beta. tPoseidon is out of beta.
+
+Why 1.0 and not 0.93? Because the list I set for myself is done. I went through the game system by system, skills last, and compared each one with the original server. The control panel is new from the ground up and speaks five languages. You can now build your own maps, NPCs, quests, clothes and events without touching code. And tPoseidon is now free software under the GPL, so nobody can ever lock it away again, me included.
+
+It is also the biggest release so far by a long way. Take your time with it, the headings are there so you can jump to what you care about.
+
+**Before you update:** back up your database, because this release changes it (the changes run by themselves on the first start). Update all your servers together. A 0.92 server and a 1.0 server can't work side by side.
+
+### The short version
+
+- An installer that takes you from the download to a running server.
+- A new control panel in the style of the game, in English, Korean, Simplified Chinese, Japanese and Brazilian Portuguese.
+- Editors for maps, NPC dialogues, quests, shops, drops and events, and content packs to share what you make.
+- A dressing room: recolour the game's clothes or draw your own, and sell them on your server.
+- Your own rates for EXP, TM, Galder and item drops, changed while people play.
+- Every skill line checked and corrected, from Boxer to Card Master, plus monster skills.
+- Servers that start in seconds and need far less of your computer.
+- Buffs, cooldowns and morphs now survive a map change.
+- A working My Shop with your own goods.
+- Halloween, Christmas, New Year and Valentine's Day, by hand or by calendar.
+- The Abyss Dungeon, which was planned for the game but never came out, as an option.
+- 30 quests at once instead of 6.
+- Free software: GPL v3 or later.
+
+### The installer
+
+- Download one file and open it. Pick your language and a folder, and it goes straight on to the setup of your server: your game client, who will play, the database, an account, the rates and the rules. At the end your servers start and the panel opens.
+- It needs no administrator rights, adds its shortcuts and shows up in the installed apps of Windows.
+- Run a newer installer over it to update. Your settings, accounts and own content stay.
+- If you remove tPoseidon, your server settings and backups stay unless you tick the box to delete them. Your database and your game client are never touched.
+- You still bring your own PostgreSQL. The installer does not put a database on your computer behind your back.
+- The zip is still there for people who prefer a plain folder, and it got smaller.
+- The guides for the panel, fashion, shops, content packs and the Abyss Dungeon are in the package now, so you can read them without a browser.
+
+### The new control panel
+
+**How it is laid out**
+- One main window runs the server: start, stop, restart, play, logs and backup. GM, Launcher, Security, Settings and Help have their own windows.
+- The Tools menu opens every editor in a window of its own, so you can have the map and the shops next to each other.
+- The old "..." menu is gone. Everything that was in it has a proper place now, and Help lists the pages.
+- **Play** has an arrow beside it. That is where you choose the account it logs in with, the language of the game and the size of the game window.
+- The bubble you get when you minimise the panel has the same tools in three groups: servers, panel and play.
+
+**The GM window**
+- One tab per job, and you choose the player once for all of them. Find them by character or account name, and every tab works on that player.
+- If you don't know where something is, type it: "kick", "teach" or "invisible" takes you to the right tab.
+- You can set a character's TM level now, next to the level. In chat it is `@tmlevel`.
+- You connect your GM once, from the bottom of the main window, and every page that needs it uses it.
+- A busy server gets more time to answer before the panel says "No answer".
+
+**Rates and settings**
+- Set your own rates for EXP, TM, Galder and item drops. The setup asks for them, and later they are in Settings, Rules. Players get a change right away, no restart needed.
+- Settings you could only choose during the first setup can now be changed at any time: database, ports, who can join, your client folder, item shop cash, guild coins, character slots and the bank limit.
+- Every page checks what you typed before it saves. If something is wrong it tells you and keeps the old settings.
+
+**How it looks**
+- It belongs to the game now: warm colours, cream buttons, an orange main button. I drew all of it for the panel, no game art is used.
+- A new startup intro: the tP icon becomes a drill, bores its way down and falls through the ceiling of the panel. Click to skip it, or turn animations down for a simple fade.
+- Bigger window buttons, clearer server status, and text that stays sharp.
+- The Shops page shows the picture of every seller again and fits smaller windows.
+
+**Help when you need it**
+- The bigger tools offer to show you around the first time you open them. You can take the tour again whenever you want with the **?** button.
+
+### Five languages
+
+- The panel, the command line tool, the player launcher, the installer and the editors are all translated. The panel follows your system language, or you pick one with the globe button at the top and it changes at once.
+- Korean, Chinese and Japanese bring their own fonts, so they look right on a computer that never had them.
+- I don't speak Korean, Chinese, Japanese or Portuguese, so those translations are machine made and I apologise for the mistakes in them. If something reads wrong, tell me and I'll fix it.
+
+### Make your own content
+
+**Content packs**
+- A pack is a folder with your own items, monsters, NPCs, shops, spawns, portals or quests. The panel has a wizard to make one, a table editor with help for every column, and a check that tells you what is wrong before anything goes live.
+- You don't have to look for free numbers for your items and monsters. The panel finds them and keeps two packs from using the same ones.
+- You can start from something that exists. Pick a monster or an item as the example, and change only what should be different.
+- Your players get the pack through the launcher. It builds the changed files on their own PC from their own client, so no game files are ever shared. There is a restore button to undo it.
+- When you press Play, your own client gets your packs too, so you see what your players see. Settings, Maintenance has a button that puts the original game data back.
+- You can't delete an item from a pack by accident while a player still owns one, wherever they keep it: bag, storage, mail, guild storage or My Camp. The panel tells you where it is.
+- You can also change or remove NPCs, monster spots and portals of the original game. Take the pack away and they are back.
+
+**Map editor**
+- See any map with its full art. Move NPCs, add monsters and portals, block cells, place objects and paint tiles, with undo and redo.
+- Make a new map from an existing one. It starts with the art and the walls of the old map and without its NPCs and monsters.
+- Place trees, signs and other objects from the map's own art, and move or delete the ones you placed.
+- Paint with every tile the map has. You can flip a tile, pick one up from the map, and draw straight lines.
+- A portal you add gets a real gate that players can see.
+- The same monster can live in several areas of one map, each with its own number.
+- **Apply to test server** puts your changes into the running world in seconds. Players on the map see NPCs move without a restart, and nothing freezes while it happens. New maps, items, monsters and quests still need a restart.
+
+**NPC dialogue editor**
+- Click an NPC, see its picture and what it says, and change it.
+- Easy mode needs no scripting: tick what the NPC offers, such as a shop, the bank or storage, write its lines, add a reward or a quest. You can drag the pieces of the conversation around.
+- Script mode is there if you want full control, and it shows mistakes while you type.
+- You see the dialogue the way players will see it. The original dialogue is never lost, one button brings it back.
+
+**Quest editor**
+- Write a quest with several steps, monsters to defeat, items to bring, requirements and rewards, then try it inside the editor before your players do.
+- Rewards can be Galder, EXP, TM and items. If a player's bag is full, the quest waits until there is room.
+- A flow chart shows every dialogue and quest, and points out dead ends and quests nobody hands out.
+- Your quests live next to the original ones. An original quest can be a requirement for yours.
+
+**Scripts**
+- If you like to write scripts, there are new functions for opening a shop, checking and changing a quest, counting, giving and taking items, and for reacting when a player defeats a monster.
+- Reloading scripts reaches all your game servers now, not only the first one.
+
+### The dressing room
+
+- Tools, Fashion shows one of your characters wearing whatever you pick from the game's own wardrobe. Turn the character, let it walk, run, sit or cheer, and see the clothes move.
+- You only see clothes that character can wear, so there are no surprises later.
+- Recolour a piece or the whole outfit. Click a colour, take one from the picture, move the sliders, or roll the dice and be surprised.
+- **Draw your own** hats, head and face pieces, capes, weapons and shields. There is a drawing room right in the panel: paint on the character, turn it around, see the piece from every side and try it on.
+- Prefer your own paint program? Save a template picture, paint over it and load it back.
+- Make a piece for any job you want, the first one too.
+- Give the piece a name, a level and a price, then decide where players get it: in My Shop, from an NPC, from a prize machine that stands where you want it, or as a gift at login. A whole outfit can be sold as one set.
+- The prize machine only gives a player something their character can wear.
+- **Wear it now** restarts your servers, opens the game and puts the new clothes in your bag.
+- Body clothes can only be recoloured for now. Every animal has its own cut, and each one needs its own drawing.
+
+### Drops and events
+
+**Drops**
+- Tools, Drops lets you choose what monsters drop and what drilling finds, map by map. Pick a map, pick a monster or the drilling spot, search for an item and set the chance.
+- See what the game drops today, with the chance for every item, and change it, turn it off or put the original back.
+- A drop can have a first and a last day, and it can count on every map instead of one.
+- One list shows everything you changed on all maps. Running servers use a change right away.
+
+**Events**
+- Tools, Events brings back Halloween, Christmas, New Year and Valentine's Day with their quests, characters, monsters and drops. Start one by hand or let it follow the calendar every year.
+- Megalopolis puts on its Halloween or Christmas decorations for the event, and the Halloween park is open again.
+- Every ready-made event can be changed: its dates, its monsters, its drops and its rewards.
+- Make your own event with your own characters, story quests, monsters, drops and rewards.
+
+### My Shop
+
+- Pick goods from a searchable list with icons and put them on sale with one click.
+- See the shop window the way players will see it, and drag the goods where you want them.
+- My Shop no longer crashes the game when it opens with your own goods.
+- It works with the plain shop server that comes with tPoseidon, with the original shop pages at the right addresses.
+- In free cash mode players can now really buy things. Before, the client thought everybody had 0 points.
+
+### The Abyss Dungeon
+
+- The shipwreck dungeon under the Abyss was planned but never released in the 2014 client. I put it back together as a server option: 13 floors, its monsters and drops, its NPCs and its quests.
+- You get in through the portal of the fourth Abyss field.
+- It is off by default. You and your players need some files that a 2014 client doesn't have. `docs/tools/abyss-dungeon.md` has the list.
+- The trials, Khaldra and her quests are not included.
+
+### Skills
+
+This was the last big check on my list. I compared every skill of every job with the original server.
+
+**All jobs**
+- Casting finally looks right: your character keeps the casting pose for the whole cast instead of dropping it at the start.
+- Casting the same field skill again replaces the old field cleanly.
+- Skills that come from your weapon fire on every swing, cost nothing and have no cooldown.
+- Equipment that protects you from skills, and weapons that give you a skill, now do their job. They count when you put them on, take them off, log in and change maps.
+- After a skill, the short pause before normal attacks only counts once the cast is over.
+- Effects that end when you move also end when you dash.
+- Protected players are left alone by skills that spread to several people.
+- The window that shows your resists after a skill shows the right numbers.
+- When a skill can't be used, you get the message the original game showed for it.
+- When one shield replaces another, the old one is really gone.
+
+**Power types**
+- Berserk stays with you through a map change, goes for players before monsters and stops after 3 seconds with nothing to hit. It no longer runs after shadow monsters you can't see.
+- Lightning Sword stuns the players it hits.
+- Chi Sword needs your weapon in hand and ends when you take it off.
+- Self Heal stops when you are hit.
+
+**Magic types**
+- Bolster Ballad reaches only the singer while the singer is moving.
+- Blood Testament costs health, as it should.
+- Dimensional Rift lets go of the monster when it ends, so it stops chasing the caster.
+- The dark bonus of dark skills is no longer cut by the target's resist.
+
+**Sense types**
+- Armor Destructor lowers the target's full defence and the monster reacts to you.
+- Gas Mask covers your party members nearby.
+- Hiding ends when you open a key box or talk to an NPC.
+
+**Charm types**
+- Evolution and Metamorphosis need at least 60 percent of your HP and MP. Self-Destruct needs 80 percent HP.
+- Self-Destruct no longer lets you attack while the fuse burns, and the blast happens in the right order.
+
+**Couples and events**
+- The couple hearts skills need your partner to be alive and married to you.
+- First Anniversary Luck starts after one second.
+
+**Monster skills**
+- Monster Guard and Dark Barrier handle skills with several hits correctly, for example Double Hammer, Over Swing, Tornado Bomb, Chain of Knives and the double gun shots. Each hit goes through the shield by itself, and the barrier reflects once for each cast.
+- Power Stun, Defense Paralysis and Bind no longer pull the monster back to you when they run out.
+
+### Buffs and map changes
+
+- Your buffs, cooldowns, morphs and hiding come with you to the next map with the time they had left.
+- When you log in or walk into view, you see the effects other players already have. Before, a buffed player looked like they had nothing on them until they cast it again.
+- Moving between maps is safer: the next map is ready for you before you leave the old one.
+- If a map change can't go through, you stay where you are.
+- Angel warps take you exactly to your target instead of somewhere near it.
+- You can't do two things at once by accident anymore. While you trade, refine, use the bank or hold a window open, clicks that don't fit are ignored, the way the original did it.
+
+### Combat
+
+- Boss and Doppelganger kills share their TM by damage, between up to 20 players.
+- Monsters use their own element in normal attacks, and your resists count against it.
+- Monster resists are right in every map and for every kind of hit.
+- The White Knight effect shares damage between the knight and the party.
+- EXP and TM lost when you die, and what you get back from revive items, now follow your equipment and the item you used. You never get back more than you lost.
+- Critical chance from equipment counts.
+- Gun shots and portal clicks wait their turn when you are busy.
+- Very large heals and drains can no longer turn negative.
+- Reaching the last level ends cleanly at zero experience, whichever way you got there.
+
+### Monsters and bosses
+
+- The Executioner field bosses no longer freeze your game, and the monsters they call disappear properly.
+- Monsters back off when you can barely scratch them, or when too many already fight the same player. They take a few steps away, wait and think about it.
+- Monsters find their way around obstacles better and don't pile up on one spot.
+- Monsters, pets and guardians take their own size into account when they look for a way.
+- The player who fights the monster gets the quest count and the drops.
+- Monsters that calm down say their line again.
+- Boss areas warn players first and then move them out when a boss appears. You also hear when the boss is gone.
+- You can add monsters that show up on a schedule through a content pack, on certain days or at certain hours, with a warning two minutes before.
+- Memory and slide puzzle rooms belong to one player each. You no longer share a room with strangers. The same goes for the other maps that are meant for one player.
+- Puzzle statues can only be hit with normal attacks, skills leave them alone.
+- Harcon Defence has its missing monsters and turrets, more than 150 of them.
+
+### Picking up and drilling
+
+- If you click an item while walking, your character now starts from where it really stands. The server used to think you were somewhere else. Drilling got the same fix.
+- HP and MP can't be higher than your maximum after you log in.
+- How deep you drilled and how much you found is now kept in the database for each trip.
+
+### Items and equipment
+
+- Random present boxes can be opened.
+- Equipment can be repaired.
+- Items that take time to use show their waiting bar and can be interrupted.
+- When you can't use an item, you get the right message. A potion at full health tells you so.
+- Taking off an absolute unique item now destroys it, as the warning says.
+- Merging equipment uses the original chances.
+- Card battle prizes and the ghost exchange count the items you wear when they look for space in your bag.
+- A card reward that doesn't fit in your bag is dropped next to you instead of getting lost.
+- Composing equipment no longer refuses support items it should accept.
+- When you change job, the people around you see your new hair at once.
+- You can't change job while you are dead, protected or in the middle of a wedding.
+- Imprints work: stats, elements, guns, EXP, TM, speed and more drops.
+- Trades, player shop sales and item upgrades are saved in one step, so an item can't get lost or doubled if something goes wrong halfway.
+
+### Pets and guardians
+
+- Pet reinforcing and its reset give your items back when something fails.
+- The pet window opens from the item in your bag and tells you why when it can't.
+- Pets and guardians follow you at the right distance and speed.
+- Your guardian fights back when another player attacks you. If it lands the last hit, that counts for you.
+- Guardian names can be as long as they were in the original.
+- A guardian uses the skills of all five rune slots.
+- Your pet talks more: when you level up, finish a quest, refine something, pick up money, throw an item away, start drilling, summon your guardian or beat a boss. It also speaks up when a monster quest is down to its last ten seconds.
+
+### Quests and NPCs
+
+- You can hold 30 quests again. 0.92 stopped you at 6, and that was wrong for this version of the game. Monster quests and party quests stay at one each.
+- The tutorial works and remembers where you stopped.
+- NPCs react when you accept or finish their quest.
+- A party quest that hasn't begun closes the dialogue instead of leaving you stuck in it.
+- The newest jobs, their quests and their skill talks are in English: Trainer, Zoologist, Duke and Gambler. So are the two polar bear pets and the NPC Mimi.
+- The O/X quiz at Desert Beach shows the right answer text.
+
+### Guilds, party and couples
+
+**Guilds**
+- Members are told when the guild is dissolved, when a member logs out and when somebody changes name.
+- Guild masters can send a message to every member, including those who are offline.
+- The guild storage works, also for equipment.
+- The member window shows level, map and rank.
+- The weekly guild rank bonus arrives without delay.
+- The guild game shows both teams, the score and who joins or leaves. You can watch a match and walk around freely.
+- After a guild game you see the result for both sides.
+
+**Party**
+- When somebody leaves the map, the party shares EXP correctly again.
+
+**Couples**
+- Both partners see the message when they become a couple, and the love and friendship texts change with your points. They used to show the first text forever.
+- Every couple gets their own wedding hall, and every guild match its own arena. Two weddings can be held at the same time without the guests mixing.
+- You can't propose to somebody who is busy with something else.
+
+### PvP
+
+- Duels count toward the ladder, both players keep their record, and the winner gets a reward.
+
+### Shops, My Camp and card battle
+
+- The client no longer waits after you sell something to an NPC.
+- Guests see everybody in a camp, also when the owner walks back in.
+- The camp tells you why it closes. Level-up camp items are given once for each level, and the camp shop shows what is new and what you already bought.
+- Decorations you didn't save stay unsaved when you log out.
+- Your honour title decides which kind of player shop you can open.
+- Card battle winners get the cards they won.
+
+### Soul system
+
+- The soul seed window opens at login when you have a seed planted, and only then.
+- The HP from your soul seed stays counted after a map change.
+- The soul weapon gauge, its penalty and its potions work. The gauge only drains on the Tartaros maps.
+
+### Logging in
+
+- The character list shows all the equipment you wear and your guild.
+- A second login, a closed server or a blocked name get the right message.
+- You can let players make their account from the game itself. It is off until you switch it on.
+- The time capsule works: a character can be put to sleep and woken up later. It keeps its name while it sleeps. You hand out the coupons.
+- You can show an event notice at login.
+- A connection that went dead is noticed after three minutes and cleaned up.
+
+### For hosts
+
+- The servers start together instead of one after the other. On my computer everything is up in about 8 seconds.
+- A server with nobody on it is light now: a game server takes less than a tenth of one processor core, and all servers together need about 1.1 GB of memory. The panel takes around 3 percent of a core while it sits there.
+- Busy maps cause less traffic: players only receive what happens around them, not what happens at the other end of the map.
+- The installer you build for your players makes its shortcuts now. In 0.92 they were broken.
+- Shadow Sanctuary and the Rosemary exchange can be switched off.
+- `tposeidon content check` looks at a content pack from the command line, so you can test a pack somebody gave you before you use it.
+
+### Rebuilt by me
+
+The original server I compare with is from 2012, the client is from 2014. Where the client expects something that server never had, I rebuilt it from what the client shows. These may not be exactly like the original:
+
+guild messages and the member window, the guild storage, imprints, memory puzzle statues, soul weapon rules, the tutorial course, the time capsule, making an account in the game, the guild game rooms and results, some Harcon Defence monsters, duel rewards, the 30 quest limit, scheduled monsters, the Halloween park, the seasonal events and the Abyss Dungeon.
+
+### What changes for you as a host
+
+- Look for things in their new place in the panel. Help lists the pages.
+- Scripts you wrote: the lines of one page are now joined with a space, and the menu options are drawn from last to first, the way the game does it.
+- If you updated by unpacking a zip over your folder, you can keep doing that. If you want the installer to look after your server, run it and choose the folder your server is in.
+- The database gets a few new tables for the tutorial, drilling records, the time capsule, login notices, camp items and the duel ladder. You don't have to do anything except back up first.
+
+### Free software
+
+tPoseidon is now under the GNU GPL, version 3 or later. You can run it, change it, host it and share it. If you pass on a changed version, you pass on its source too. The game's own files are not part of tPoseidon and never will be.
+
+### What isn't perfect yet
+
+- Many corrections were tested with my own test clients but have few hours of real play behind them. `docs/beta/SYSTEMS.md` says for every system whether I have seen it work in play.
+- The panel on Linux has had less testing than on Windows. There is no macOS package.
+- When you move an NPC, the shop marker on the minimap stays at the old place until the player gets your pack through the launcher.
+- The GM and web shop catalogues start empty. You fill them.
+
+### What's next
+
+I'll go through items and equipment, then pets and guardians, by playing each from start to finish and comparing what you see on screen with what the server says.
+
+If something feels wrong, open an issue or tell me on Discord. You remember this game as well as I do.
 
 ## 0.92.0-beta
 

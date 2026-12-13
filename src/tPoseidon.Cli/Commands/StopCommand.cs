@@ -12,10 +12,10 @@ internal static class StopCommand
         var settings = CommandSupport.LoadSettings(paths);
         foreach (var server in ServerStartup.StopAll(paths, settings))
         {
-            Console.WriteLine($"  {server.Title,-16} stopped");
+            Console.WriteLine(Loc.F(CliStr.CliStopCommandStopped, server.Title));
         }
 
-        Console.WriteLine("All servers are stopped. PostgreSQL keeps running; it is managed by your system.");
+        Console.WriteLine(Loc.T(CliStr.CliStopCommandAllServersAreStoppedPostgresql));
         return 0;
     }
 }

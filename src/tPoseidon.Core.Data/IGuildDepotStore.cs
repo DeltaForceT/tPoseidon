@@ -10,6 +10,12 @@ public static class GuildDepotRules
     public const int BagCapacity = 300;
     public const long NotStorableOption = 0x10000;
 
+    public static ushort QuantityOf(bool stackable, int stack, int requested)
+    {
+        var quantity = stackable || requested < 1 ? requested : Math.Max(1, stack);
+        return (ushort)Math.Min(quantity, ushort.MaxValue);
+    }
+
     public const ushort DepotRight = 0x40;
     public const ushort MasterRights = 0xFFFF;
     public const byte DepositAction = 0;

@@ -37,28 +37,28 @@ public static class ItemDetailBuilder
         var definition = item.Definition;
         var lines = new List<ItemDetailLine>
         {
-            new("Item id", Number(item.Id)),
-            new("Game data table", item.Table),
-            new("Category", $"{ItemCategories.Of(definition).Name} (type {Number(definition.Type)}, subtype {Number(definition.SubType)})"),
+            new(Loc.T(HostStr.HostItemDetailsItemId), Number(item.Id)),
+            new(Loc.T(HostStr.HostItemDetailsGameDataTable), item.Table),
+            new(Loc.T(HostStr.HostItemDetailsCategory), Loc.F(HostStr.HostItemDetailsTypeSubtype, ItemCategories.Of(definition).Name, Number(definition.Type), Number(definition.SubType))),
         };
         if (SlotName(definition.Type) is { } slot)
         {
-            lines.Add(new("Worn on", slot));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsWornOn), slot));
         }
 
         if (definition.MinLevel > 0)
         {
-            lines.Add(new("Level required", Number(definition.MinLevel)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsLevelRequired), Number(definition.MinLevel)));
         }
 
         if (definition.MinStatLevel != 0 && definition.MinStatType is >= 0 and < StatCount)
         {
-            lines.Add(new("Stat required", $"{StatName(words, definition.MinStatType)} {Number(definition.MinStatLevel)}"));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsStatRequired), $"{StatName(words, definition.MinStatType)} {Number(definition.MinStatLevel)}"));
         }
 
         if (CharacterTypes(definition, data.CharacterTypes) is { } types)
         {
-            lines.Add(new("Character types", types));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsCharacterTypes), types));
         }
 
         for (var index = 0; index < StatCount && index < definition.StatBonuses.Count; index++)
@@ -71,52 +71,52 @@ public static class ItemDetailBuilder
 
         if (definition.SubType == ItemParamEntry.GunSubType && definition.Ap != 0)
         {
-            lines.Add(new($"Gun {StatName(words, 0)}", Number(definition.Ap)));
+            lines.Add(new(Loc.F(HostStr.HostItemDetailsGun, StatName(words, 0)), Number(definition.Ap)));
         }
 
         if (definition.HpRecoveryRate != 0)
         {
-            lines.Add(new("HP recovery rate", definition.HpRecoveryRate.ToString("0.##", CultureInfo.InvariantCulture)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsHpRecoveryRate), definition.HpRecoveryRate.ToString("0.##", CultureInfo.InvariantCulture)));
         }
 
         if (definition.MpRecoveryRate != 0)
         {
-            lines.Add(new("MP recovery rate", definition.MpRecoveryRate.ToString("0.##", CultureInfo.InvariantCulture)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsMpRecoveryRate), definition.MpRecoveryRate.ToString("0.##", CultureInfo.InvariantCulture)));
         }
 
-        lines.Add(new("Stack", definition.IsStackable ? "Stackable" : "One item per slot"));
+        lines.Add(new(Loc.T(HostStr.HostItemDetailsStack), definition.IsStackable ? Loc.T(HostStr.HostItemDetailsStackable) : Loc.T(HostStr.HostItemDetailsOneItemPerSlot)));
         if (data.TimerMinutes.TryGetValue(item.Id, out var minutes) && minutes > 0)
         {
-            lines.Add(new("Time limit", Duration(minutes)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsTimeLimit), Duration(minutes)));
         }
 
         var options = Options(definition);
         if (options.Count > 0)
         {
-            lines.Add(new("Options", string.Join(", ", options)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsOptions), string.Join(", ", options)));
         }
 
         if (definition.ReformCount > 0)
         {
-            lines.Add(new("Reforms", Number(definition.ReformCount)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsReforms), Number(definition.ReformCount)));
         }
 
         if (definition.CompoundSlot > 0)
         {
-            lines.Add(new("Compound slots", Number(definition.CompoundSlot)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsCompoundSlots), Number(definition.CompoundSlot)));
         }
 
-        lines.Add(new("Weight", Number(definition.Weight)));
-        lines.Add(new("Value", Number(definition.Value)));
+        lines.Add(new(Loc.T(HostStr.HostItemDetailsWeight), Number(definition.Weight)));
+        lines.Add(new(Loc.T(HostStr.HostItemDetailsValue), Number(definition.Value)));
         if (definition.Type == ShopPrices.DrillType && drill is not null)
         {
-            lines.Add(new("Drill level", Number(drill.Grade)));
-            lines.Add(new("Drill depth", Number(drill.DigDepth)));
-            lines.Add(new("Drill durability", Number(drill.DrillLife)));
-            lines.Add(new("Ground nature", Number(drill.GroundNature)));
-            lines.Add(new("Bar area", Number(drill.BarEffArea)));
-            lines.Add(new("Bar speed", Number(drill.BarSpeed)));
-            lines.Add(new("Scoop mass", Number(drill.ScoopMass)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsDrillLevel), Number(drill.Grade)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsDrillDepth), Number(drill.DigDepth)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsDrillDurability), Number(drill.DrillLife)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsGroundNature), Number(drill.GroundNature)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsBarArea), Number(drill.BarEffArea)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsBarSpeed), Number(drill.BarSpeed)));
+            lines.Add(new(Loc.T(HostStr.HostItemDetailsScoopMass), Number(drill.ScoopMass)));
         }
 
         return new ItemDetails(item.Name, lines);
@@ -125,7 +125,7 @@ public static class ItemDetailBuilder
     public static ItemDetails Build(MyCampItemEntry item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return new ItemDetails(item.Name, [new("Item id", Number(item.Id)), new("Game data table", MyCampItemEntry.TableName)]);
+        return new ItemDetails(item.Name, [new(Loc.T(HostStr.HostItemDetailsItemId), Number(item.Id)), new(Loc.T(HostStr.HostItemDetailsGameDataTable), MyCampItemEntry.TableName)]);
     }
 
     public static string StatName(IReadOnlyDictionary<string, string> words, int index) =>
@@ -141,19 +141,19 @@ public static class ItemDetailBuilder
 
         return slot switch
         {
-            EquipmentSlot.Hat => "Hat",
-            EquipmentSlot.Weapon => "Weapon",
-            EquipmentSlot.Shield => "Shield",
-            EquipmentSlot.Belt => "Belt",
-            EquipmentSlot.Accessory => "Accessory",
-            EquipmentSlot.Ear => "Ears",
-            EquipmentSlot.Tail => "Tail",
-            EquipmentSlot.Drill => "Drill",
-            EquipmentSlot.Pet => "Pet",
-            EquipmentSlot.Shoes => "Shoes",
-            EquipmentSlot.Socks => "Socks",
-            EquipmentSlot.Cape => "Cape",
-            _ => $"Costume {Number(slot - EquipmentSlot.FirstCostume + 1)}",
+            EquipmentSlot.Hat => Loc.T(HostStr.HostItemDetailsHat),
+            EquipmentSlot.Weapon => Loc.T(HostStr.HostItemDetailsWeapon),
+            EquipmentSlot.Shield => Loc.T(HostStr.HostItemDetailsShield),
+            EquipmentSlot.Belt => Loc.T(HostStr.HostItemDetailsBelt),
+            EquipmentSlot.Accessory => Loc.T(HostStr.HostItemDetailsAccessory),
+            EquipmentSlot.Ear => Loc.T(HostStr.HostItemDetailsEars),
+            EquipmentSlot.Tail => Loc.T(HostStr.HostItemDetailsTail),
+            EquipmentSlot.Drill => Loc.T(HostStr.HostItemDetailsDrill),
+            EquipmentSlot.Pet => Loc.T(HostStr.HostItemDetailsPet),
+            EquipmentSlot.Shoes => Loc.T(HostStr.HostItemDetailsShoes),
+            EquipmentSlot.Socks => Loc.T(HostStr.HostItemDetailsSocks),
+            EquipmentSlot.Cape => Loc.T(HostStr.HostItemDetailsCape),
+            _ => Loc.F(HostStr.HostItemDetailsCostume, Number(slot - EquipmentSlot.FirstCostume + 1)),
         };
     }
 
@@ -191,20 +191,20 @@ public static class ItemDetailBuilder
         return string.Join("; ", allowed
             .GroupBy(CharacterTypeNames.SpeciesOf)
             .OrderBy(group => group.Key)
-            .Select(group => $"{names.Species.GetValueOrDefault(group.Key) ?? "species " + Number(group.Key)}: {string.Join(", ", group.OrderBy(type => type).Select(type => names.Jobs.GetValueOrDefault(type) ?? "type " + Number(type)))}"));
+            .Select(group => $"{names.Species.GetValueOrDefault(group.Key) ?? Loc.F(HostStr.HostItemDetailsSpecies, Number(group.Key))}: {string.Join(", ", group.OrderBy(type => type).Select(type => names.Jobs.GetValueOrDefault(type) ?? Loc.F(HostStr.HostItemDetailsType, Number(type))))}"));
     }
 
     private static List<string> Options(ItemParamEntry definition)
     {
         var options = new List<string>();
         if (definition.IsUsable) options.Add("usable");
-        if ((definition.Options & ShopPrices.NotSellableOption) != 0) options.Add("cannot be sold to a shop");
-        if (definition.OnlyDropperTakes) options.Add("only the dropper can pick it up");
-        if (definition.IsKeptInBag) options.Add("stays in the bag");
-        if (definition.IsKeptWhenUsed) options.Add("kept when used");
-        if (definition.HasRandomStats) options.Add("random stats");
-        if ((definition.ExtendedOptions & EquipmentRules.GmOnlyExtendedOption) != 0) options.Add("GM only");
-        if ((definition.Options & ItemParamEntry.NotReformOption) != 0) options.Add("cannot be reformed");
+        if ((definition.Options & ShopPrices.NotSellableOption) != 0) options.Add(Loc.T(HostStr.HostItemDetailsCannotBeSoldToA));
+        if (definition.OnlyDropperTakes) options.Add(Loc.T(HostStr.HostItemDetailsOnlyTheDropperCanPick));
+        if (definition.IsKeptInBag) options.Add(Loc.T(HostStr.HostItemDetailsStaysInTheBag));
+        if (definition.IsKeptWhenUsed) options.Add(Loc.T(HostStr.HostItemDetailsKeptWhenUsed));
+        if (definition.HasRandomStats) options.Add(Loc.T(HostStr.HostItemDetailsRandomStats));
+        if ((definition.ExtendedOptions & EquipmentRules.GmOnlyExtendedOption) != 0) options.Add(Loc.T(HostStr.HostItemDetailsGmOnly));
+        if ((definition.Options & ItemParamEntry.NotReformOption) != 0) options.Add(Loc.T(HostStr.HostItemDetailsCannotBeReformed));
         return options;
     }
 

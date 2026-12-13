@@ -13,11 +13,13 @@ Console.CancelKeyPress += (_, e) =>
 try
 {
     var commandLine = CommandLine.Parse(args);
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    Loc.SetLanguage(Loc.Resolve(commandLine.Option("lang") ?? Environment.GetEnvironmentVariable("TPOSEIDON_LANG")));
     var paths = InstallPaths.Resolve(commandLine.Option("home"));
     var prompt = new Prompt(commandLine.AssumeDefaults);
-    if (commandLine.Command is not ("gm" or "scripts" or "security" or "launcher" or "client" or "account" or "update") && commandLine.Positionals.Count > 0)
+    if (commandLine.Command is not ("gm" or "scripts" or "security" or "launcher" or "client" or "account" or "update" or "content") && commandLine.Positionals.Count > 0)
     {
-        throw new CliException($"Unexpected argument '{commandLine.Positionals[0]}'.");
+        throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[0]));
     }
 
     if (commandLine.Help)
@@ -50,6 +52,7 @@ try
         "guild-depot" => GuildDepotCommand.Run(paths, commandLine),
         "guild-coins" => GuildCoinsCommand.Run(paths, commandLine),
         "scripts" => ScriptsCommand.Run(paths, commandLine),
+        "content" => ContentCommand.Run(paths, commandLine),
         "security" => SecurityCommand.Run(paths, commandLine),
         "version" or "--version" => VersionCommand.Run(),
         "help" => HelpCommand.Run(),
@@ -59,12 +62,12 @@ try
 catch (HostingException ex)
 {
     Console.Error.WriteLine();
-    Console.Error.WriteLine("error: " + ex.Message);
+    Console.Error.WriteLine(Loc.F(CliStr.CliProgramError, ex.Message));
     return 1;
 }
 catch (OperationCanceledException)
 {
     Console.Error.WriteLine();
-    Console.Error.WriteLine("Cancelled.");
+    Console.Error.WriteLine(Loc.T(CliStr.CliProgramCancelled));
     return 130;
 }

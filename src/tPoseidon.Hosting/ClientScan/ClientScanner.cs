@@ -51,7 +51,7 @@ public sealed class ClientScanner
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or XmlException)
         {
-            return [ScanFinding.Problem(check.Id, $"The {check.Id} check could not run because a client file is damaged: {ex.Message}")];
+            return [ScanFinding.Problem(check.Id, Loc.F(HostStr.HostClientScannerTheCheckCouldNotRun, check.Id, ex.Message))];
         }
     }
 
@@ -76,7 +76,7 @@ public sealed class ClientScanner
         var unknown = wanted.FirstOrDefault(id => _fixes.All(fix => fix.Id != id));
         if (unknown is not null)
         {
-            throw new HostingException($"There is no client fix called '{unknown}'.");
+            throw new HostingException(Loc.F(HostStr.HostClientScannerThereIsNoClientFix, unknown));
         }
 
         return _fixes.Where(fix => wanted.Contains(fix.Id, StringComparer.Ordinal))
@@ -98,7 +98,7 @@ public sealed class ClientScanner
     {
         if (context.ExecutablePath is { } executable && context.IsRunning(executable))
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, "The game client is running from this folder.", "Close the game client, then try again.");
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.T(HostStr.HostClientScannerTheGameClientIsRunning), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen));
         }
     }
 }

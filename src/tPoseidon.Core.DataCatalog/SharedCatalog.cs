@@ -32,13 +32,38 @@ public static class SharedCatalog
             var info = new FileInfo(key);
             if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks)
             {
-                if (existing.SupplementName != name && name.Length > 0) throw new InvalidOperationException($"The catalog of {key} is already open with supplement '{existing.SupplementName}', not '{name}'.");
-                return existing.Catalog;
+                if (existing.SupplementName == name || name.Length == 0) return existing.Catalog;
             }
 
             var catalog = StoreCatalog.Open(key, cacheDirectory ?? DefaultCacheDirectory(), supplement);
             Open[key] = (catalog, name, info.Length, info.LastWriteTimeUtc.Ticks);
             return catalog;
+        }
+    }
+
+    public static StoreCatalog OpenUnregistered(string libconfigPath, string? cacheDirectory, CatalogSupplement supplement)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(libconfigPath);
+        ArgumentNullException.ThrowIfNull(supplement);
+        var key = Path.GetFullPath(libconfigPath);
+        lock (Gate)
+        {
+            var info = new FileInfo(key);
+            if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks && existing.SupplementName == supplement.Name) return existing.Catalog;
+        }
+
+        return StoreCatalog.Open(key, cacheDirectory ?? DefaultCacheDirectory(), supplement);
+    }
+
+    public static void Register(string libconfigPath, StoreCatalog catalog, string supplementName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(libconfigPath);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var key = Path.GetFullPath(libconfigPath);
+        lock (Gate)
+        {
+            var info = new FileInfo(key);
+            Open[key] = (catalog, supplementName, info.Length, info.LastWriteTimeUtc.Ticks);
         }
     }
 

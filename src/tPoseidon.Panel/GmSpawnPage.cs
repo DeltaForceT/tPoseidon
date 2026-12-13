@@ -19,82 +19,83 @@ public static class GmSpawnPage
         var place = new SpawnPlace(kit);
 
         var monster = GmPickers.Monster(model);
-        var count = GmKit.Box("Count", 70, "1");
-        var radius = GmKit.Box("Radius", 70, "0");
+        var count = GmKit.Box(Loc.T(Str.GmPlayersPageCount), 70, "1");
+        var radius = GmKit.Box(Loc.T(Str.GmSpawnPageRadius), 70, "0");
         var monstersSection = GmKit.Section(
-            "Monsters",
-            string.Create(CultureInfo.InvariantCulture, $"Monster types {GameMasterFrames.FirstSummonableMonster} to {GameMasterFrames.LastSummonableMonster}. They appear at the place chosen above, spread over the radius; your GM does not move. The server remembers them for \"Remove only the monsters I spawned\"."),
+            Loc.T(Str.GmSpawnPageMonsters),
+            Loc.F(Str.GmSpawnPageMonsterTypesToTheyAppear, GameMasterFrames.FirstSummonableMonster, GameMasterFrames.LastSummonableMonster),
             monster,
             GmKit.Line(
-                GmKit.Field("How many (1 to 255)", count),
+                GmKit.Field(Loc.T(Str.GmSpawnPageHowManyTo), count),
                 GmKit.Presets(count, ("1", "1"), ("5", "5"), ("10", "10"), ("20", "20")),
-                GmKit.Field("Spread radius (0 = one spot)", radius),
+                GmKit.Field(Loc.T(Str.GmSpawnPageSpreadRadiusOneSpot), radius),
                 GmKit.Presets(radius, ("0", "0"), ("100", "100"), ("300", "300"), ("600", "600")),
-                kit.Tool("Spawn monsters", "spawn-monsters", checks =>
+                kit.Tool(Loc.T(Str.GmSpawnPageSpawnMonsters), "spawn-monsters", checks =>
                 {
-                    var type = checks.Number(monster.Id, "The monster type", GameMasterFrames.FirstSummonableMonster, GameMasterFrames.LastSummonableMonster);
-                    return [type, checks.Number(count, "The count", 1, byte.MaxValue), checks.Number(radius, "The radius", 0, ushort.MaxValue), .. place.Arguments(checks)];
+                    var type = checks.Number(monster.Id, Loc.T(Str.GmSpawnPageTheMonsterType), GameMasterFrames.FirstSummonableMonster, GameMasterFrames.LastSummonableMonster);
+                    return [type, checks.Number(count, Loc.T(Str.GmSpawnPageTheCount), 1, byte.MaxValue), checks.Number(radius, Loc.T(Str.GmSpawnPageTheRadius), 0, ushort.MaxValue), .. place.Arguments(checks)];
                 }, arguments => int.Parse(arguments[1], CultureInfo.InvariantCulture) > LargeSpawn
-                    ? new GmConfirm($"Spawn {arguments[1]} monsters?", "That is a lot of monsters on one spot. Players nearby will be attacked by all of them.", "Spawn")
+                    ? new GmConfirm(Loc.F(Str.GmSpawnPageSpawnMonsters2, arguments[1]), Loc.T(Str.GmSpawnPageThatIsALotOf), Loc.T(Str.GmSpawnPageSpawn))
                     : null, primary: true)),
             GmKit.Line(
-                kit.Tool("Spawn with the original order (no spread)", "summon-monster", checks =>
+                kit.Tool(Loc.T(Str.GmSpawnPageSpawnWithTheOriginalOrder), "summon-monster", checks =>
                 {
-                    var type = checks.Number(monster.Id, "The monster type", GameMasterFrames.FirstSummonableMonster, GameMasterFrames.LastSummonableMonster);
-                    return [type, checks.Number(count, "The count", 1, byte.MaxValue), .. place.OriginalOrderArguments(checks)];
+                    var type = checks.Number(monster.Id, Loc.T(Str.GmSpawnPageTheMonsterType), GameMasterFrames.FirstSummonableMonster, GameMasterFrames.LastSummonableMonster);
+                    return [type, checks.Number(count, Loc.T(Str.GmSpawnPageTheCount), 1, byte.MaxValue), .. place.OriginalOrderArguments(checks)];
                 })));
 
         var npc = GmPickers.Npc(model);
-        var lines = GmKit.Lines("Lines the NPC keeps, one per line (optional)");
+        var lines = GmKit.Lines(Loc.T(Str.GmSpawnPageLinesTheNpcKeepsOne));
         var npcSection = GmKit.Section(
-            "NPCs",
-            "Places an NPC where your GM stands. It stays until the game server restarts.",
+            Loc.T(Str.GmSpawnPageNpcs),
+            Loc.T(Str.GmSpawnPagePlacesAnNpcWhereYour),
             npc,
             lines,
-            GmKit.Line(kit.Tool("Place NPC", "summon-npc", checks =>
+            GmKit.Line(kit.Tool(Loc.T(Str.GmSpawnPagePlaceNpc), "summon-npc", checks =>
             {
-                var type = checks.Number(npc.Id, "The NPC type", 0, uint.MaxValue);
+                var type = checks.Number(npc.Id, Loc.T(Str.GmSpawnPageTheNpcType), 0, uint.MaxValue);
                 var kept = (lines.Text ?? "").Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
-                checks.Require(kept.Count <= MostNpcLines, lines, string.Create(CultureInfo.InvariantCulture, $"An NPC keeps at most {MostNpcLines} lines."));
+                checks.Require(kept.Count <= MostNpcLines, lines, Loc.F(Str.GmSpawnPageAnNpcKeepsAtMost, MostNpcLines));
                 return [type, .. kept];
             }, primary: true)));
 
         var give = GmPickers.Item(model);
         var handOutSection = GmKit.Section(
-            "NPC hands out an item",
-            "Lets an NPC on your GM's map hand one item out to each player who talks to it. To put an item in one player's bag use the Players tab.",
+            Loc.T(Str.GmSpawnPageNpcHandsOutAnItem),
+            Loc.T(Str.GmSpawnPageLetsAnNpcOnYour),
             give,
             IssueLine(kit, give));
 
-        var objectId = GmKit.Box("Object id", 110);
+        var objectId = GmKit.Box(Loc.T(Str.GmSpawnPageObjectId), 110);
         var clearSection = GmKit.Section(
-            "Clear",
-            "Remove only the monsters your GM spawned (on any map), every monster on your GM's map (spawned or not), or one monster by its object id.",
+            Loc.T(Str.GmSpawnPageClear),
+            Loc.T(Str.GmSpawnPageRemoveOnlyTheMonstersYour),
             GmKit.Line(
-                kit.Tool("Remove only the monsters I spawned", "remove-my-monsters", _ => [], primary: true),
-                kit.Tool("Remove every monster on my GM's map", "remove-monsters", _ => [],
-                    _ => new GmConfirm("Remove every monster on your GM's map?", "This also removes the map's own monsters until they come back.", "Remove")),
-                GmKit.Field("Object id", objectId),
-                kit.Tool("Remove this monster", "remove-object", checks => [checks.Number(objectId, "The object id", 1, ushort.MaxValue)])));
-        return GmKit.Tab(
-            "Place monsters and NPCs where your GM stands or on a map you choose, and clear them again.",
-            ("Where", [place.Section]),
-            ("Monsters", [monstersSection, clearSection]),
-            ("NPCs", [npcSection, handOutSection]));
+                kit.Tool(Loc.T(Str.GmSpawnPageRemoveOnlyTheMonstersI), "remove-my-monsters", _ => [], primary: true),
+                kit.Tool(Loc.T(Str.GmSpawnPageRemoveEveryMonsterOnMy), "remove-monsters", _ => [],
+                    _ => new GmConfirm(Loc.T(Str.GmSpawnPageRemoveEveryMonsterOnYour), Loc.T(Str.GmSpawnPageThisAlsoRemovesTheMap), Loc.T(Str.ChannelNewsPageRemove))),
+                GmKit.Field(Loc.T(Str.GmSpawnPageObjectId), objectId),
+                kit.Tool(Loc.T(Str.GmSpawnPageRemoveThisMonster), "remove-object", checks => [checks.Number(objectId, Loc.T(Str.GmSpawnPageTheObjectId), 1, ushort.MaxValue)])));
+        return new GmTabs(
+            null,
+            new GmTab(Loc.T(Str.GmSpawnPageMonsters), place.Section, monstersSection),
+            new GmTab(Loc.T(Str.GmSpawnPageClear), clearSection),
+            new GmTab(Loc.T(Str.GmSpawnPageNpcs), npcSection),
+            new GmTab(Loc.T(Str.GmSpawnPageNpcHandsOutAnItem), handOutSection));
     }
 
     private static WrapPanel IssueLine(GmKit kit, GmPicker item)
     {
-        var npcObject = GmKit.Box("NPC object id", 120);
-        var times = GmKit.Box("Times", 80, "10");
+        var npcObject = GmKit.Box(Loc.T(Str.GmSpawnPageNpcObjectId), 120);
+        var times = GmKit.Box(Loc.T(Str.GmSpawnPageTimes), 80, "10");
         return GmKit.Line(
-            GmKit.Field("NPC object id", npcObject),
-            GmKit.Field("How many players", times),
-            kit.Tool("Let the NPC hand it out", "issue-item", checks =>
+            GmKit.Field(Loc.T(Str.GmSpawnPageNpcObjectId), npcObject),
+            GmKit.Field(Loc.T(Str.GmSpawnPageHowManyPlayers), times),
+            kit.Tool(Loc.T(Str.GmSpawnPageLetTheNpcHandIt), "issue-item", checks =>
             {
-                var npc = checks.Number(npcObject, "The NPC object id", 1, ushort.MaxValue);
-                var id = checks.Number(item.Id, "The item id", 0, uint.MaxValue);
-                return [npc, id, checks.Number(times, "How many players", 1, ushort.MaxValue)];
+                var npc = checks.Number(npcObject, Loc.T(Str.GmSpawnPageTheNpcObjectId), 1, ushort.MaxValue);
+                var id = checks.Number(item.Id, Loc.T(Str.GmPlayersPageTheItemId), 0, uint.MaxValue);
+                return [npc, id, checks.Number(times, Loc.T(Str.GmSpawnPageHowManyPlayers), 1, ushort.MaxValue)];
             }));
     }
 
@@ -107,7 +108,7 @@ public static class GmSpawnPage
         private readonly GmPicker _arrivalMap;
         private readonly GmPicker _coordinateMap;
         private readonly TextBox _x = GmKit.Box("X", 80);
-        private readonly TextBox _y = GmKit.Box("Y", 80);
+        private readonly TextBox _y = GmKit.Box(Loc.T(Str.GmSpawnPageY), 80);
         private int _chosen;
 
         public SpawnPlace(GmKit kit)
@@ -116,29 +117,29 @@ public static class GmSpawnPage
             var model = kit.Model;
             _arrivalMap = GmPickers.Map(model);
             _coordinateMap = GmPickers.Map(model);
-            var player = GmKit.Box("Character name", 200);
+            var player = GmKit.Box(Loc.T(Str.GmAdminPagesCharacterName), 200);
             model.CharacterChosen += chosen => player.Text = chosen;
-            var atGm = new TextBlock { Text = "Spawns appear where your GM stands right now. Your GM does not move.", Foreground = Tokens.TextSecondary, Margin = new Thickness(0, 0, 0, 6) };
+            var atGm = new TextBlock { Text = Loc.T(Str.GmSpawnPageSpawnsAppearWhereYourGm), Foreground = Tokens.TextSecondary, Margin = new Thickness(0, 0, 0, 6) };
             var nextToPlayer = new StackPanel { Spacing = 4 };
-            nextToPlayer.Children.Add(new TextBlock { Text = "Moves your GM next to the player first, then spawns where your GM stands.", Foreground = Tokens.TextSecondary });
+            nextToPlayer.Children.Add(new TextBlock { Text = Loc.T(Str.GmSpawnPageMovesYourGmNextTo), Foreground = Tokens.TextSecondary });
             nextToPlayer.Children.Add(GmKit.Line(
-                GmKit.Field("Player", player),
-                kit.Tool("Move my GM next to them", "teleport", checks => [checks.Text(player, "The character name")], primary: true)));
+                GmKit.Field(Loc.T(Str.GmSpawnPagePlayer), player),
+                kit.Tool(Loc.T(Str.GmSpawnPageMoveMyGmNextTo), "teleport", checks => [checks.Text(player, Loc.T(Str.GmAdminPagesTheCharacterName))], primary: true)));
             var onMap = new StackPanel { Spacing = 4 };
-            onMap.Children.Add(new TextBlock { Text = "Spawns appear at a random arrival point of the map. Your GM stays where he is.", Foreground = Tokens.TextSecondary });
+            onMap.Children.Add(new TextBlock { Text = Loc.T(Str.GmSpawnPageSpawnsAppearAtARandom), Foreground = Tokens.TextSecondary });
             onMap.Children.Add(_arrivalMap);
             var atCoordinates = new StackPanel { Spacing = 4 };
-            atCoordinates.Children.Add(new TextBlock { Text = "Spawns appear around these coordinates of the map (map 0 = your GM's map). Your GM stays where he is.", Foreground = Tokens.TextSecondary });
+            atCoordinates.Children.Add(new TextBlock { Text = Loc.T(Str.GmSpawnPageSpawnsAppearAroundTheseCoordinates), Foreground = Tokens.TextSecondary });
             atCoordinates.Children.Add(_coordinateMap);
-            atCoordinates.Children.Add(GmKit.Line(GmKit.Field("X", _x), GmKit.Field("Y", _y)));
+            atCoordinates.Children.Add(GmKit.Line(GmKit.Field("X", _x), GmKit.Field(Loc.T(Str.GmSpawnPageY), _y)));
             var places = new Control[] { atGm, nextToPlayer, onMap, atCoordinates };
-            var labels = new[] { "Where my GM stands", "Next to a player", "Random spot on a map", "At coordinates" };
+            var labels = new[] { Loc.T(Str.GmSpawnPageWhereMyGmStands), Loc.T(Str.GmSpawnPageNextToAPlayer), Loc.T(Str.GmSpawnPageRandomSpotOnAMap), Loc.T(Str.GmSpawnPageAtCoordinates) };
             var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 6) };
             var host = new ContentControl { Content = places[0] };
             for (var i = 0; i < labels.Length; i++)
             {
                 var index = i;
-                var chip = new ToggleButton { Content = labels[i], Height = 26, MinHeight = 0, Padding = new Thickness(10, 0), IsChecked = i == 0, VerticalContentAlignment = VerticalAlignment.Center, Foreground = Tokens.TextPrimary, FontSize = Tokens.FontSizeCaption };
+                var chip = new ToggleButton { Content = labels[i], Height = 22, MinHeight = 0, Padding = new Thickness(10, 0), IsChecked = i == 0, VerticalContentAlignment = VerticalAlignment.Center, Foreground = Tokens.TextPrimary, FontSize = Tokens.FontSizeCaption };
                 chip.Classes.Add("chip");
                 chip.Click += (_, _) =>
                 {
@@ -154,31 +155,31 @@ public static class GmSpawnPage
             }
 
             Section = GmKit.Section(
-                "Where",
-                "Choose where the monsters appear. The server can spawn on another map or at coordinates without moving your GM there.",
+                Loc.T(Str.GmSpawnPageWhere),
+                Loc.T(Str.GmSpawnPageChooseWhereTheMonstersAppear),
                 chips,
                 host,
-                GmKit.Line(kit.Tool("Where is my GM now?", "char-info", checks => [Gm(checks)])));
+                GmKit.Line(kit.Tool(Loc.T(Str.GmSpawnPageWhereIsMyGmNow), "char-info", checks => [Gm(checks)])));
         }
 
         public Border Section { get; }
 
         public IReadOnlyList<string> Arguments(GmChecks checks) => _chosen switch
         {
-            OnMap => [checks.Number(_arrivalMap.Id, "The map id", 1, 999)],
-            AtCoordinates => [checks.Number(_coordinateMap.Id, "The map id", 0, 999), checks.Number(_x, "X", 0, ushort.MaxValue), checks.Number(_y, "Y", 0, ushort.MaxValue)],
+            OnMap => [checks.Number(_arrivalMap.Id, Loc.T(Str.GmPlayersPageTheMapId), 1, 999)],
+            AtCoordinates => [checks.Number(_coordinateMap.Id, Loc.T(Str.GmPlayersPageTheMapId), 0, 999), checks.Number(_x, "X", 0, ushort.MaxValue), checks.Number(_y, Loc.T(Str.GmSpawnPageY), 0, ushort.MaxValue)],
             _ => [],
         };
 
         public IReadOnlyList<string> OriginalOrderArguments(GmChecks checks)
         {
-            checks.Require(_chosen != AtCoordinates, null, "The original order has no coordinates: choose \"Where my GM stands\" or \"Random spot on a map\".");
-            return _chosen == OnMap ? [checks.Number(_arrivalMap.Id, "The map id", 1, 999)] : [];
+            checks.Require(_chosen != AtCoordinates, null, Loc.T(Str.GmSpawnPageTheOriginalOrderHasNo));
+            return _chosen == OnMap ? [checks.Number(_arrivalMap.Id, Loc.T(Str.GmPlayersPageTheMapId), 1, 999)] : [];
         }
 
         private string Gm(GmChecks checks)
         {
-            checks.Require(_kit.Model.GameMaster is not null, null, "Connect first: your GM character is not known yet.");
+            checks.Require(_kit.Model.GameMaster is not null, null, Loc.T(Str.GmPlayersPageConnectFirstYourGmCharacter));
             return _kit.Model.GameMaster ?? "";
         }
     }

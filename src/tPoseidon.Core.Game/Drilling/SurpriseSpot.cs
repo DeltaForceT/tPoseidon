@@ -29,6 +29,10 @@ public sealed class SurpriseSpot
 
 public static class SurpriseSpotRules
 {
+    public const ushort PositionRequest = 0x040B;
+    public const ushort PositionRequestKey = 0x1392;
+    public const int PositionCell = 16;
+
     public const int PickAttempts = 4;
     public const int TeleportMapEffect = 44;
     public const int TreasureMapEffect = 43;
@@ -100,5 +104,21 @@ public static class SurpriseSpotRules
             if (pick < cumulative) return destination;
         }
         return row.Destinations[^1];
+    }
+
+    public static byte[] PositionFrame(SurpriseSpot? spot, int playerX, int playerY)
+    {
+        var w = new System.IO.MemoryStream(10);
+        void Put(int value)
+        {
+            w.WriteByte((byte)value);
+            w.WriteByte((byte)(value >> 8));
+        }
+        Put(spot?.Zone ?? 0);
+        Put((spot?.X ?? 0) / PositionCell);
+        Put((spot?.Y ?? 0) / PositionCell);
+        Put(spot is null ? 0 : (short)playerX / PositionCell);
+        Put(spot is null ? 0 : (short)playerY / PositionCell);
+        return w.ToArray();
     }
 }

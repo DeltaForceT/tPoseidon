@@ -187,7 +187,13 @@ public static class GroundItemFrames
         return w.ToArray();
     }
 
-    public static byte[] CrazyBang(ushort diggerEntityId, IReadOnlyList<(FieldItem Item, ushort FromX, ushort FromY)> items, bool couple)
+    public static byte[] CrazyBang(ushort diggerEntityId, IReadOnlyList<(FieldItem Item, ushort FromX, ushort FromY)> items, bool couple) =>
+        BangBody(diggerEntityId, items, couple, withCouple: true);
+
+    public static byte[] GameMasterBang(ushort diggerEntityId, IReadOnlyList<(FieldItem Item, ushort FromX, ushort FromY)> items) =>
+        BangBody(diggerEntityId, items, false, withCouple: false);
+
+    private static byte[] BangBody(ushort diggerEntityId, IReadOnlyList<(FieldItem Item, ushort FromX, ushort FromY)> items, bool couple, bool withCouple)
     {
         ArgumentNullException.ThrowIfNull(items);
         var w = new PacketWriter(7 + items.Count * (DroppedSize + RareItemExtraBytes));
@@ -202,7 +208,7 @@ public static class GroundItemFrames
             w.WriteUInt16(item.Y);
             WriteResting(w, item);
         }
-        w.WriteByte(couple ? (byte)1 : (byte)0);
+        if (withCouple) w.WriteByte(couple ? (byte)1 : (byte)0);
         return w.ToArray();
     }
 

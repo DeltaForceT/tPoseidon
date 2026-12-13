@@ -88,7 +88,8 @@ public sealed class BubbleWindow : Window
         _preferences = preferences ?? throw new ArgumentNullException(nameof(preferences));
         _groups = groups ?? throw new ArgumentNullException(nameof(groups));
         _openLogs = openLogs ?? throw new ArgumentNullException(nameof(openLogs));
-        Title = "tPoseidon quick access";
+        Title = Loc.T(Str.BubbleWindowTposeidonQuickAccess);
+        LocBinding.Attach(this);
         SystemDecorations = SystemDecorations.None;
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
@@ -356,7 +357,7 @@ public sealed class BubbleWindow : Window
             _ => Tokens.TextMuted,
         };
         _face.SetStatus(((ISolidColorBrush)brush).Color, _state != BubbleState.Stopped);
-        ToolTip.SetTip(_body, _host.IsSetUp ? BubbleStatus.Describe(_state, _host.Services) : "Not set up yet");
+        ToolTip.SetTip(_body, _host.IsSetUp ? BubbleStatus.Describe(_state, _host.Services) : Loc.T(Str.BubbleWindowNotSetUpYet));
         UpdateEnabled();
     }
 
@@ -649,7 +650,7 @@ public sealed class BubbleWindow : Window
         }
         catch (Exception ex)
         {
-            LogHub.Write(LogHub.PanelSource, LogLevel.Error, $"The quick access button \"{tool.Id}\" failed: {ex.Message}");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Error, Loc.F(Str.BubbleWindowTheQuickAccessButtonFailed, tool.Id, ex.Message));
             button.EndBusy();
             button.Fail();
             return;

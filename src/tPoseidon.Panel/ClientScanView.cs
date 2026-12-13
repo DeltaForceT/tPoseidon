@@ -9,17 +9,17 @@ namespace tPoseidon.Panel;
 public sealed class ClientScanView : StackPanel
 {
     private const double RowSpacing = 6;
-    private const double ButtonHeight = 28;
+    private const double ButtonHeight = 22;
 
     private readonly ClientScanModel _model;
     private readonly Banner _summary = new();
     private readonly Banner _notice = new();
     private readonly StackPanel _general = new() { Spacing = RowSpacing };
     private readonly StackPanel _maps = new() { Spacing = RowSpacing };
-    private readonly Button _fixAll = Action("Fix", "primary");
-    private readonly Button _restore = Action("Restore originals", "secondary");
-    private readonly Button _scanAgain = Action("Scan again", "secondary");
-    private readonly TextBlock _busy = new() { Text = "Scanning the client...", Foreground = Tokens.TextSecondary, FontSize = Tokens.FontSizeCaption };
+    private readonly Button _fixAll = Action(Loc.T(Str.ClientScanViewFix), "primary");
+    private readonly Button _restore = Action(Loc.T(Str.ClientScanViewRestoreOriginals), "secondary");
+    private readonly Button _scanAgain = Action(Loc.T(Str.ClientScanViewScanAgain), "secondary");
+    private readonly TextBlock _busy = new() { Text = Loc.T(Str.ClientScanViewScanningTheClient), Foreground = Tokens.TextSecondary, FontSize = Tokens.FontSizeCaption };
 
     public ClientScanView(ClientScanModel model)
     {
@@ -72,7 +72,7 @@ public sealed class ClientScanView : StackPanel
             return;
         }
 
-        _summary.Show(Kind(report), report.Blocking ? "The client has problems." : report.Warnings > 0 ? "The client works, with warnings." : "The client has what the emulator needs.", report.Summary);
+        _summary.Show(Kind(report), report.Blocking ? Loc.T(Str.ClientScanViewTheClientHasProblems) : report.Warnings > 0 ? Loc.T(Str.ClientScanViewTheClientWorksWithWarnings) : Loc.T(Str.ClientScanViewTheClientHasWhatThe), report.Summary);
         foreach (var finding in report.General)
         {
             _general.Children.Add(Row(finding, report));
@@ -129,7 +129,7 @@ public sealed class ClientScanView : StackPanel
         dock.Children.Add(icon);
         if (finding.FixId is { } fixId && finding.Status != ScanStatus.Pass && report.FixTitles.ContainsKey(fixId))
         {
-            var fix = Action("Fix", "secondary");
+            var fix = Action(Loc.T(Str.ClientScanViewFix), "secondary");
             fix.Margin = new Thickness(8, 0, 0, 0);
             fix.VerticalAlignment = VerticalAlignment.Top;
             fix.IsEnabled = !_model.Busy;

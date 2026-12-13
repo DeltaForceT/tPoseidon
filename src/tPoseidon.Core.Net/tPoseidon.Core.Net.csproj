@@ -6,6 +6,7 @@
     <ProjectReference Include="..\tPoseidon.Core.Data\tPoseidon.Core.Data.csproj" />
     <ProjectReference Include="..\tPoseidon.Core.LibConfig\tPoseidon.Core.LibConfig.csproj" />
     <ProjectReference Include="..\tPoseidon.Core.Game\tPoseidon.Core.Game.csproj" />
+    <ProjectReference Include="..\tPoseidon.Core.Content\tPoseidon.Core.Content.csproj" />
   </ItemGroup>
 
   <ItemGroup>

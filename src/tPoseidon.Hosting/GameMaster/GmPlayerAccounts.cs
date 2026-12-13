@@ -50,11 +50,11 @@ public static class GmPlayerAccounts
         ArgumentNullException.ThrowIfNull(username);
         if (username.Length == 0)
         {
-            return "The account name cannot be empty.";
+            return Loc.T(HostStr.HostGmPlayerAccountsTheAccountNameCannotBe);
         }
 
         return Encoding.UTF8.GetByteCount(username) > LoginRequestPacket.UsernameFieldBytes
-            ? string.Create(CultureInfo.InvariantCulture, $"The account name can be at most {LoginRequestPacket.UsernameFieldBytes} bytes: the game client cannot send a longer one at login.")
+            ? Loc.F(HostStr.HostGmPlayerAccountsTheAccountNameCanBe, LoginRequestPacket.UsernameFieldBytes)
             : null;
     }
 
@@ -63,11 +63,11 @@ public static class GmPlayerAccounts
         ArgumentNullException.ThrowIfNull(password);
         if (password.Length == 0)
         {
-            return "The password cannot be empty.";
+            return Loc.T(HostStr.HostGmPlayerAccountsThePasswordCannotBeEmpty);
         }
 
         return Encoding.UTF8.GetByteCount(password) > LoginRequestPacket.PasswordFieldBytes
-            ? string.Create(CultureInfo.InvariantCulture, $"The password can be at most {LoginRequestPacket.PasswordFieldBytes} bytes: the game client cannot send a longer one at login.")
+            ? Loc.F(HostStr.HostGmPlayerAccountsThePasswordCanBeAt, LoginRequestPacket.PasswordFieldBytes)
             : null;
     }
 
@@ -83,11 +83,11 @@ public static class GmPlayerAccounts
 
         if (book.Exists(name))
         {
-            return Refuse($"There is already an account named '{name}'. Use the password function to change its password.");
+            return Refuse(Loc.F(HostStr.HostGmPlayerAccountsThereIsAlreadyAnAccount, name));
         }
 
         book.Create(name, password);
-        return new GmOutcome(GmOutcome.Done, [$"Created account '{name}'. The player logs in to the game with it."]);
+        return new GmOutcome(GmOutcome.Done, [Loc.F(HostStr.HostGmPlayerAccountsCreatedAccountThePlayerLogs, name)]);
     }
 
     public static GmOutcome SetPassword(IPlayerAccountBook book, string username, string password)
@@ -101,15 +101,15 @@ public static class GmPlayerAccounts
         }
 
         return book.SetPassword(name, password)
-            ? new GmOutcome(GmOutcome.Done, [$"Changed the password of account '{name}'."])
-            : Refuse($"There is no account named '{name}'.");
+            ? new GmOutcome(GmOutcome.Done, [Loc.F(HostStr.HostGmPlayerAccountsChangedThePasswordOfAccount, name)])
+            : Refuse(Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, name));
     }
 
     public static GmOutcome List(IPlayerAccountBook book)
     {
         ArgumentNullException.ThrowIfNull(book);
         var accounts = book.List();
-        var lines = new List<string> { accounts.Count == 0 ? "There are no accounts." : string.Create(CultureInfo.InvariantCulture, $"{accounts.Count} accounts:") };
+        var lines = new List<string> { accounts.Count == 0 ? Loc.T(HostStr.HostGmPlayerAccountsThereAreNoAccounts) : Loc.F(HostStr.HostGmPlayerAccountsAccounts, accounts.Count) };
         lines.AddRange(accounts.Select(Describe));
         return new GmOutcome(GmOutcome.Done, lines);
     }
@@ -129,7 +129,7 @@ public static class GmPlayerAccounts
         }
 
         var created = account.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        return $"  {account.Username} · created {created}{(markers.Count == 0 ? string.Empty : " · " + string.Join(", ", markers))}";
+        return Loc.F(HostStr.HostGmPlayerAccountsCreated, account.Username, created, (markers.Count == 0 ? string.Empty : " · " + string.Join(", ", markers)));
     }
 
     private static GmOutcome Refuse(string line) => new(GmOutcome.NotDone, [line], Refused: true);

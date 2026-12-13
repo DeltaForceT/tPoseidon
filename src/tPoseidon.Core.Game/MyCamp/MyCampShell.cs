@@ -44,8 +44,11 @@ public static class MyCampRules
     public const byte EnterOxQuizFloor = 0x0F;
     public const byte EnterBanned = 0x10;
 
-    public const byte CloseReasonSave = 1;
+    public const byte CloseReasonNone = 0;
+    public const byte CloseReasonOwnerRequest = 1;
+    public const byte CloseReasonGameMaster = 2;
     public const byte KickReasonModeChange = 3;
+    public const byte CloseReasonOwnerLogout = 4;
 
     public const byte HouseFlagState = 1;
     public const byte HouseFlagChat = 2;

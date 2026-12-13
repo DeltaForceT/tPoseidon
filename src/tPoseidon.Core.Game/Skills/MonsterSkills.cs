@@ -66,6 +66,9 @@ public static class MonsterSkills
     public const int FrozenCondition = 1;
     public const int BoundCondition = 0xA;
     public const int MovementBlockingCondition = 1;
+
+    public static bool StopsWalk(int playerCondition) =>
+        playerCondition is StunnedCondition or ParalysedCondition or FrozenCondition or BoundCondition or FearCondition;
     public const int SkillBlockingCondition = 8;
     public const int ItemBlockingCondition = 4;
     public const int NormalAttackBlockingCondition = 2;
@@ -217,7 +220,10 @@ public static class MonsterSkills
 
     public static long PoisonDamage(long amount, long hp) => hp > PoisonFloorHp ? Math.Min(amount, hp - PoisonFloorHp) : 0;
 
-    public static bool PoisonStrikeDue(int elapsedMs, int strikes, int periodMs) => elapsedMs >= PoisonFirstMs + strikes * periodMs;
+    public static bool PoisonStrikeDue(int elapsedMs, int lastStrikeAtMs, int strikes, int periodMs, int durationMs) =>
+        elapsedMs < durationMs && (strikes == 0 ? elapsedMs >= PoisonFirstMs : elapsedMs - lastStrikeAtMs >= periodMs);
+
+    public static float PoisonPeriodOf(float delaySeconds) => (float)Math.Truncate((double)delaySeconds * 1000.0);
 
     public static bool Castable(int actionId, int level) => level is >= LowestLevel and <= HighestLevel && IsBuilt(actionId);
 

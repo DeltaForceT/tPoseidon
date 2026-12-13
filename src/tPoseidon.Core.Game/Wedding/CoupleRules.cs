@@ -75,6 +75,15 @@ public static class CoupleRules
     public const int CheckMarriageOption = 235;
 
     public const int SkillAlreadyKnown = 2;
+    public const int SkillLearnedResult = 1;
+    public const int LinkDownClosesDialog = int.MinValue;
+
+    public static int? LinkDownResult(int functionId) => functionId switch
+    {
+        MakeCouple or BrokenCouple or BrokenMarriage => 1,
+        CheckMarriageState or ExchangeMarriage or OpenMarriageRoom or OpenMarriageBoard or CheckCoupleSkill or CheckMarriageOption => LinkDownClosesDialog,
+        _ => null,
+    };
 
     public const uint InfoMissingCode = 1;
     public const uint PointsOutOfRangeCode = 2;

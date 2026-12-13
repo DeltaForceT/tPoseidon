@@ -28,7 +28,7 @@ public sealed class FortuneHandler : IInterServerHandler
         {
             try
             {
-                if (FortuneMessages.DecodeInfo(charUid, frame.Body) is { } info) _store.Update(info);
+                _store.Update(FortuneMessages.DecodeUpdate(frame.Body));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

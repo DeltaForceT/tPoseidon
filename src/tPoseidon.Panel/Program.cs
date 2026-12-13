@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -40,9 +41,9 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
-        RequestedThemeVariant = ThemeVariant.Dark;
+        RequestedThemeVariant = ThemeVariant.Light;
         Styles.Add(new FluentTheme());
-        Skins.Register(Styles);
+        GameSkin.Register(Styles);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -50,64 +51,123 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var options = LaunchOptions.Current;
+            Loc.Register(typeof(App).Assembly);
+            Loc.Register(typeof(GameSkin).Assembly);
             var preferences = PanelPreferences.Load(out var problem);
-            Motion.Shared.SetReduced(preferences.ReduceAnimations || options.Reduce);
-            var host = new PanelHost(InstallPaths.Resolve(options.Home));
-            var main = new MainWindow(host, preferences);
-            var bubble = new BubbleShell(main, host, preferences);
-            main.FirstShown += bubble.Start;
-            main.Closed += (_, _) =>
+            if (options.Language is { } language && language != preferences.Language)
             {
-                bubble.Retire();
-                desktop.Shutdown();
-            };
-            void AfterIntro()
-            {
-                if (problem is not null)
-                {
-                    LogHub.Write(LogHub.PanelSource, LogLevel.Warn, problem);
-                }
-
-                if (options.Setup || !host.IsSetUp)
-                {
-                    main.OpenSetup();
-                }
-                else
-                {
-                    main.ShowWhatsNewIfDue();
-                }
+                preferences.Language = language;
+                preferences.TrySave();
             }
 
+            Loc.SetLanguage(Loc.Resolve(preferences.Language));
+            PanelFonts.Follow();
+            Motion.Shared.SetReduced(preferences.ReduceAnimations || options.Reduce);
+            var host = new PanelHost(InstallPaths.Resolve(options.Home));
             host.Reload();
-
-            if (Motion.Shared.Reduced || options.NoSplash)
+            if (options.FirstSetup && !host.IsSetUp)
             {
-                main.FirstShown += AfterIntro;
-                desktop.MainWindow = main;
+                desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                FirstSetup(desktop, host, () => OpenPanel(desktop, host, preferences, problem, start: true));
             }
             else
             {
-                var splash = new SplashWindow(_ => desktop.MainWindow = main);
-                splash.Closed += (_, _) => AfterIntro();
-                splash.Bind(main);
-                splash.PlaceOverScreenCenter();
-                splash.Opened += (_, _) =>
-                {
-                    main.Show();
-                    splash.Activate();
-                    splash.Aim();
-                };
-                desktop.MainWindow = splash;
+                OpenPanel(desktop, host, preferences, problem, start: false);
             }
         }
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    private static void FirstSetup(IClassicDesktopStyleApplicationLifetime desktop, PanelHost host, Action open)
+    {
+        var setup = new SetupWindow(host.Paths, installer: true) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var opened = false;
+        setup.Completed += start =>
+        {
+            if (start)
+            {
+                opened = true;
+                host.Reload();
+                open();
+            }
+        };
+        setup.Closed += (_, _) =>
+        {
+            if (!opened)
+            {
+                desktop.Shutdown();
+            }
+        };
+        desktop.MainWindow = setup;
+    }
+
+    private static void OpenPanel(IClassicDesktopStyleApplicationLifetime desktop, PanelHost host, PanelPreferences preferences, string? problem, bool start)
+    {
+        var options = LaunchOptions.Current;
+        var running = desktop.MainWindow is not null;
+        var main = new MainWindow(host, preferences);
+        var bubble = new BubbleShell(main, host, preferences);
+        main.FirstShown += bubble.Start;
+        main.Closed += (_, _) =>
+        {
+            bubble.Retire();
+            desktop.Shutdown();
+        };
+        void AfterIntro()
+        {
+            if (problem is not null)
+            {
+                LogHub.Write(LogHub.PanelSource, LogLevel.Warn, problem);
+            }
+
+            if (start)
+            {
+                _ = main.Tools.StartAllAsync();
+            }
+            else if (options.Setup || !host.IsSetUp)
+            {
+                main.OpenSetup();
+            }
+            else
+            {
+                main.ShowWhatsNewIfDue();
+            }
+        }
+
+        if (options.NoSplash)
+        {
+            main.FirstShown += AfterIntro;
+            desktop.MainWindow = main;
+            if (running)
+            {
+                main.Show();
+            }
+        }
+        else
+        {
+            var splash = new IntroWindow(_ => desktop.MainWindow = main);
+            splash.Closed += (_, _) => AfterIntro();
+            splash.Bind(main);
+            splash.PlaceOverScreenCenter();
+            splash.Opened += (_, _) =>
+            {
+                main.Show();
+                splash.Activate();
+                splash.Aim();
+            };
+            desktop.MainWindow = splash;
+            if (running)
+            {
+                splash.Show();
+            }
+        }
+    }
 }
 
-public sealed record LaunchOptions(string? Home, bool Setup, bool NoSplash, bool Reduce, string? Problem)
+public sealed record LaunchOptions(string? Home, bool Setup, bool NoSplash, bool Reduce, string? Problem, bool FirstSetup = false, string? Language = null)
 {
-    public const string Usage = "Usage: tPoseidon.Panel [--home <folder>] [--setup] [--no-splash] [--reduce-animations]";
+    public static string Usage => Loc.T(Str.ProgramUsageTposeidonPanelHomeFolder);
 
     public static LaunchOptions Current { get; set; } = new(null, false, false, false, null);
 
@@ -115,7 +175,8 @@ public sealed record LaunchOptions(string? Home, bool Setup, bool NoSplash, bool
     {
         ArgumentNullException.ThrowIfNull(args);
         string? home = null;
-        bool setup = false, noSplash = false, reduce = false;
+        string? language = null;
+        bool setup = false, noSplash = false, reduce = false, firstSetup = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -126,6 +187,12 @@ public sealed record LaunchOptions(string? Home, bool Setup, bool NoSplash, bool
                 case "--setup":
                     setup = true;
                     break;
+                case "--first-setup":
+                    firstSetup = true;
+                    break;
+                case "--language" when i + 1 < args.Length && Loc.IsKnown(args[i + 1]):
+                    language = args[++i];
+                    break;
                 case "--no-splash":
                     noSplash = true;
                     break;
@@ -133,10 +200,10 @@ public sealed record LaunchOptions(string? Home, bool Setup, bool NoSplash, bool
                     reduce = true;
                     break;
                 default:
-                    return new LaunchOptions(null, false, false, false, $"Unknown option '{args[i]}'.");
+                    return new LaunchOptions(null, false, false, false, Loc.F(Str.ProgramUnknownOption, args[i]));
             }
         }
 
-        return new LaunchOptions(home, setup, noSplash, reduce, null);
+        return new LaunchOptions(home, setup, noSplash, reduce, null, firstSetup, language);
     }
 }

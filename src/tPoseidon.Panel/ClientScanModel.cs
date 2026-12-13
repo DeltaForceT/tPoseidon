@@ -42,23 +42,23 @@ public sealed class ClientScanModel
 
     public async Task FixAsync(IReadOnlyCollection<string>? fixIds)
     {
-        var context = _context ?? throw new InvalidOperationException("Scan the client folder first.");
+        var context = _context ?? throw new InvalidOperationException(Loc.T(Str.ClientScanModelScanTheClientFolderFirst));
         await RunAsync(() => Task.Run(() =>
         {
             var results = _scanner.Fix(context, fixIds);
             Refresh(context);
-            Notice = Describe(results, "Nothing needed fixing.");
+            Notice = Describe(results, Loc.T(Str.ClientScanModelNothingNeededFixing));
         })).ConfigureAwait(true);
     }
 
     public async Task RestoreAsync()
     {
-        var context = _context ?? throw new InvalidOperationException("Scan the client folder first.");
+        var context = _context ?? throw new InvalidOperationException(Loc.T(Str.ClientScanModelScanTheClientFolderFirst));
         await RunAsync(() => Task.Run(() =>
         {
             var results = _scanner.Restore(context);
             Refresh(context);
-            Notice = Describe(results, "There is nothing to restore.");
+            Notice = Describe(results, Loc.T(Str.ClientScanModelThereIsNothingToRestore));
         })).ConfigureAwait(true);
     }
 
@@ -84,12 +84,12 @@ public sealed class ClientScanModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notice = new ClientScanNotice(BannerKind.Error, "The client folder could not be read.", ex.Message);
+            Notice = new ClientScanNotice(BannerKind.Error, Loc.T(Str.ClientScanModelTheClientFolderCouldNot), ex.Message);
         }
         catch (Exception ex)
         {
-            LogHub.Write(LogHub.PanelSource, LogLevel.Error, $"Client scan: {ex}");
-            Notice = new ClientScanNotice(BannerKind.Error, "The client check stopped with an error.", $"{ex.Message} The full error is in the panel log. Fixes listed after this one did not run.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Error, Loc.F(Str.ClientScanModelClientScan, ex));
+            Notice = new ClientScanNotice(BannerKind.Error, Loc.T(Str.ClientScanModelTheClientCheckStoppedWith), Loc.F(Str.ClientScanModelTheFullErrorIsIn, ex.Message));
         }
         finally
         {
@@ -100,6 +100,6 @@ public sealed class ClientScanModel
 
     private static ClientScanNotice Describe(IReadOnlyList<FixResult> results, string nothing) =>
         results.Any(result => result.Outcome.Changed)
-            ? new ClientScanNotice(BannerKind.Success, "Done", string.Join(Environment.NewLine, results.Where(result => result.Outcome.Changed).Select(result => result.Outcome.Message)))
+            ? new ClientScanNotice(BannerKind.Success, Loc.T(Str.ClientScanModelDone), string.Join(Environment.NewLine, results.Where(result => result.Outcome.Changed).Select(result => result.Outcome.Message)))
             : new ClientScanNotice(BannerKind.Info, nothing, null);
 }

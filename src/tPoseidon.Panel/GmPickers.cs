@@ -7,19 +7,19 @@ namespace tPoseidon.Panel;
 
 public static class GmPickers
 {
-    public const string AnyCategory = "Any category";
-    public const string AnyTable = "Any table";
-    public const string AnyMap = "Any map";
-    public const string MyCampCategory = "My Camp";
+    public static string AnyCategory => Loc.T(Str.GmPickersAnyCategory);
+    public static string AnyTable => Loc.T(Str.GmPickersAnyTable);
+    public static string AnyMap => Loc.T(Str.GmPickersAnyMap);
+    public static string MyCampCategory => Loc.T(Str.GmBlocksPageMyCamp);
 
-    public static GmPicker Map(GmModel model, string idLabel = "Map id") =>
-        new(model, "maps", idLabel, (catalog, text) => catalog.FindMaps(text).Select(map => new GmPick(Text(map.Id), $"{map.Name} ({map.Id})")), false);
+    public static GmPicker Map(GmModel model, string? idLabel = null) =>
+        new(model, Loc.T(Str.GmPickersSearchMaps), idLabel ?? Loc.T(Str.GmPickersMapId), (catalog, text) => catalog.FindMaps(text).Select(map => new GmPick(Text(map.Id), $"{map.Name} ({map.Id})")), false);
 
     public static GmPicker Npc(GmModel model) =>
-        new(model, "NPCs", "NPC type", (catalog, text) => catalog.FindNpcs(text).Select(npc => new GmPick(Text(npc.Type), $"{npc.Name} · type {npc.Type}", Sprite(npc.Picture))), true);
+        new(model, Loc.T(Str.GmPickersSearchNpcs), Loc.T(Str.GmPickersNpcType), (catalog, text) => catalog.FindNpcs(text).Select(npc => new GmPick(Text(npc.Type), Loc.F(Str.GmPickersType, npc.Name, npc.Type), Sprite(npc.Picture))), true);
 
     public static GmPicker Skill(GmModel model) =>
-        new(model, "skills", "Skill id", (catalog, text) => catalog.FindSkills(text).Select(skill => new GmPick(Text(skill.Id), $"{skill.Name} · {skill.Id} · up to level {skill.MaxLevel}", SkillIcon(skill))), true);
+        new(model, Loc.T(Str.GmPickersSearchSkills), Loc.T(Str.GmPickersSkillId), (catalog, text) => catalog.FindSkills(text).Select(skill => new GmPick(Text(skill.Id), Loc.F(Str.GmPickersUpToLevel, skill.Name, skill.Id, skill.MaxLevel), SkillIcon(skill))), true);
 
     public static GmPicker Item(GmModel model)
     {
@@ -28,8 +28,8 @@ public static class GmPickers
         GmPicker? picker = null;
         picker = new GmPicker(
             model,
-            "items",
-            "Item id",
+            Loc.T(Str.GmPickersSearchItems),
+            Loc.T(Str.GmPickersItemId),
             (catalog, text) => catalog
                 .FindItems(
                     text,
@@ -37,8 +37,8 @@ public static class GmPickers
                     category.SelectedIndex > 0 ? ItemCategories.All[category.SelectedIndex - 1].Id : null)
                 .Select(item => new GmPick(Text(item.Id), $"{item.Name} · {item.Id} · {item.Table}", Icon(item.Definition), () => catalog.DescribeItem(item))),
             true,
-            GmKit.Field("Category", category),
-            GmKit.Field("Game data table", table));
+            GmKit.Field(Loc.T(Str.GmPickersCategory), category),
+            GmKit.Field(Loc.T(Str.GmPickersGameDataTable), table));
         category.SelectionChanged += (_, _) => picker.Restart();
         table.SelectionChanged += (_, _) => picker.Restart();
         return picker;
@@ -52,10 +52,10 @@ public static class GmPickers
         GmPicker? picker = null;
         picker = new GmPicker(
             model,
-            "items",
-            "Item id",
+            Loc.T(Str.GmPickersSearchItems),
+            Loc.T(Str.GmPickersItemId),
             (catalog, text) => Camp()
-                ? catalog.FindCampItems(text).Select(item => new GmPick(Text(item.Id), $"{item.Name} · {item.Id} · My Camp", CampIcon(item), () => ItemDetailBuilder.Build(item)))
+                ? catalog.FindCampItems(text).Select(item => new GmPick(Text(item.Id), Loc.F(Str.GmPickersMyCamp, item.Name, item.Id), CampIcon(item), () => ItemDetailBuilder.Build(item)))
                 : catalog
                     .FindItems(
                         text,
@@ -63,8 +63,8 @@ public static class GmPickers
                         category.SelectedIndex > 0 ? ItemCategories.All[category.SelectedIndex - 1].Id : null)
                     .Select(item => new GmPick(Text(item.Id), $"{item.Name} · {item.Id} · {item.Table}", Icon(item.Definition), () => catalog.DescribeItem(item))),
             true,
-            GmKit.Field("Category", category),
-            GmKit.Field("Game data table", table));
+            GmKit.Field(Loc.T(Str.GmPickersCategory), category),
+            GmKit.Field(Loc.T(Str.GmPickersGameDataTable), table));
         var result = new GmGiveItemPicker(picker, Camp);
         category.SelectionChanged += (_, _) =>
         {
@@ -78,15 +78,15 @@ public static class GmPickers
 
     public static GmPicker Monster(GmModel model)
     {
-        var minimum = GmKit.Box("from", 56, "1");
-        var maximum = GmKit.Box("to", 56, "999");
-        var map = new ComboBox { Height = 28, MinHeight = 0, Width = 190, FontSize = Tokens.FontSizeBody, ItemsSource = new[] { AnyMap }, SelectedIndex = 0 };
+        var minimum = GmKit.Box(Loc.T(Str.GmPickersFrom), 56, "1");
+        var maximum = GmKit.Box(Loc.T(Str.GmPickersTo), 56, "999");
+        var map = new ComboBox { Height = 22, MinHeight = 0, Width = 190, FontSize = Tokens.FontSizeBody, ItemsSource = new[] { AnyMap }, SelectedIndex = 0 };
         IReadOnlyList<CatalogMap> maps = [];
         GmPicker? picker = null;
         picker = new GmPicker(
             model,
-            "monsters",
-            "Monster type",
+            Loc.T(Str.GmPickersSearchMonsters),
+            Loc.T(Str.GmPickersMonsterType),
             (catalog, text) =>
             {
                 if (maps.Count == 0 && catalog.Maps.Count > 0)
@@ -100,11 +100,11 @@ public static class GmPickers
                 var high = int.TryParse(maximum.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var to) ? to : int.MaxValue;
                 ushort? onMap = map.SelectedIndex > 0 && map.SelectedIndex <= maps.Count ? maps[map.SelectedIndex - 1].Id : null;
                 return catalog.FindMonsters(text, low, high, onMap)
-                    .Select(monster => new GmPick(Text(monster.Type), $"{monster.Name} · Lv {monster.Level}{(monster.Boss ? " · boss" : "")} · type {monster.Type}", Sprite(monster.Picture)));
+                    .Select(monster => new GmPick(Text(monster.Type), Loc.F(Str.GmPickersLvType, monster.Name, monster.Level, (monster.Boss ? Loc.T(Str.GmPickersBoss) : ""), monster.Type), Sprite(monster.Picture)));
             },
             true,
-            GmKit.Field("Level", Range(minimum, maximum)),
-            GmKit.Field("Lives on", map));
+            GmKit.Field(Loc.T(Str.GmPickersLevel), Range(minimum, maximum)),
+            GmKit.Field(Loc.T(Str.GmPickersLivesOn), map));
         minimum.TextChanged += (_, _) => picker.Restart();
         maximum.TextChanged += (_, _) => picker.Restart();
         map.SelectionChanged += (_, _) => picker.Restart();
@@ -126,7 +126,7 @@ public static class GmPickers
     {
         var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4 };
         row.Children.Add(minimum);
-        row.Children.Add(new TextBlock { Text = "to", Foreground = Tokens.TextMuted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = Loc.T(Str.GmPickersTo), Foreground = Tokens.TextMuted, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         row.Children.Add(maximum);
         return row;
     }

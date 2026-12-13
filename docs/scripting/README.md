@@ -19,7 +19,7 @@ Four complete examples are in [`examples/`](examples/): a greeter NPC with a men
 ## A first script
 
 ```
-npc "Welcome Guide" sprite 1301 map 1 at 120, 340 face south {
+npc "Welcome Guide" sprite 1300 map 1 at 120, 340 face south {
     mes "Hello, " + name() + "!";
     menu {
         "Tell me more" {
@@ -33,7 +33,7 @@ npc "Welcome Guide" sprite 1301 map 1 at 120, 340 face south {
 }
 ```
 
-This places a new NPC on map 1 at x=120, y=340, using the NPC model with type id 1301. Talking to it shows the text and the menu.
+This places a new NPC on map 1 at x=120, y=340, using the NPC model with type id 1300. Talking to it shows the text and the menu.
 
 ## Language reference
 
@@ -106,7 +106,7 @@ Text in dialogs is plain ASCII. Characters outside it are shown as `?`, and a ba
 **`npc`** adds a new NPC. All of `sprite`, `map` and `at` are required; `face` is optional (`north`, `northeast`, `east`, `southeast`, `south`, `southwest`, `west`, `northwest` or a number of degrees).
 
 ```
-npc "Name" sprite 1301 map 1 at 120, 340 face south { ...dialog... }
+npc "Name" sprite 1300 map 1 at 120, 340 face south { ...dialog... }
 ```
 
 The NPC appears for players on that map, including when you reload the scripts. The facing is stored with the NPC but is not part of the spawn frame we send, so the client's own idle facing applies.
@@ -225,6 +225,8 @@ Numbers, text and time:
 | 268, 269 | ghost exchange |
 | 273 to 275 | soul windows |
 | 20, 22, 175 | compound, exchange shop and VIP shop; give the table name as a second argument, for example `npcfunc(22, "TableName")`, using a table name from your game data |
+
+`openshop(npcType)` opens the shop of the seller NPC with that NPC type placed on the player's map (the same shop the client opens when the seller is clicked). The dialog ends and the shop window opens. The seller must exist in the map's shop table; if it does not, nothing opens.
 
 Functions that depend on the original NPC's own data (quest check and accept, teleport lists, job checks) are not available from scripts; script your own logic with variables instead.
 

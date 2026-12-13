@@ -27,6 +27,9 @@ public sealed class GuildRankBonus
     public GuildBonusStanding? StandingOf(GuildRecord? guild) =>
         guild is not null && HoldsBonusRank(guild) ? new GuildBonusStanding(guild.GuildRanking, RatioFor(guild.GuildRanking)) : null;
 
+    public GuildBonusStanding? StandingOfRank(uint? rank) =>
+        rank is { } held && held is >= FirstBonusRank and <= LastBonusRank ? new GuildBonusStanding((int)held, RatioFor((int)held)) : null;
+
     public static bool Changed(GuildBonusStanding? standing, float storedRatio) =>
         standing is { } held ? held.Ratio != storedRatio : storedRatio != 0f;
 

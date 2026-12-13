@@ -1,7 +1,16 @@
+using System.Collections.Concurrent;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Monsters;
+
+public enum BossAreaEventKind
+{
+    Spawned,
+    Killed,
+}
+
+public readonly record struct BossAreaEvent(BossAreaEventKind Kind, ushort MapId, ushort InstanceKey, bool PerInstance);
 
 public sealed class BossSpawnCycle
 {
@@ -13,6 +22,7 @@ public sealed class BossSpawnCycle
     private readonly object _gate = new();
     private readonly Dictionary<(ushort MapId, ushort InstanceKey), Zone> _zones = new();
     private readonly HashSet<(ushort MapId, ushort Room)> _held = new();
+    private readonly ConcurrentQueue<BossAreaEvent> _areaEvents = new();
 
     public BossSpawnCycle(MonsterManager monsters, IMonsterParamLookup catalog, Random? rng = null)
     {
@@ -22,6 +32,8 @@ public sealed class BossSpawnCycle
         _catalog = catalog;
         _rng = rng ?? new Random();
     }
+
+    public bool TryTakeAreaEvent(out BossAreaEvent areaEvent) => _areaEvents.TryDequeue(out areaEvent);
 
     public IReadOnlyCollection<ushort> MapIds
     {
@@ -102,6 +114,7 @@ public sealed class BossSpawnCycle
                     slot.Spawned = true;
                     born.Add(monster);
                 }
+                _areaEvents.Enqueue(new BossAreaEvent(BossAreaEventKind.Spawned, mapId, instanceKey, zone.PerInstance));
             }
         }
         return born;
@@ -116,7 +129,7 @@ public sealed class BossSpawnCycle
         }
     }
 
-    public void Release(MonsterEntity monster)
+    public void Release(MonsterEntity monster, bool killed = false)
     {
         ArgumentNullException.ThrowIfNull(monster);
         lock (_gate)
@@ -126,6 +139,7 @@ public sealed class BossSpawnCycle
             {
                 if (slot.Row.MonsterId != monster.MonsterParamId || slot.Row.Region != monster.RegionId || slot.Alive < 1) continue;
                 slot.Alive--;
+                if (killed) _areaEvents.Enqueue(new BossAreaEvent(BossAreaEventKind.Killed, monster.MapId, monster.InstanceKey, zone.PerInstance));
                 return;
             }
         }

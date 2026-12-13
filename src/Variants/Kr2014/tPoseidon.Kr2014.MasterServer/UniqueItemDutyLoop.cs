@@ -1,4 +1,5 @@
 using tPoseidon.Core.Data;
+using tPoseidon.Core.InterServer;
 
 namespace tPoseidon.Kr2014.MasterServer;
 
@@ -8,12 +9,14 @@ public sealed class UniqueItemDutyLoop
     private readonly IUniqueItemStore _store;
     private readonly Action<string> _log;
     private readonly Func<ulong, DateTimeOffset, DateTimeOffset, Task> _sendExpire;
+    private readonly Func<ulong, IReadOnlyList<UniqueWithdrawnItem>, Task> _sendWithdrawAll;
     private DateTimeOffset? _lastCheck;
 
-    public UniqueItemDutyLoop(IUniqueItemStore store, Func<ulong, DateTimeOffset, DateTimeOffset, Task> sendExpire, Action<string> log)
+    public UniqueItemDutyLoop(IUniqueItemStore store, Func<ulong, DateTimeOffset, DateTimeOffset, Task> sendExpire, Func<ulong, IReadOnlyList<UniqueWithdrawnItem>, Task> sendWithdrawAll, Action<string> log)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _sendExpire = sendExpire ?? throw new ArgumentNullException(nameof(sendExpire));
+        _sendWithdrawAll = sendWithdrawAll ?? throw new ArgumentNullException(nameof(sendWithdrawAll));
         _log = log ?? throw new ArgumentNullException(nameof(log));
     }
 
@@ -32,18 +35,24 @@ public sealed class UniqueItemDutyLoop
             if (!UniqueItemRules.DutyCheckDue(_lastCheck, DateTimeOffset.UtcNow)) continue;
             try
             {
-                var outcome = Check(deprive: false);
-                await SendExpiresAsync(outcome).ConfigureAwait(false);
-                foreach (var charUid in outcome.Failed)
-                {
-                    var taken = _store.DepriveAll(charUid);
-                    _log($"unique duty failed for 0x{charUid:X16}: {taken.Count} absolute unique items withdrawn");
-                }
+                await CheckDueAsync().ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log($"unique duty check threw {ex.GetType().Name}: {ex.Message}");
             }
+        }
+    }
+
+    public async Task CheckDueAsync()
+    {
+        var outcome = Check(deprive: false);
+        await SendExpiresAsync(outcome).ConfigureAwait(false);
+        foreach (var charUid in outcome.Failed)
+        {
+            var taken = _store.DepriveAllDetailed(charUid);
+            _log($"unique duty failed for 0x{charUid:X16}: {taken.Count} absolute unique items withdrawn");
+            await _sendWithdrawAll(charUid, taken).ConfigureAwait(false);
         }
     }
 

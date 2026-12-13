@@ -37,7 +37,7 @@ public static class Md3PointCatalog
         {
             var fileName = map.Md3FileName.Trim();
             if (fileName.Length == 0) continue;
-            if (Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, fileName)) is { } md3)
+            if (Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(mapDirectory, fileName), map.Id) is { } md3)
             {
                 foreach (var point in md3.Points)
                 {

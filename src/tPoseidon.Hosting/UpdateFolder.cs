@@ -13,7 +13,7 @@ public static class UpdateFolder
         var target = (targetFolder ?? "").Trim().Replace('\\', '/').Trim('/');
         if (target.Length > 0 && !ClientPath.TryNormalize(target, out _))
         {
-            throw new HostingException($"'{targetFolder}' is not a folder inside the client.", "Use a path like data/item.", null);
+            throw new HostingException(Loc.F(HostStr.HostUpdateFolderIsNotAFolderInside, targetFolder), Loc.T(HostStr.HostUpdateFolderUseAPathLikeData), null);
         }
 
         var root = Path.Combine(paths.Updates, ManifestBuilder.ClientFolder);
@@ -35,7 +35,7 @@ public static class UpdateFolder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not add the files to {root}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateFolderCouldNotAddTheFiles, root, ex.Message), ex);
         }
 
         return new AddOutcome(copied, refused);
@@ -59,7 +59,7 @@ public static class UpdateFolder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not remove {relative}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateFolderCouldNotRemove, relative, ex.Message), ex);
         }
     }
 
@@ -74,7 +74,7 @@ public static class UpdateFolder
         }
         catch (InvalidDataException ex)
         {
-            throw new HostingException(ex.Message, "Choose a PNG or JPG picture of at most 2 MB.", ex);
+            throw new HostingException(ex.Message, Loc.T(HostStr.HostUpdateFolderChooseAPngOrJpg), ex);
         }
 
         try
@@ -85,7 +85,7 @@ public static class UpdateFolder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not save the banner: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateFolderCouldNotSaveTheBanner, ex.Message), ex);
         }
 
         return info;
@@ -100,7 +100,7 @@ public static class UpdateFolder
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not remove the banner: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateFolderCouldNotRemoveTheBanner, ex.Message), ex);
         }
     }
 
@@ -128,7 +128,7 @@ public static class UpdateFolder
 
         if (!Directory.Exists(source))
         {
-            refused.Add($"{source}: not found");
+            refused.Add(Loc.F(HostStr.HostUpdateFolderNotFound, source));
             yield break;
         }
 
@@ -147,13 +147,13 @@ public static class UpdateFolder
     {
         if (!ClientPath.TryNormalize(relative, out var normalized))
         {
-            refused.Add($"{relative}: not allowed in the client folder (original game files and reserved names are refused)");
+            refused.Add(Loc.F(HostStr.HostUpdateFolderNotAllowedInTheClient, relative));
             return false;
         }
 
         if (new FileInfo(file).Length > LauncherManifest.MaxFileBytes)
         {
-            refused.Add($"{relative}: larger than {LauncherManifest.MaxFileBytes >> 20} MB");
+            refused.Add(Loc.F(HostStr.HostUpdateFolderLargerThanMb, relative, LauncherManifest.MaxFileBytes >> 20));
             return false;
         }
 

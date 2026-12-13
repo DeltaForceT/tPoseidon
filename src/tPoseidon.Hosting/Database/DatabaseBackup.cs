@@ -16,13 +16,13 @@ public static class DatabaseBackup
         var choice = BackupToolChooser.Choose(FindPgDump(), () => FindContainer(target));
         return choice.Tool
             ?? throw new HostingException(
-                "No way to back up the database was found.",
+                Loc.T(HostStr.HostDatabaseBackupNoWayToBackUp),
                 BackupToolChooser.NoToolHint(target.Host, target.Port, choice.Docker),
                 null);
     }
 
     public static string RestoreHint(string backupFile) =>
-        "Restore it into an empty database with: pg_restore --clean --if-exists -d <database> " + Path.GetFileName(backupFile);
+        Loc.F(HostStr.HostDatabaseBackupRestoreItIntoAnEmpty, Path.GetFileName(backupFile));
 
     public static string Run(InstallPaths paths, HostSettings settings, BackupTool tool)
     {
@@ -39,7 +39,7 @@ public static class DatabaseBackup
             : ToolRunner.Capture(tool.Executable, BackupArguments.Local(source, target), environment);
         if (result.ExitCode != 0)
         {
-            throw new HostingException($"pg_dump failed (exit {result.ExitCode}).", result.Output, null);
+            throw new HostingException(Loc.F(HostStr.HostDatabaseBackupPgDumpFailedExit, result.ExitCode), result.Output, null);
         }
 
         SigningKeyStore.BackupTo(paths, target);
@@ -69,7 +69,7 @@ public static class DatabaseBackup
             connection.Host ?? "",
             connection.Port,
             connection.Username ?? "",
-            connection.Database ?? throw new HostingException("The saved connection has no database name. Run tposeidon setup again."),
+            connection.Database ?? throw new HostingException(Loc.T(HostStr.HostDatabaseBackupTheSavedConnectionHasNo)),
             connection.Password);
     }
 

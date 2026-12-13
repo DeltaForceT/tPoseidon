@@ -21,7 +21,7 @@ Publish only files you made or have the right to give away: custom content for y
 
 ## Edit it in the panel
 
-The panel's menu has **Edit launcher news and updates...**. It opens a window with six sections, so you never have to touch the folders yourself:
+The panel's **Launcher** button opens the Launcher window. Its pages News, Banner, Maintenance, Client files, Publish and History work as follows, so you never have to touch the folders yourself:
 
 - **News**: add, edit and remove posts (title, date, text, optional picture), put a post above the others with **Pin**, reorder with **Move up** and **Move down**, and see the post the way the launcher draws it.
 - **Banner**: choose or replace the picture at the top of the launcher. It must be a PNG or JPG of at most 2 MB. The launcher shows it at 630 x 210, so a smaller picture is accepted with a warning that it will look blurry.
@@ -34,7 +34,7 @@ Nothing reaches players until you press **Publish**.
 
 ## Publish
 
-Drop the files in, then press **Publish launcher update** in the panel's menu, or run:
+Drop the files in, then open **Launcher**, then **Publish** in the panel, or run:
 
 ```
 tposeidon launcher publish

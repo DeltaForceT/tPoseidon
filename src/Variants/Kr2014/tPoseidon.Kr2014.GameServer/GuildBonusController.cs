@@ -1,20 +1,20 @@
 using tPoseidon.Core.Common;
-using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Guild;
+using tPoseidon.Core.Net.Social;
 using tPoseidon.Core.Net.World;
 
 namespace tPoseidon.Kr2014.GameServer;
 
 internal sealed class GuildBonusController
 {
-    private readonly IGuildStore _guilds;
+    private readonly GuildBonusBook _book;
     private readonly GuildRankBonus _bonus;
     private readonly GameMasterController _slots;
     private readonly Action<string> _log;
 
-    public GuildBonusController(IGuildStore guilds, GuildRankBonus bonus, GameMasterController slots, Action<string> log)
+    public GuildBonusController(GuildBonusBook book, GuildRankBonus bonus, GameMasterController slots, Action<string> log)
     {
-        _guilds = guilds ?? throw new ArgumentNullException(nameof(guilds));
+        _book = book ?? throw new ArgumentNullException(nameof(book));
         _bonus = bonus ?? throw new ArgumentNullException(nameof(bonus));
         _slots = slots ?? throw new ArgumentNullException(nameof(slots));
         _log = log ?? throw new ArgumentNullException(nameof(log));
@@ -23,18 +23,8 @@ internal sealed class GuildBonusController
     public async Task RefreshAsync(InGameSessionState player, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Character is not { } character) return;
-        GuildBonusStanding? standing;
-        try
-        {
-            var membership = _guilds.FindMembershipForCharacter(character.CharacterId);
-            standing = _bonus.StandingOf(membership is null ? null : _guilds.FindGuild(membership.GuildCode));
-        }
-        catch (Npgsql.NpgsqlException ex)
-        {
-            _log($"[guild] rank bonus of 0x{player.PlayerEntityId:X4} not read: {ex.Message}");
-            return;
-        }
+        if (player.Character is null) return;
+        var standing = _bonus.StandingOfRank(_book.RankOf(player.Guild?.GuildName));
         if (!GuildRankBonus.Changed(standing, player.GuildBonusRatio)) return;
         var report = GuildRankBonus.Report(standing);
         player.GuildBonusRatio = report.Ratio;

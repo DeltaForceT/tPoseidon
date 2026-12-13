@@ -33,10 +33,10 @@ public static class ServerDataStep
         var builder = paths.AppExecutable(SnapshotBuilderAssembly);
         if (!File.Exists(builder))
         {
-            throw new HostingException($"{builder} is missing. Unpack the full release package again.");
+            throw new HostingException(Loc.F(HostStr.HostServerDataStepIsMissingUnpackTheFull, builder));
         }
 
-        progress?.Report(new StepProgress(1, Steps, $"Reading the packet key table from {settings.ClientExecutable}..."));
+        progress?.Report(new StepProgress(1, Steps, Loc.F(HostStr.HostServerDataStepReadingThePacketKeyTable, settings.ClientExecutable)));
         var extraction = KeyTableExtractor.Extract(File.ReadAllBytes(Path.Combine(settings.ClientFolder, settings.ClientExecutable)));
         Directory.CreateDirectory(paths.ServerData);
         var keyTablePath = paths.KeyTable;
@@ -46,13 +46,13 @@ public static class ServerDataStep
         }
         else
         {
-            throw new HostingException($"Could not read the packet key table from {settings.ClientExecutable}: {extraction.Outcome} Make sure the folder holds an unmodified KR 2014 client.");
+            throw new HostingException(Loc.F(HostStr.HostServerDataStepCouldNotReadThePacket, settings.ClientExecutable, extraction.Outcome));
         }
 
-        progress?.Report(new StepProgress(2, Steps, "Reading maps, NPC points, portals and monster tables from the client..."));
-        var catalog = tPoseidon.Core.DataCatalog.SharedCatalog.For(libconfig, tPoseidon.Core.DataCatalog.SharedCatalog.DefaultCacheDirectory());
+        progress?.Report(new StepProgress(2, Steps, Loc.T(HostStr.HostServerDataStepReadingMapsNpcPointsPortals)));
+        var catalog = tPoseidon.Hosting.Content.HostingContent.Catalog(libconfig, paths, settings);
         var summary = ServerDataGenerator.Generate(catalog.Maps.ToMapInfo(), catalog.Zones.ToMonsterPools(), mapFolder, paths.ServerData);
-        progress?.Report(new StepProgress(2, Steps, $"{summary.Maps} maps, {summary.Portals} portals on {summary.PortalMaps} maps, {summary.PoolRows} monster rows on {summary.PoolMaps} maps."));
+        progress?.Report(new StepProgress(2, Steps, Loc.F(HostStr.HostServerDataStepMapsPortalsOnMapsMonster, summary.Maps, summary.Portals, summary.PortalMaps, summary.PoolRows, summary.PoolMaps)));
 
         var routing = Path.Combine(paths.ServerData, ZoneRoutingFile);
         if (!File.Exists(routing))
@@ -60,7 +60,7 @@ public static class ServerDataStep
             File.WriteAllText(routing, ZoneRouting);
         }
 
-        progress?.Report(new StepProgress(3, Steps, "Building the world snapshot (map geometry and attack timings)..."));
+        progress?.Report(new StepProgress(3, Steps, Loc.T(HostStr.HostServerDataStepBuildingTheWorldSnapshotMap)));
         var result = ToolRunner.Capture(builder, new[]
         {
             "--variant", SnapshotVariant,
@@ -71,10 +71,10 @@ public static class ServerDataStep
         });
         if (result.ExitCode != 0)
         {
-            throw new HostingException($"Building the world snapshot failed (exit {result.ExitCode}):{Environment.NewLine}{result.Output}");
+            throw new HostingException(Loc.F(HostStr.HostServerDataStepBuildingTheWorldSnapshotFailed, result.ExitCode, Environment.NewLine, result.Output));
         }
 
-        File.WriteAllText(Path.Combine(paths.ServerData, DataVersionFile), Stamp(libconfig));
+        File.WriteAllText(Path.Combine(paths.ServerData, DataVersionFile), Stamp(libconfig, paths));
     }
 
     public static bool IsCurrent(InstallPaths paths, HostSettings settings)
@@ -89,7 +89,9 @@ public static class ServerDataStep
 
         var lines = File.ReadAllLines(stamp);
         var libconfig = ServerClientData.LibConfigOrClient(paths, settings);
-        return lines.Length > 1 && File.Exists(libconfig) && string.Equals(lines[1].Trim(), LibConfigHash(libconfig), StringComparison.Ordinal);
+        return lines.Length > 2 && File.Exists(libconfig)
+            && string.Equals(lines[1].Trim(), LibConfigHash(libconfig), StringComparison.Ordinal)
+            && string.Equals(lines[2].Trim(), tPoseidon.Core.Content.ServerContent.StampOf(paths.ServerData), StringComparison.Ordinal);
     }
 
     public static bool IsCurrent(InstallPaths paths)
@@ -102,8 +104,8 @@ public static class ServerDataStep
             && version == DataVersion;
     }
 
-    private static string Stamp(string libconfig) =>
-        DataVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + LibConfigHash(libconfig) + "\n";
+    private static string Stamp(string libconfig, InstallPaths paths) =>
+        DataVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + LibConfigHash(libconfig) + "\n" + tPoseidon.Core.Content.ServerContent.StampOf(paths.ServerData) + "\n";
 
     private static string LibConfigHash(string libconfig)
     {

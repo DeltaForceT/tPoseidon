@@ -94,6 +94,21 @@ public static class ItemUseFrames
         return w.ToArray();
     }
 
+    public static byte[] WaitStarted(ushort playerEntityId, ushort itemId)
+    {
+        var w = new PacketWriter(4);
+        w.WriteUInt16(playerEntityId);
+        w.WriteUInt16(itemId);
+        return w.ToArray();
+    }
+
+    public static byte[] WaitCancelled(ushort playerEntityId)
+    {
+        var w = new PacketWriter(2);
+        w.WriteUInt16(playerEntityId);
+        return w.ToArray();
+    }
+
     public static byte[] Consumed(ulong wireItemUid)
     {
         var w = new PacketWriter(8);

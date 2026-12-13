@@ -50,16 +50,16 @@ public static class InkPalette
 {
     public static readonly FontFamily Heading = new("avares://tPoseidon.Panel/Assets/Fonts#Cinzel Decorative");
     public static readonly FontFamily Body = new("avares://tPoseidon.Panel/Assets/Fonts#Crimson Text");
-    public static readonly IBrush Ink = Tokens.Brush("#3B2412");
-    public static readonly IBrush Title = Tokens.Brush("#6B2A14");
-    public static readonly IBrush Caption = Tokens.Brush("#8A5A2C");
-    public static readonly IBrush Link = Tokens.Brush("#2C4C7C");
-    public static readonly IBrush Rule = Tokens.Brush("#8A6232");
-    public static readonly IBrush Wax = Tokens.Brush("#9E2A22");
-    public static readonly IBrush WaxDark = Tokens.Brush("#7A1D18");
-    public static readonly IBrush Cream = Tokens.Brush("#F6EAC8");
-    public static readonly IBrush Tint = Tokens.Brush("#E4CB93");
-    public static readonly IBrush Outline = Tokens.Brush("#5B3A1C");
+    public static readonly IBrush Ink = Tokens.Brush("#393163");
+    public static readonly IBrush Title = Tokens.Brush("#393984");
+    public static readonly IBrush Caption = Tokens.Brush("#5A5AA5");
+    public static readonly IBrush Link = Tokens.Brush("#5263AD");
+    public static readonly IBrush Rule = Tokens.Brush("#848CD6");
+    public static readonly IBrush Wax = Tokens.Brush("#E8527F");
+    public static readonly IBrush WaxDark = Tokens.Brush("#B93B63");
+    public static readonly IBrush Cream = Tokens.Brush("#FFEFCE");
+    public static readonly IBrush Tint = Tokens.Brush("#F7E7BD");
+    public static readonly IBrush Outline = Tokens.Brush("#29214A");
 }
 
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Skia handles are freed by their finalizers when the draw operation is collected; the render thread may still hold the art when the control detaches.")]

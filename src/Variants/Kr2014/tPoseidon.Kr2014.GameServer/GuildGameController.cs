@@ -15,7 +15,9 @@ internal sealed class GuildGameController : IDisposable
     private readonly SystemServerLink _link;
     private readonly Func<GuildGameTypeTables> _types;
     private readonly Func<IReadOnlyCollection<InGameSessionState>> _sessions;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<ushort, ushort, Opcode, byte[], Task> _sendToScene;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, ushort> _sceneKeys = new();
+    private int _lastSceneKey;
     private readonly Func<InGameSessionState, (ushort X, ushort Y)?, Task> _revive;
     private readonly MonsterManager _monsters;
     private readonly IReadOnlyDictionary<ushort, ZoneGeometry> _geometry;
@@ -29,6 +31,7 @@ internal sealed class GuildGameController : IDisposable
     private readonly List<(MonsterEntity Monster, ushort Killer)> _monsterKills = new();
     private readonly Dictionary<uint, HashSet<ulong>> _watchers = new();
     private readonly HashSet<ulong> _observers = new();
+    private readonly Dictionary<uint, HashSet<ulong>> _present = new();
     private readonly object _observerGate = new();
     private readonly Encoding _text;
     private readonly string _logTag;
@@ -52,7 +55,7 @@ internal sealed class GuildGameController : IDisposable
 
     public GuildGameController(
         SystemServerLink link, Func<GuildGameTypeTables> types, Func<IReadOnlyCollection<InGameSessionState>> sessions,
-        Func<ushort, Opcode, byte[], Task> sendToMap, Func<InGameSessionState, (ushort X, ushort Y)?, Task> revive,
+        Func<ushort, ushort, Opcode, byte[], Task> sendToScene, Func<InGameSessionState, (ushort X, ushort Y)?, Task> revive,
         MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry, Func<MonsterMatchTables> monsterTables,
         Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame, Func<InGameSessionState, IReadOnlyList<InGameSessionState>, Task> hideFromFighters,
         Func<GuildGameRewardTables> rewards, GuildGameRewardGranter granter, Encoding text, string logTag)
@@ -60,7 +63,7 @@ internal sealed class GuildGameController : IDisposable
         _link = link ?? throw new ArgumentNullException(nameof(link));
         _types = types ?? throw new ArgumentNullException(nameof(types));
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _revive = revive ?? throw new ArgumentNullException(nameof(revive));
         _monsters = monsters ?? throw new ArgumentNullException(nameof(monsters));
         _geometry = geometry ?? throw new ArgumentNullException(nameof(geometry));
@@ -87,9 +90,9 @@ internal sealed class GuildGameController : IDisposable
     {
         GuildGameOrders.OrderEnterMatch => Locked(() => EnterMatchAsync(order)),
         GuildGameOrders.OrderWatchMatch => Locked(() => WatchMatchAsync(order)),
-        GuildGameOrders.OrderLobbyNotice => _sendToMap(GuildGameOrders.LobbyZone, Opcode.S2C_GUILD_GAME_ROOM_NOTICE, order.Data),
-        GuildGameOrders.OrderStartNotice => _sendToMap(GuildGameOrders.LobbyZone, Opcode.S2C_GUILD_GAME_START_NOTICE, order.Data),
-        GuildGameOrders.OrderResultNotice => _sendToMap(GuildGameOrders.LobbyZone, Opcode.S2C_GUILD_GAME_RESULT_NOTICE, order.Data),
+        GuildGameOrders.OrderLobbyNotice => _sendToScene(GuildGameOrders.LobbyZone, 0, Opcode.S2C_GUILD_GAME_ROOM_NOTICE, order.Data),
+        GuildGameOrders.OrderStartNotice => _sendToScene(GuildGameOrders.LobbyZone, 0, Opcode.S2C_GUILD_GAME_START_NOTICE, order.Data),
+        GuildGameOrders.OrderResultNotice => _sendToScene(GuildGameOrders.LobbyZone, 0, Opcode.S2C_GUILD_GAME_RESULT_NOTICE, order.Data),
         GuildGameOrders.OrderLadderChange => Locked(() => LadderChangeAsync(order)),
         _ => Task.CompletedTask,
     };
@@ -115,7 +118,7 @@ internal sealed class GuildGameController : IDisposable
         {
             var monsterMatch = enter.GameType == GuildGameRules.MonsterMatchType ? new MonsterMatch(_monsterTables(), enter.Goal) : null;
             match = new GuildMatch(enter.RoomKey, enter.GameType, (ushort)map, type.TimeLimit, enter.NoLadderFlag, monsterMatch,
-                enter.GameType == GuildGameRules.TeamMatch ? enter.Goal : (ushort)0);
+                enter.GameType == GuildGameRules.TeamMatch ? enter.Goal : (ushort)0) { SceneKey = NextSceneKey() };
             _matches[enter.RoomKey] = match;
         }
         var team = match.AddSide(enter.GuildCode, enter.GuildName, order.CharacterId, enter.League, enter.Ladder, enter.Members.Count);
@@ -128,6 +131,7 @@ internal sealed class GuildGameController : IDisposable
         foreach (var memberId in enter.Members)
         {
             if (Session(memberId) is not { } member || member.MapId != GuildGameOrders.LobbyZone || match.Enter(memberId, team) is null) continue;
+            _sceneKeys[memberId] = match.SceneKey;
             entered++;
             await WarpAsync(member, match.MapId).ConfigureAwait(false);
         }
@@ -154,6 +158,7 @@ internal sealed class GuildGameController : IDisposable
         if (MatchOf(order.CharacterId) is not null) return;
         if (!_watchers.TryGetValue(roomKey, out var watching)) _watchers[roomKey] = watching = new HashSet<ulong>();
         watching.Add(order.CharacterId);
+        _sceneKeys[order.CharacterId] = match.SceneKey;
         SetObserver(order.CharacterId, true);
         await WarpAsync(watcher, match.MapId, WatcherArrival(match.MapId)).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [guild game] room {roomKey}: 0x{order.CharacterId:X} watches on map {match.MapId}");
@@ -165,6 +170,13 @@ internal sealed class GuildGameController : IDisposable
         return ((ushort)Math.Clamp((geometry.MaxX - geometry.MinX) / 2 + geometry.MinX, 0, ushort.MaxValue),
             (ushort)Math.Clamp((geometry.MaxY - geometry.MinY) / 2 + geometry.MinY, 0, ushort.MaxValue));
     }
+
+    public const ushort NoSceneKey = 0xFFFF;
+    private const int SceneKeySpan = 0xFFF0;
+
+    public ushort SceneKeyOf(ulong characterId) => _sceneKeys.TryGetValue(characterId, out var key) ? key : NoSceneKey;
+
+    private ushort NextSceneKey() => (ushort)(Interlocked.Increment(ref _lastSceneKey) % SceneKeySpan + 1);
 
     private uint? WatchedRoom(ulong characterId)
     {
@@ -199,18 +211,84 @@ internal sealed class GuildGameController : IDisposable
         }
     }
 
-    private void LeaveMatch(GuildMatch match, ulong characterId)
+    private async Task LeaveMatchAsync(GuildMatch match, ulong characterId)
     {
+        var team = match.FighterOf(characterId)?.Team;
         SetObserver(characterId, false);
+        _sceneKeys.TryRemove(characterId, out _);
         match.Leave(characterId);
+        if (team is int side) await AnnounceDepartureAsync(match, characterId, side).ConfigureAwait(false);
+        else ForgetPresence(match.RoomKey, characterId);
+    }
+
+    private void ForgetPresence(uint roomKey, ulong characterId)
+    {
+        if (!_present.TryGetValue(roomKey, out var here)) return;
+        here.Remove(characterId);
+        if (here.Count == 0) _present.Remove(roomKey);
+    }
+
+    private async Task AnnounceDepartureAsync(GuildMatch match, ulong characterId, int team)
+    {
+        if (!_present.TryGetValue(match.RoomKey, out var here) || !here.Contains(characterId)) return;
+        ForgetPresence(match.RoomKey, characterId);
+        if (match.State >= GuildMatchState.Result) return;
+        await SendRoomAsync(match, (Opcode)GuildGameFrames.MemberLeftOpcode, GuildGameFrames.MemberLeft((byte)team, characterId), characterId).ConfigureAwait(false);
+    }
+
+    private async Task AnnounceArrivalAsync(GuildMatch match, InGameSessionState arrived, ulong characterId, bool watcher)
+    {
+        if (!_present.TryGetValue(match.RoomKey, out var here)) _present[match.RoomKey] = here = new HashSet<ulong>();
+        if (!here.Add(characterId)) return;
+        var ownSide = watcher ? 0 : match.FighterOf(characterId)?.Team ?? 0;
+        var roster = RosterOf(match, here);
+        var rules = new GuildRoomRules(match.GameType, (ushort)Math.Clamp(match.TimeLimitMinutes, 0, ushort.MaxValue), GoalOf(match));
+        var sides = match.Sides.Select(side => new GuildScoreSide(side.GuildCode, side.GuildName)).ToArray();
+        await SendAsync(arrived, (Opcode)GuildGameFrames.RoomEntryOpcode, GuildGameFrames.RoomEntry((byte)ownSide, match.RoomKey, rules, sides, roster, _text)).ConfigureAwait(false);
+        if (watcher) return;
+        if (roster.FirstOrDefault(member => member.CharacterId == characterId) is { CharacterId: not 0 } self)
+        {
+            await SendRoomAsync(match, (Opcode)GuildGameFrames.MemberJoinedOpcode, GuildGameFrames.MemberJoined(self, _text), characterId).ConfigureAwait(false);
+        }
+    }
+
+    private static ushort GoalOf(GuildMatch match) => match.GameType switch
+    {
+        GuildGameRules.TeamMatch => match.KillGoal,
+        GuildGameRules.MonsterMatchType => (ushort)Math.Clamp(match.ScoreGoal, 0, byte.MaxValue),
+        _ => 0,
+    };
+
+    private List<GuildRosterMember> RosterOf(GuildMatch match, HashSet<ulong> here)
+    {
+        var roster = new List<GuildRosterMember>();
+        foreach (var fighter in match.Fighters)
+        {
+            if (!here.Contains(fighter.CharacterId) || Session(fighter.CharacterId) is not { Character: { } character } session) continue;
+            roster.Add(new GuildRosterMember(
+                (byte)fighter.Team, (ushort)session.PlayerCharacterType, (ushort)(session.Stats?.Level ?? character.Level), character.Name, fighter.CharacterId));
+        }
+        return roster;
+    }
+
+    private async Task SendRoomAsync(GuildMatch match, Opcode opcode, byte[] payload, ulong except)
+    {
+        if (!_present.TryGetValue(match.RoomKey, out var here)) return;
+        foreach (var characterId in here.ToArray())
+        {
+            if (characterId == except) continue;
+            if (Session(characterId) is { } session) await SendAsync(session, opcode, payload).ConfigureAwait(false);
+        }
     }
 
     private void StopWatching(ulong characterId)
     {
         SetObserver(characterId, false);
+        _sceneKeys.TryRemove(characterId, out _);
         foreach (var room in _watchers.Keys.ToArray())
         {
             _watchers[room].Remove(characterId);
+            ForgetPresence(room, characterId);
             if (_watchers[room].Count == 0) _watchers.Remove(room);
         }
     }
@@ -255,7 +333,7 @@ internal sealed class GuildGameController : IDisposable
             return;
         }
         if (st.Character is not { } character || MatchOf(character.CharacterId) is not { } match) return;
-        LeaveMatch(match, character.CharacterId);
+        await LeaveMatchAsync(match, character.CharacterId).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [guild game] room {match.RoomKey}: 0x{st.PlayerEntityId:X4} left the room");
         await WarpAsync(st, GuildGameOrders.LobbyZone).ConfigureAwait(false);
     });
@@ -283,26 +361,30 @@ internal sealed class GuildGameController : IDisposable
         defeated.PvpMode = NoPvpMode;
         await _revive(defeated, null).ConfigureAwait(false);
         var fighters = _sessions()
-            .Where(other => !ReferenceEquals(other, defeated) && other.MapId == defeated.MapId && other.Character is not null && !IsObserver(other))
+            .Where(other => !ReferenceEquals(other, defeated) && other.MapId == defeated.MapId && other.InstanceKey == defeated.InstanceKey && other.Character is not null && !IsObserver(other))
             .ToArray();
         await _hideFromFighters(defeated, fighters).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [guild game] 0x{defeated.PlayerEntityId:X4} is defeated and watches the rest of the match");
     }
 
-    public Task EnteredZoneAsync(InGameSessionState st) => Locked(() =>
+    public Task EnteredZoneAsync(InGameSessionState st) => Locked(async () =>
     {
-        if (st.Character is not { } character) return Task.CompletedTask;
-        if (MatchOf(character.CharacterId) is { } match && st.MapId != match.MapId) LeaveMatch(match, character.CharacterId);
-        if (WatchedRoom(character.CharacterId) is { } room && (!_matches.TryGetValue(room, out var watched) || st.MapId != watched.MapId)) StopWatching(character.CharacterId);
-        return Task.CompletedTask;
+        if (st.Character is not { } character) return;
+        if (MatchOf(character.CharacterId) is { } match)
+        {
+            if (st.MapId != match.MapId) await LeaveMatchAsync(match, character.CharacterId).ConfigureAwait(false);
+            else await AnnounceArrivalAsync(match, st, character.CharacterId, watcher: false).ConfigureAwait(false);
+        }
+        if (WatchedRoom(character.CharacterId) is not { } room) return;
+        if (!_matches.TryGetValue(room, out var watched) || st.MapId != watched.MapId) StopWatching(character.CharacterId);
+        else await AnnounceArrivalAsync(watched, st, character.CharacterId, watcher: true).ConfigureAwait(false);
     });
 
-    public Task LeftAsync(InGameSessionState st) => Locked(() =>
+    public Task LeftAsync(InGameSessionState st) => Locked(async () =>
     {
-        if (st.Character is not { } character) return Task.CompletedTask;
+        if (st.Character is not { } character) return;
         StopWatching(character.CharacterId);
-        if (MatchOf(character.CharacterId) is { } match) LeaveMatch(match, character.CharacterId);
-        return Task.CompletedTask;
+        if (MatchOf(character.CharacterId) is { } match) await LeaveMatchAsync(match, character.CharacterId).ConfigureAwait(false);
     });
 
     public Task TickAsync(DateTimeOffset now) => Locked(async () =>
@@ -383,11 +465,11 @@ internal sealed class GuildGameController : IDisposable
                 continue;
             }
             var monster = _monsters.Spawn(summon.MonsterId, match.MapId,
-                (ushort)Math.Clamp(spot.X, 0, ushort.MaxValue), (ushort)Math.Clamp(spot.Y, 0, ushort.MaxValue), null, null, team + 1);
+                (ushort)Math.Clamp(spot.X, 0, ushort.MaxValue), (ushort)Math.Clamp(spot.Y, 0, ushort.MaxValue), null, null, team + 1, match.SceneKey);
             if (monster is null) continue;
             monster.PvpMode = GuildMatch.PvpModeOf(team);
             summon.Monsters[team] = monster.EntityId;
-            await _sendToMap(match.MapId, Opcode.NPC_SPAWN, _spawnFrame(monster)).ConfigureAwait(false);
+            await _sendToScene(match.MapId, match.SceneKey, Opcode.NPC_SPAWN, _spawnFrame(monster)).ConfigureAwait(false);
         }
         await SendMatchAsync(match, Opcode.S2C_GUILD_GAME_MONSTER_SUMMON,
             GuildGameFrames.MonsterSummon((byte)summon.TriggerId, flag, summon.Monsters[0] ?? 0, summon.Monsters[1] ?? 0)).ConfigureAwait(false);
@@ -399,7 +481,7 @@ internal sealed class GuildGameController : IDisposable
     {
         foreach (var entity in entities)
         {
-            if (_monsters.Remove(entity)) await _sendToMap(match.MapId, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(entity)).ConfigureAwait(false);
+            if (_monsters.Remove(entity)) await _sendToScene(match.MapId, match.SceneKey, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(entity)).ConfigureAwait(false);
         }
     }
 
@@ -492,7 +574,7 @@ internal sealed class GuildGameController : IDisposable
                 foreach (var fighter in match.Fighters.ToArray())
                 {
                     if (Session(fighter.CharacterId) is { } session) await WarpAsync(session, GuildGameOrders.LobbyZone).ConfigureAwait(false);
-                    LeaveMatch(match, fighter.CharacterId);
+                    await LeaveMatchAsync(match, fighter.CharacterId).ConfigureAwait(false);
                 }
                 foreach (var watcherId in _watchers.GetValueOrDefault(match.RoomKey)?.ToArray() ?? Array.Empty<ulong>())
                 {
@@ -581,9 +663,18 @@ internal sealed class GuildGameController : IDisposable
 
     private void Forget(GuildMatch match)
     {
-        foreach (var fighter in match.Fighters) SetObserver(fighter.CharacterId, false);
-        foreach (var watcherId in _watchers.GetValueOrDefault(match.RoomKey) ?? new HashSet<ulong>()) SetObserver(watcherId, false);
+        foreach (var fighter in match.Fighters)
+        {
+            SetObserver(fighter.CharacterId, false);
+            _sceneKeys.TryRemove(fighter.CharacterId, out _);
+        }
+        foreach (var watcherId in _watchers.GetValueOrDefault(match.RoomKey) ?? new HashSet<ulong>())
+        {
+            SetObserver(watcherId, false);
+            _sceneKeys.TryRemove(watcherId, out _);
+        }
         _watchers.Remove(match.RoomKey);
+        _present.Remove(match.RoomKey);
         _firstSummonAt.Remove(match.RoomKey);
         _boardAt.Remove(match.RoomKey);
         foreach (var key in _dwell.Keys.Where(key => key.Room == match.RoomKey).ToArray()) _dwell.Remove(key);

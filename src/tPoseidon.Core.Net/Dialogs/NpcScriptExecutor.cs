@@ -38,6 +38,7 @@ public sealed record NpcScriptCatalogs
     public Func<int, string?>? MonsterName { get; init; }
     public GuildSetupRequirement? GuildSetup { get; init; }
     public PartyZoneTables PartyZones { get; init; } = PartyZoneTables.Empty;
+    public IReadOnlyList<TutorialCourseEntry> TutorialCourses { get; init; } = Array.Empty<TutorialCourseEntry>();
 }
 
 public sealed record NpcScriptStores
@@ -97,12 +98,17 @@ public sealed record NpcScriptPlayer
     public Func<IReadOnlyList<ushort>, CancellationToken, Task<int>>? MissionCheck { get; init; }
     public Func<IReadOnlyList<ushort>, CancellationToken, Task<int>>? HarconDefEnter { get; init; }
     public Func<int, CancellationToken, Task<int>>? OpenHarconShop { get; init; }
+    public Func<int, CancellationToken, Task<int>>? OpenNpcShop { get; init; }
     public Func<CancellationToken, Task<int>>? JumpCheck { get; init; }
     public Func<CancellationToken, Task<int>>? JumpDo { get; init; }
     public Func<int, CancellationToken, Task>? SummonMonsters { get; init; }
     public Func<int, CancellationToken, Task<int>>? StartNpcSkill { get; init; }
     public Func<ushort, CancellationToken, Task<int?>>? ZoneUserCount { get; init; }
     public Func<int>? Condition { get; init; }
+    public Func<byte, CancellationToken, Task>? EnteredActionState { get; init; }
+    public Func<int>? TutorialStep { get; init; }
+    public Func<int, CancellationToken, Task>? SetTutorialStep { get; init; }
+    public Func<IReadOnlyList<NpcEntity>>? ZoneNpcs { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<BossKillRecord>?>>? LatestBossKills { get; init; }
 
     public Func<int, IReadOnlyList<ushort>, NpcEntity?, CancellationToken, Task<int>>? HarconPlay { get; init; }
@@ -357,6 +363,14 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         return true;
     }
 
+    private async Task EnterWindowStateAsync(uint functionId, CancellationToken ct)
+    {
+        if (NpcWindowStates.StateOf(functionId) is { } enteredState && _player.EnteredActionState is { } enterAction)
+        {
+            await enterAction(enteredState, ct).ConfigureAwait(false);
+        }
+    }
+
     public async Task CallAsync(ushort entityId, uint functionId, IReadOnlyList<ushort> args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -377,6 +391,39 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
                 Close();
                 return;
+            case NpcScriptOperation.TutorialCourseCheck:
+                result = await TutorialCourseCheckAsync().ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialCourseComplete:
+                result = await TutorialCourseCompleteAsync(ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialQuestCheck:
+                result = await TutorialQuestCheckAsync(ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialQuestAccept:
+                result = await TutorialQuestAcceptAsync(args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialQuestComplete:
+                result = await TutorialQuestCompleteAsync(args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialMonsterQuestCheck:
+                result = await TutorialMonsterQuestCheckAsync(args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialMonsterQuestAccept:
+                result = await MonsterQuestAcceptAsync(0, args, oncePerDay: false, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialMonsterQuestComplete:
+                result = await TutorialMonsterQuestCompleteAsync(args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialClear:
+                result = await TutorialClearAsync(args, ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.EndTutorial:
+                result = await EndTutorialAsync(ct).ConfigureAwait(false);
+                break;
+            case NpcScriptOperation.TutorialTeleport:
+                result = await TutorialTeleportAsync(args, ct).ConfigureAwait(false);
+                break;
             case NpcScriptOperation.Unhandled:
                 Console.WriteLine($"{_logTag} {_ctx.Remote}   script function {functionId} is not implemented; dialog closed");
                 await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
@@ -507,6 +554,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 };
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -522,6 +570,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 };
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -537,11 +586,13 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 break;
             case NpcScriptOperation.AwakenComplete:
                 result = _player.AwakenComplete is { } awaken ? await awaken(ct).ConfigureAwait(false) : NpcScript.Refused;
+                if (result != NpcScript.Refused) await StartQuestEventTalkAsync(null, ct).ConfigureAwait(false);
                 break;
             case NpcScriptOperation.OpenItemRecycle:
                 result = _player.OpenItemRecycle is { } openRecycle ? await openRecycle(ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -550,6 +601,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenMyCampRecycle is { } openCampRecycle ? await openCampRecycle(ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -558,6 +610,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenCouponExchange is { } openCoupons ? await openCoupons(ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -594,6 +647,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = openWindow is { } openUpgrade ? await openUpgrade(ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -602,6 +656,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenSoulWindow is { } openSoul ? await openSoul(call.Slot, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -610,6 +665,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenEquipReform is { } openReform ? await openReform(call.Slot, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -618,6 +674,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenGhostExchange is { } openGhost ? await openGhost(call.Slot == 1, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -626,6 +683,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.MissionCheck is { } missionCheck ? await missionCheck(args, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -634,6 +692,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.OpenHarconShop is { } openHarconShop && _npc is { } shopNpc ? await openHarconShop(shopNpc.ChrType, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -642,6 +701,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.HarconDefEnter is { } harconEnter ? await harconEnter(args, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -656,6 +716,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.HarconPlay is { } harconPlay ? await harconPlay(call.Slot, args, _npc, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     if (NpcScript.ClosesDialogWhenSilent(call.Operation)) await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
                     Close();
                     return;
@@ -675,6 +736,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.CoupleFunction is { } coupleFunction ? await coupleFunction(call.Slot, ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -689,6 +751,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = _player.EnterFortuneHouse is { } enterFortune ? await enterFortune(ct).ConfigureAwait(false) : NpcScript.Refused;
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -717,6 +780,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = await GuildSetupCheckAsync(ct).ConfigureAwait(false);
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -725,6 +789,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = await GuildWindowAsync(call.Slot, ct).ConfigureAwait(false);
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     Close();
                     return;
                 }
@@ -749,6 +814,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 result = await NpcSkillStartAsync(args, ct).ConfigureAwait(false);
                 if (result == NpcScript.Silent)
                 {
+                    await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
                     await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
                     Close();
                     return;
@@ -784,7 +850,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 break;
             case NpcScriptOperation.TeleportStart:
             case NpcScriptOperation.ImageTeleportStart:
-                result = await TeleportStartAsync(args, call.Operation == NpcScriptOperation.ImageTeleportStart, ct).ConfigureAwait(false);
+                result = await TeleportStartAsync(args, call.Operation == NpcScriptOperation.ImageTeleportStart, tutorial: false, ct).ConfigureAwait(false);
                 if (result == NpcScript.Silent) return;
                 break;
             default:
@@ -793,6 +859,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 Close();
                 return;
         }
+        if (result != NpcScript.Refused) await EnterWindowStateAsync(functionId, ct).ConfigureAwait(false);
         await FinishAsync(result, args, questId, ct).ConfigureAwait(false);
     }
 
@@ -1084,8 +1151,11 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         Close();
     }
 
+    public bool HuntWarned { get; private set; }
+
     public IReadOnlyList<(Opcode Opcode, byte[] Payload)> AdvanceHunt(int elapsedMs)
     {
+        HuntWarned = false;
         var frames = new List<(Opcode Opcode, byte[] Payload)>();
         if (CharacterId is not ulong characterId) return frames;
         MonsterQuestEntry? removed = null;
@@ -1095,6 +1165,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
             if (!_hunt.Active) return frames;
             var entry = _monsterEntry is { } held && held.QuestId == _hunt.QuestId ? held : null;
             var tick = _hunt.Advance(elapsedMs);
+            HuntWarned = tick.NearEnd;
             if (tick.SendsTimer && entry is not null && LimitOf(entry) is int limit)
             {
                 frames.Add((Opcode.S2C_MONSTER_QUEST_TIMER, QuestFrames.MonsterQuestTimer(_hunt.RemainingMs, limit)));
@@ -1281,7 +1352,6 @@ public sealed partial class NpcScriptExecutor : IJobQuests
                 return NpcScript.Pending;
             }
         }
-        if (_stores.Quests.CountActiveOfType(characterId, type) >= QuestRules.MaxActivePerType) return NpcScript.Refused;
         var history = HistoryCount(characterId, type, questId);
         if (!QuestRules.CanTake(history, QuestRules.MaxCountOf(quest))) return NpcScript.Refused;
         var count = Math.Min(history + 1, HistoryCap);
@@ -1298,6 +1368,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         await SendAsync(added.Item1, added.Item2, ct).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} {_ctx.Remote}   quest {questId} (type {type}) accepted, count {count}");
         await SendMessageAsync(acceptedMessage, questId, ct).ConfigureAwait(false);
+        await StartQuestEventTalkAsync(questId, ct).ConfigureAwait(false);
         return NpcScript.Pending;
     }
 
@@ -1344,6 +1415,8 @@ public sealed partial class NpcScriptExecutor : IJobQuests
             Console.WriteLine($"{_logTag} {_ctx.Remote}   quest {questId}: skill {rewardSkill.Skill} level {rewardSkill.SkillLv} could not be granted; refused");
             return NpcScript.Refused;
         }
+
+        if (type == QuestTypes.TutorialNormal) await TutorialQuestCompletedAsync(ct).ConfigureAwait(false);
 
         var operations = QuestResultFrames.InApplyOrder(TakeItems(bag, required), GrantRewards(characterId, rewards));
 
@@ -1397,6 +1470,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         await ClearedAsync(type == QuestTypes.Scenario
             ? QuestClear.Uncounted(type, questId)
             : QuestClear.Counted(type, questId, entry.CompletionCount), ct).ConfigureAwait(false);
+        await StartQuestEventTalkAsync(questId, ct).ConfigureAwait(false);
         return NpcScript.Pending;
     }
 
@@ -1474,6 +1548,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         if (Arg(args, 1) is not ushort acceptedMessage) return NpcScript.Refused;
         if (!await PartyQuests.AcceptAsync(me, questId, ct).ConfigureAwait(false)) return NpcScript.Pending;
         await SendMessageAsync(acceptedMessage, questId, ct).ConfigureAwait(false);
+        await StartQuestEventTalkAsync(questId, ct).ConfigureAwait(false);
         return NpcScript.Pending;
     }
 
@@ -2105,7 +2180,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
         return result < TeleportRules.Allowed ? result : result + 1;
     }
 
-    private async Task<int> TeleportStartAsync(IReadOnlyList<ushort> args, bool showImage, CancellationToken ct)
+    private async Task<int> TeleportStartAsync(IReadOnlyList<ushort> args, bool showImage, bool tutorial, CancellationToken ct)
     {
         if (args.Count < 1 || TeleportRow is not { } row || _player.Stats() is not { } stats) return NpcScript.Refused;
         var index = args[0];
@@ -2119,6 +2194,7 @@ public sealed partial class NpcScriptExecutor : IJobQuests
             stats.GrantMoney(-destination.Cost, StatChangeSource.Teleport);
             await SendAsync(Opcode.S2C_MONEY, GroundItemFrames.Money(stats.Money), ct).ConfigureAwait(false);
         }
+        if (tutorial) await SendAsync(TutorialFrames.TeleportDone, Array.Empty<byte>(), ct).ConfigureAwait(false);
         if (showImage && !string.IsNullOrWhiteSpace(destination.LoadImage))
         {
             await SendAsync(Opcode.S2C_TELEPORT_IMAGE, QuestFrames.Text(destination.LoadImage), ct).ConfigureAwait(false);

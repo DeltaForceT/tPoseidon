@@ -112,6 +112,25 @@ public static class GuildFrames
     public const ushort DissolveResult = (ushort)Opcode.S2C_GUILD_DISSOLVE_RESULT;
     public const ushort DissolvedInfo = 0x2C31;
     public const int DissolvedInfoLength = 0x90;
+    public const ushort DissolvedByGameMaster = 0x2C33;
+    public const ushort MemberLogout = 0x2C61;
+    public const ushort MemberRenamed = 0x2B8F;
+    public const ushort MemberDetailRequest = 0x2B86;
+    public const ushort MemberDetail = 0x2B87;
+    public const int MemberDetailRequestLength = 0x14;
+    public const int MemberDetailLength = 0x2E;
+    public const byte MemberDetailInvalidGuild = 0;
+    public const byte MemberDetailInvalidMember = 1;
+    public const byte MemberDetailInvalidDetail = 2;
+    public const ushort MasterSms = 0x2BB7;
+    public const ushort MasterSmsResult = 0x2BB8;
+    public const int MasterSmsRequestLength = 0x54;
+    public const int MasterSmsTextOffset = 0x14;
+    public const int MasterSmsTextLength = 0x33;
+    public const uint MasterSmsOk = 0;
+    public const uint MasterSmsFailed = 1;
+    public const uint MasterSmsInvalidGuild = 0;
+    public const uint MasterSmsInvalidMaster = 1;
     public const ushort OwnInfoResult = (ushort)Opcode.CHAR_DATA;
     public const ushort State = (ushort)Opcode.S2C_GUILD_STATE;
     public const ushort Detail = (ushort)Opcode.S2C_GUILD_DETAIL;
@@ -535,11 +554,12 @@ public static class GuildFrames
 
     public static byte[] VolunteerListRefused(byte reason) => new[] { Failed, reason, (byte)0, (byte)0 };
 
-    public static byte[] ForceOutResultFor(byte code, IReadOnlyList<(byte[] Entry, uint Status)> entries)
+    public static byte[] ForceOutResultFor(byte code, IReadOnlyList<(byte[] Entry, uint Status)> entries, ulong requesterId = 0, uint guildCode = 0)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var w = new PacketWriter(ForceOutResultHeaderLength + entries.Count * ForceOutEntryLength);
-        w.WriteZero(RequestHeaderLength);
+        w.WriteUInt64(requesterId);
+        w.WriteUInt32(guildCode);
         w.WriteByte((byte)entries.Count);
         w.WriteByte(code);
         foreach (var (entry, status) in entries)
@@ -575,6 +595,76 @@ public static class GuildFrames
         BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(72), info.Members);
         PutText(payload, 76, GreetingLength, info.Notice, text);
         BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(140), info.Code);
+        return payload;
+    }
+
+    public static byte[] DissolvedByGameMasterFor(GuildInfoRecord info, Encoding text)
+    {
+        var payload = DissolvedInfoFor(info, text);
+        payload[4] = 0;
+        payload[29] = 0;
+        payload[52] = 0;
+        payload[76] = 0;
+        return payload;
+    }
+
+    public static byte[] MemberLogoutFor(string name, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(text);
+        var w = new PacketWriter(name.Length + 2);
+        w.WriteNulTerminated(name, text);
+        return w.ToArray();
+    }
+
+    public static byte[] MemberRenamedFor(ulong characterId, bool master, string newName, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        ArgumentNullException.ThrowIfNull(text);
+        var w = new PacketWriter(newName.Length + 12);
+        w.WriteUInt64(characterId);
+        w.WriteByte(master ? (byte)1 : (byte)0);
+        w.WriteNulTerminated(newName, text);
+        return w.ToArray();
+    }
+
+    public static ulong? ReadMemberDetailRequest(ReadOnlySpan<byte> payload) =>
+        payload.Length < MemberDetailRequestLength ? null : BinaryPrimitives.ReadUInt64LittleEndian(payload[RequestHeaderLength..]);
+
+    public static byte[] MemberDetailFailed(ulong requesterId, uint guildCode, ulong targetId, byte reason)
+    {
+        var payload = new byte[MemberDetailLength];
+        BinaryPrimitives.WriteUInt64LittleEndian(payload, requesterId);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(8), guildCode);
+        BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(12), targetId);
+        payload[0x14] = 1;
+        payload[0x15] = reason;
+        return payload;
+    }
+
+    public static byte[] MemberDetailFor(ulong requesterId, uint guildCode, ulong targetId, ushort level, uint zone, byte gradeIndex)
+    {
+        var payload = new byte[MemberDetailLength];
+        BinaryPrimitives.WriteUInt64LittleEndian(payload, requesterId);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(8), guildCode);
+        BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(12), targetId);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(0x22), level);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0x26), zone);
+        payload[0x2A] = gradeIndex;
+        return payload;
+    }
+
+    public static string? ReadMasterSmsRequest(ReadOnlySpan<byte> payload, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return payload.Length < MasterSmsRequestLength ? null : ReadText(payload, MasterSmsTextOffset, MasterSmsTextLength, text);
+    }
+
+    public static byte[] MasterSmsResultFor(uint code, uint sub)
+    {
+        var payload = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(payload, code);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(4), sub);
         return payload;
     }
 

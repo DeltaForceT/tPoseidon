@@ -52,6 +52,22 @@ public static class ElementSlots
 
     public static int Shown(int equipment, int bonus) => equipment + bonus;
 
+    public static IReadOnlyList<(byte Kind, short Value)> ApplyBonusChanges(
+        IDictionary<byte, short> bonuses, IReadOnlyList<(byte Kind, int Delta)> changes)
+    {
+        ArgumentNullException.ThrowIfNull(bonuses);
+        ArgumentNullException.ThrowIfNull(changes);
+        var records = new List<(byte Kind, short Value)>(changes.Count);
+        foreach (var (kind, delta) in changes)
+        {
+            bonuses.TryGetValue(kind, out var held);
+            var bonus = (short)Math.Clamp(held + delta, short.MinValue, short.MaxValue);
+            bonuses[kind] = bonus;
+            records.Add((kind, bonus));
+        }
+        return records;
+    }
+
     public static int Boost(int total, float ratio) => (int)(total * (double)ratio / 100.0);
 
     public static IReadOnlyList<(byte Kind, int Delta)> BoostDeltas(IEnumerable<int> slots, Func<int, int> totalOf, float ratio) =>

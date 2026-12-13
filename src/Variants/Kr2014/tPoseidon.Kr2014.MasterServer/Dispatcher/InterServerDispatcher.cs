@@ -41,25 +41,6 @@ public sealed class InterServerDispatcher
             return;
         }
 
-        if (BrokerAckFamily.TryResolveOkReply(frame.Opcode, out var okReply))
-        {
-            var ackFrame = new InterServerFrame
-            {
-                Opcode = okReply,
-                Header = new InterServerHeader
-                {
-                    SourceServerIndex = 0,
-                    DestServerIndex = frame.Header.SourceServerIndex,
-                    CharUid = frame.Header.CharUid,
-                    RequestId = frame.Header.RequestId,
-                },
-                Body = frame.Body,
-            };
-            await session.SendAsync(ackFrame, ct).ConfigureAwait(false);
-            _ctx.Log($"brokered {frame.Opcode} char 0x{frame.Header.CharUid:X16} -> {okReply}");
-            return;
-        }
-
-        _ctx.Log($"unhandled inter-server frame 0x{(ushort)frame.Opcode:X4} from idx={frame.Header.SourceServerIndex} (not yet brokered)");
+        _ctx.Log($"unhandled inter-server frame 0x{(ushort)frame.Opcode:X4} from idx={frame.Header.SourceServerIndex}");
     }
 }

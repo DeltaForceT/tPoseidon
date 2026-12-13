@@ -115,6 +115,9 @@ public sealed class GuildServer
             GuildFrames.ReadDetailByCharacterRequest(p, _text) is { } name ? _guilds.DetailByCharacter(id, name) : null);
         On(dispatcher, ctx, GuildFrames.HistoryRequest, (id, p) =>
             GuildFrames.ReadHistoryRequest(p) is { } guildCode ? _guilds.History(id, guildCode) : null);
+        On(dispatcher, ctx, GuildFrames.MemberDetailRequest, (id, p) =>
+            GuildFrames.ReadMemberDetailRequest(p) is { } targetId ? _guilds.MemberDetail(id, targetId, _games.ZoneInfoOf) : null);
+        dispatcher.Register(GuildFrames.MasterSms, (_, payload, ct) => MasterSmsAsync(ctx, payload, ct));
         dispatcher.Register(GuildFrames.GuildMemberSms, (_, payload, ct) => GuildMemberSmsAsync(ctx, payload, ct));
         dispatcher.Register(GuildFrames.GuildMemo, (_, payload, ct) => GuildMemoAsync(ctx, payload, ct));
         dispatcher.Register(GuildFrames.GuildSms, (_, payload, ct) => GuildSmsAsync(ctx, payload, ct));
@@ -458,7 +461,7 @@ public sealed class GuildServer
 
     public Task ZoneEnteredAsync(ulong characterId, CancellationToken ct) => DeliverAsync(_guilds.ZoneEntered(characterId), ct);
 
-    public void Renamed(ulong characterId, string newName) => _guilds.MemberRenamed(characterId, newName);
+    public Task RenamedAsync(ulong characterId, string newName, CancellationToken ct) => DeliverAsync(_guilds.MemberRenamed(characterId, newName), ct);
 
     private delegate GuildOutbox? GuildRequest(ulong characterId, ReadOnlySpan<byte> payload);
 
@@ -476,6 +479,40 @@ public sealed class GuildServer
         });
 
     public IFriendStore? Friends { get; set; }
+
+    private async Task MasterSmsAsync(TridentSessionContext ctx, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (_room.Find(ctx) is not { } member || GuildFrames.ReadMasterSmsRequest(payload.Span, _text) is not { } text) return;
+        var owner = member.Character.CharacterId;
+        var plan = _guilds.MasterSms(owner);
+        switch (plan.Outcome)
+        {
+            case GuildMasterSmsOutcome.InvalidGuild:
+                await ctx.SendFrameAsync(GuildFrames.MasterSmsResult, GuildFrames.MasterSmsResultFor(GuildFrames.MasterSmsFailed, GuildFrames.MasterSmsInvalidGuild), (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
+                return;
+            case GuildMasterSmsOutcome.InvalidMaster:
+                await ctx.SendFrameAsync(GuildFrames.MasterSmsResult, GuildFrames.MasterSmsResultFor(GuildFrames.MasterSmsFailed, GuildFrames.MasterSmsInvalidMaster), (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
+                return;
+            case GuildMasterSmsOutcome.Deliver:
+                break;
+            default:
+                return;
+        }
+        foreach (var targetId in plan.Targets)
+        {
+            if (_room.Find(targetId) is { } target)
+            {
+                await target.Context.SendFrameAsync(FriendFrames.GuildSmsReceived,
+                    FriendFrames.GuildSmsFrom(owner, plan.SenderName, text, _text), (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var kept = Friends?.SendMessage(targetId, owner, FriendRules.GuildMessageKind, FriendRules.Truncate(text, FriendRules.MessageContentLength, _text)) == true;
+                _log($"[guild] master sms from 0x{owner:X} to the offline 0x{targetId:X}: {(kept ? "stored" : "not stored")}");
+            }
+        }
+        await ctx.SendFrameAsync(GuildFrames.MasterSmsResult, GuildFrames.MasterSmsResultFor(GuildFrames.MasterSmsOk, 0), (byte)Random.Shared.Next(1, 256), ct).ConfigureAwait(false);
+    }
 
     private async Task GuildMemberSmsAsync(TridentSessionContext ctx, ReadOnlyMemory<byte> payload, CancellationToken ct)
     {

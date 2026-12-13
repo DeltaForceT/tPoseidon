@@ -83,6 +83,7 @@ internal static class ItemCacheCodec
         w.Write(item.Ap);
         w.Write(item.HpRecoveryRate);
         w.Write(item.MpRecoveryRate);
+        w.Write(item.UseDelay);
         w.Write(item.RefineType);
         w.Write(item.RefineIndex);
         w.Write(item.CompoundSlot);
@@ -131,6 +132,7 @@ internal static class ItemCacheCodec
         var ap = r.ReadInt32();
         var hpRecoveryRate = r.ReadSingle();
         var mpRecoveryRate = r.ReadSingle();
+        var useDelay = r.ReadSingle();
         var refineType = r.ReadInt32();
         var refineIndex = r.ReadInt32();
         var compoundSlot = r.ReadInt32();
@@ -178,6 +180,7 @@ internal static class ItemCacheCodec
             Ap = ap,
             HpRecoveryRate = hpRecoveryRate,
             MpRecoveryRate = mpRecoveryRate,
+            UseDelay = useDelay,
             RefineType = refineType,
             RefineIndex = refineIndex,
             CompoundSlot = compoundSlot,

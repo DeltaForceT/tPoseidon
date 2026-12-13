@@ -28,7 +28,7 @@ internal sealed class Prompt
 
     public bool Confirm(string question, bool defaultValue)
     {
-        var hint = defaultValue ? "Y/n" : "y/N";
+        var hint = defaultValue ? Loc.T(CliStr.CliPromptYN) : "y/N";
         if (_assumeDefaults)
         {
             Console.WriteLine($"{question} [{hint}]: {(defaultValue ? "y" : "n")}");
@@ -73,14 +73,14 @@ internal sealed class Prompt
 
         while (true)
         {
-            var answer = Ask("Choice", (defaultIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var answer = Ask(Loc.T(CliStr.CliPromptChoice), (defaultIndex + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (int.TryParse(answer, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var picked)
                 && picked >= 1 && picked <= options.Count)
             {
                 return options[picked - 1].Value;
             }
 
-            Console.WriteLine($"Pick a number from 1 to {options.Count}.");
+            Console.WriteLine(Loc.F(CliStr.CliPromptPickANumberFromTo, options.Count));
         }
     }
 
@@ -88,7 +88,7 @@ internal sealed class Prompt
     {
         if (_assumeDefaults)
         {
-            throw new CliException($"{question} is needed; pass it on the command line when running without a terminal.");
+            throw new CliException(Loc.F(CliStr.CliPromptIsNeededPassItOn, question));
         }
 
         Console.Write($"{question}: ");

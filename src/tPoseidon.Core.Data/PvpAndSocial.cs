@@ -27,6 +27,24 @@ public sealed record PvpLadder
     public short DiscCount { get; init; }
 }
 
+public sealed record PvpMatchSide(ulong CharacterId, int GetLadder, int GetExp, byte Result);
+
+public sealed record PvpMatchInsert(
+    DateTimeOffset MatchBegin,
+    DateTimeOffset MatchEnd,
+    byte MatchType,
+    short MatchMap,
+    byte MatchTimeout,
+    PvpMatchSide Maker,
+    PvpMatchSide Challenger);
+
+public static class PvpMatchInsertError
+{
+    public const int None = 0;
+    public const int MakerLadderMissing = 101;
+    public const int ChallengerLadderMissing = 102;
+}
+
 public sealed record FriendGroup(byte GroupNum, string GroupName);
 
 public sealed record FriendEntry(ulong FriendCharacterId, byte GroupNum, string Name, ushort CharacterType);

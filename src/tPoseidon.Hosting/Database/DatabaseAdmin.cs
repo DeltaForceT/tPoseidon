@@ -121,7 +121,7 @@ public static class DatabaseAdmin
         ArgumentNullException.ThrowIfNull(settings);
         if (!Directory.Exists(paths.Migrations))
         {
-            throw new HostingException($"The database migrations are missing from {paths.Migrations}. Unpack the full release package again.");
+            throw new HostingException(Loc.F(HostStr.HostDatabaseAdminTheDatabaseMigrationsAreMissing, paths.Migrations));
         }
 
         try
@@ -151,7 +151,7 @@ public static class DatabaseAdmin
 
             if (string.IsNullOrEmpty(password))
             {
-                throw new HostingException($"Account '{username}' does not exist yet and no password was given.");
+                throw new HostingException(Loc.F(HostStr.HostDatabaseAdminAccountDoesNotExistYet, username));
             }
 
             account = store.RegisterAccount(username, PasswordHasher.Hash(password));
@@ -170,7 +170,7 @@ public static class DatabaseAdmin
         WithDataSource(settings, dataSource =>
         {
             var account = new PostgresAccountStore(dataSource).GetAccountByUsername(username)
-                ?? throw new HostingException($"There is no account named '{username}'.", "Create it first with tposeidon setup, or pick an account that exists.", null);
+                ?? throw new HostingException(Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, username), Loc.T(HostStr.HostPlayAccountCreateItFirstWithTposeidon), null);
             new PostgresLaunchTicketStore(dataSource).Issue(account.AccountId, clientIps, LaunchTicket.Lifetime);
             return true;
         });
@@ -181,7 +181,7 @@ public static class DatabaseAdmin
             var store = new PostgresAccountStore(dataSource);
             if (store.GetAccountByUsername(username) is not null)
             {
-                throw new HostingException($"There is already an account named '{username}'.");
+                throw new HostingException(Loc.F(HostStr.HostDatabaseAdminThereIsAlreadyAnAccount, username));
             }
 
             store.RegisterAccount(username, PasswordHasher.Hash(password));

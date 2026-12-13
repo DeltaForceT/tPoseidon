@@ -80,21 +80,39 @@ public static class EventSkills
 
     public static bool IsGmPercent(int skillId) => skillId is GmDignityAttackSkill or GmDignityDefenceSkill;
 
-    public static int HeartFlightMs(double distance) =>
-        (int)Math.Min(HeartFlightLimitMs, Math.Max(0.0, distance) / HeartFlightSpeed * MillisecondsPerSecond);
+    public const int HeartArrivalDistance = 10;
+
+    public static int HeartShownMs(SkillTableRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return (int)Math.Clamp((long)(row.Amount(SkillEffectKinds.SecondsColumn) ?? 0) * SkillEffect.MillisecondsPerSecond, 0, int.MaxValue);
+    }
+
+    public const ushort CoupleRefusalCode = 0x18;
+
+    public static ushort? CoupleHeartRefusal(byte coupleState, ulong partnerId, ulong? targetCharacterId) =>
+        coupleState == Core.Data.CoupleStates.Married && partnerId != 0 && targetCharacterId == partnerId ? null : CoupleRefusalCode;
+
+    public static (int X, int Y, bool Arrived) HeartFlightStep(int x, int y, int targetX, int targetY, int dtMs, int elapsedMs)
+    {
+        var dx = (short)(targetX - x);
+        var dy = (short)(targetY - y);
+        var distance = (short)(int)MathF.Sqrt((float)((int)dx * dx + (int)dy * dy));
+        var arrived = distance < HeartArrivalDistance || elapsedMs >= HeartFlightLimitMs;
+        if (distance == 0) return (x, y, arrived);
+        var seconds = (float)(dtMs * 0.001);
+        var alongX = (float)((float)dx / distance * HeartFlightSpeed);
+        var alongY = (float)((float)dy / distance * HeartFlightSpeed);
+        return ((short)(x + (short)(int)(alongX * seconds)), (short)(y + (short)(int)(alongY * seconds)), arrived);
+    }
 
     public static int HeartLuck(int baseLuck, float ratio) => (int)(baseLuck * (double)ratio);
 
-    public static IReadOnlyList<(int Stat, int Delta)> GmDeltas(SkillTableRow row, bool percentOfBase, IReadOnlyList<int> bases)
+    public static IReadOnlyList<(int Stat, int Field)> GmFields(SkillTableRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        ArgumentNullException.ThrowIfNull(bases);
-        return GmColumns
-            .Select(column =>
-            {
-                var field = (short)(row.Amount(column.Column) ?? 0);
-                return (column.Stat, percentOfBase ? field * bases[column.Stat] / Percent : field);
-            })
-            .ToList();
+        return GmColumns.Select(column => (column.Stat, (int)(short)(row.Amount(column.Column) ?? 0))).ToList();
     }
+
+    public static int PercentOfBare(int field, int bareBase) => field * bareBase / Percent;
 }

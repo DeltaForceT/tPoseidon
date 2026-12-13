@@ -67,7 +67,7 @@ public sealed class GitHubReleaseFeed : IReleaseFeed
         }
         catch (HttpRequestException ex)
         {
-            throw new UpdateFeedException($"The release list could not be fetched: {ex.Message}", null, ex);
+            throw new UpdateFeedException(Loc.F(HostStr.HostReleaseFeedTheReleaseListCouldNot, ex.Message), null, ex);
         }
 
         using (response)
@@ -80,12 +80,12 @@ public sealed class GitHubReleaseFeed : IReleaseFeed
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
             {
                 var retryAt = RetryAt(response);
-                throw new UpdateFeedException($"GitHub is limiting requests from this address. The next check is possible at {retryAt.ToLocalTime():HH:mm}.", retryAt);
+                throw new UpdateFeedException(Loc.F(HostStr.HostReleaseFeedGithubIsLimitingRequestsFrom, retryAt.ToLocalTime()), retryAt);
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                throw new UpdateFeedException($"The release list answered with {(int)response.StatusCode} {response.ReasonPhrase}.");
+                throw new UpdateFeedException(Loc.F(HostStr.HostReleaseFeedTheReleaseListAnsweredWith, (int)response.StatusCode, response.ReasonPhrase));
             }
 
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
@@ -105,14 +105,14 @@ public sealed class GitHubReleaseFeed : IReleaseFeed
         }
         catch (JsonException ex)
         {
-            throw new UpdateFeedException("The release list is not valid JSON.", null, ex);
+            throw new UpdateFeedException(Loc.T(HostStr.HostReleaseFeedTheReleaseListIsNot), null, ex);
         }
 
         using (document)
         {
             if (document.RootElement.ValueKind != JsonValueKind.Array)
             {
-                throw new UpdateFeedException("The release list is not a list.");
+                throw new UpdateFeedException(Loc.T(HostStr.HostReleaseFeedTheReleaseListIsNot2));
             }
 
             var releases = new List<ReleaseInfo>();

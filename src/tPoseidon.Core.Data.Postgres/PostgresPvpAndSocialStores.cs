@@ -11,33 +11,27 @@ public sealed class PostgresPvpStore : IPvpStore
         _dataSource = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
     }
 
-    public PvpMatch RecordMatch(PvpMatch match)
+    public int InsertMatch(PvpMatchInsert match)
     {
         ArgumentNullException.ThrowIfNull(match);
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO pvp_match
-                (match_begin, match_end, match_type, match_map, match_timeout,
-                 join_type, char_uid, match_char_uid, get_ladder, get_exp, match_result)
-            VALUES
-                (@mb, @me, @mt, @mm, @to, @jt, @c, @mc, @gl, @ge, @mr)
-            RETURNING match_seq
-            """,
+            "SELECT usps_pvp_match_insert(@mb, @me, @mt, @mm, @to, @mc, @ml, @mx, @mr, @cc, @cl, @cx, @cr)",
             conn);
         cmd.Parameters.AddWithValue("mb", match.MatchBegin.UtcDateTime);
         cmd.Parameters.AddWithValue("me", match.MatchEnd.UtcDateTime);
-        cmd.Parameters.AddWithValue("mt", (short)match.MatchType);
-        cmd.Parameters.AddWithValue("mm", match.MatchMap);
-        cmd.Parameters.AddWithValue("to", (short)match.MatchTimeout);
-        cmd.Parameters.AddWithValue("jt", (short)match.JoinType);
-        cmd.Parameters.AddWithValue("c", unchecked((long)match.CharacterId));
-        cmd.Parameters.AddWithValue("mc", unchecked((long)match.OpponentCharacterId));
-        cmd.Parameters.AddWithValue("gl", match.GetLadder);
-        cmd.Parameters.AddWithValue("ge", match.GetExp);
-        cmd.Parameters.AddWithValue("mr", (short)match.MatchResult);
-        var seq = (long)cmd.ExecuteScalar()!;
-        return match with { MatchSeq = seq };
+        cmd.Parameters.AddWithValue("mt", (int)match.MatchType);
+        cmd.Parameters.AddWithValue("mm", (int)match.MatchMap);
+        cmd.Parameters.AddWithValue("to", (int)match.MatchTimeout);
+        cmd.Parameters.AddWithValue("mc", unchecked((long)match.Maker.CharacterId));
+        cmd.Parameters.AddWithValue("ml", match.Maker.GetLadder);
+        cmd.Parameters.AddWithValue("mx", match.Maker.GetExp);
+        cmd.Parameters.AddWithValue("mr", (int)match.Maker.Result);
+        cmd.Parameters.AddWithValue("cc", unchecked((long)match.Challenger.CharacterId));
+        cmd.Parameters.AddWithValue("cl", match.Challenger.GetLadder);
+        cmd.Parameters.AddWithValue("cx", match.Challenger.GetExp);
+        cmd.Parameters.AddWithValue("cr", (int)match.Challenger.Result);
+        return (int)cmd.ExecuteScalar()!;
     }
 
     public IReadOnlyList<PvpMatch> GetMatchesForCharacter(ulong characterId, int limit = 50)
@@ -78,70 +72,23 @@ public sealed class PostgresPvpStore : IPvpStore
         return result;
     }
 
-    public PvpLadder GetOrCreateLadder(ulong characterId)
+    public PvpLadder SelectLadder(ulong characterId)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO pvp_ladder (char_uid) VALUES (@c)
-            ON CONFLICT (char_uid) DO UPDATE SET char_uid = EXCLUDED.char_uid
-            RETURNING char_uid, pvp_ladder, match_count, win_count, lose_count, draw_count, disc_count
-            """,
-            conn);
+        using var cmd = new NpgsqlCommand("SELECT ladder, matches, wins, losses, disc FROM usps_pvp_ladder_select(@c)", conn);
         cmd.Parameters.AddWithValue("c", unchecked((long)characterId));
         using var reader = cmd.ExecuteReader();
         reader.Read();
-        return ReadLadder(reader);
+        return new PvpLadder
+        {
+            CharacterId = characterId,
+            Ladder = reader.GetInt32(0),
+            MatchCount = reader.GetInt16(1),
+            WinCount = reader.GetInt16(2),
+            LoseCount = reader.GetInt16(3),
+            DiscCount = reader.GetInt16(4),
+        };
     }
-
-    public PvpLadder UpsertLadder(PvpLadder ladder)
-    {
-        ArgumentNullException.ThrowIfNull(ladder);
-        using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO pvp_ladder
-                (char_uid, pvp_ladder, match_count, win_count, lose_count, draw_count, disc_count)
-            VALUES
-                (@c, @l, @m, @w, @lo, @d, @ds)
-            ON CONFLICT (char_uid) DO UPDATE
-                SET pvp_ladder  = EXCLUDED.pvp_ladder,
-                    match_count = EXCLUDED.match_count,
-                    win_count   = EXCLUDED.win_count,
-                    lose_count  = EXCLUDED.lose_count,
-                    draw_count  = EXCLUDED.draw_count,
-                    disc_count  = EXCLUDED.disc_count
-            """,
-            conn);
-        cmd.Parameters.AddWithValue("c", unchecked((long)ladder.CharacterId));
-        cmd.Parameters.AddWithValue("l", ladder.Ladder);
-        cmd.Parameters.AddWithValue("m", ladder.MatchCount);
-        cmd.Parameters.AddWithValue("w", ladder.WinCount);
-        cmd.Parameters.AddWithValue("lo", ladder.LoseCount);
-        cmd.Parameters.AddWithValue("d", ladder.DrawCount);
-        cmd.Parameters.AddWithValue("ds", ladder.DiscCount);
-        cmd.ExecuteNonQuery();
-        return ladder;
-    }
-
-    public bool DeleteLadder(ulong characterId)
-    {
-        using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand("DELETE FROM pvp_ladder WHERE char_uid = @c", conn);
-        cmd.Parameters.AddWithValue("c", unchecked((long)characterId));
-        return cmd.ExecuteNonQuery() == 1;
-    }
-
-    private static PvpLadder ReadLadder(NpgsqlDataReader reader) => new()
-    {
-        CharacterId = unchecked((ulong)reader.GetInt64(0)),
-        Ladder = reader.GetInt32(1),
-        MatchCount = reader.GetInt16(2),
-        WinCount = reader.GetInt16(3),
-        LoseCount = reader.GetInt16(4),
-        DrawCount = reader.GetInt16(5),
-        DiscCount = reader.GetInt16(6),
-    };
 }
 
 public sealed class PostgresFriendStore : IFriendStore

@@ -8,7 +8,7 @@ namespace tPoseidon.Hosting.ClientScan;
 public sealed class ClientWorldCheck : IClientCheck
 {
     public const string CheckId = "world";
-    public const string UnlistedFilesGroup = "Map files without a MapInfoEx row";
+    public static string UnlistedFilesGroup => Loc.T(HostStr.HostClientWorldCheckUnlistedFilesGroup);
 
     private const string NpcTalkPrefix = "NpcTalk_";
     private const string ShopPrefix = "Shop_";
@@ -53,14 +53,14 @@ public sealed class ClientWorldCheck : IClientCheck
         }
         catch (Exception ex) when (ex is InvalidDataException or XmlException or IOException or ArgumentException or UnauthorizedAccessException)
         {
-            return [ScanFinding.Problem(Id, $"{Path.GetFileName(libconfig)} could not be read, so the world data was not checked: {ex.Message}")];
+            return [ScanFinding.Problem(Id, Loc.F(HostStr.HostClientWorldCheckCouldNotBeReadSo, Path.GetFileName(libconfig), ex.Message))];
         }
 
         var scan = new WorldScan(context, tables, _catalog, _rowFixes);
         scan.Run();
         if (scan.Findings.Count == 0)
         {
-            scan.Findings.Add(ScanFinding.Pass(Id, $"{tables.Maps.Count} maps: files, portals, NPCs, shops and spawn regions all line up."));
+            scan.Findings.Add(ScanFinding.Pass(Id, Loc.F(HostStr.HostClientWorldCheckMapsFilesPortalsNpcsShops, tables.Maps.Count)));
         }
 
         return scan.Findings;
@@ -130,7 +130,7 @@ public sealed class ClientWorldCheck : IClientCheck
             CheckUnlistedFiles();
         }
 
-        private static string Label(MapInfoEntry map) => $"Map {map.Id} {map.Name}".TrimEnd();
+        private static string Label(MapInfoEntry map) => Loc.F(HostStr.HostClientWorldCheckMap, map.Id, map.Name).TrimEnd();
 
         private void Add(MapInfoEntry map, ScanStatus status, string message, string? fixId = null) =>
             Findings.Add(new ScanFinding(CheckId, status, message, fixId, Label(map)));
@@ -145,13 +145,13 @@ public sealed class ClientWorldCheck : IClientCheck
             var located = ClientFiles.Locate(ClientFiles.Combine(_context.MapFolder, map.Md3FileName));
             if (located is null)
             {
-                Add(map, ScanStatus.Problem, $"The map file {map.Md3FileName} is missing from the map folder.");
+                Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckTheMapFileIsMissing, map.Md3FileName));
                 return;
             }
 
             if (Md3MapReader.ReadMap(located) is not { } md3)
             {
-                Add(map, ScanStatus.Problem, $"The map file {map.Md3FileName} could not be read.");
+                Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckTheMapFileCouldNot, map.Md3FileName));
                 return;
             }
 
@@ -166,17 +166,17 @@ public sealed class ClientWorldCheck : IClientCheck
                 {
                     if (OriginalPortalGaps.Any(gap => SameFile(map.Md3FileName, gap.MapFile) && gap.PortalId == range.Id && gap.Destination == range.Destination))
                     {
-                        Add(map, ScanStatus.Info, $"Portal {range.Id} leads to map {range.Destination}, which the KR 2014 game data does not define. The original client has this portal too; it does nothing, as on the original server. Nothing to fix.");
+                        Add(map, ScanStatus.Info, Loc.F(HostStr.HostClientWorldCheckPortalLeadsToMapWhich, range.Id, range.Destination));
                         continue;
                     }
 
-                    Add(map, ScanStatus.Problem, $"Portal {range.Id} leads to map {range.Destination}, which is not in the map table.");
+                    Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckPortalLeadsToMapWhich2, range.Id, range.Destination));
                     continue;
                 }
 
                 if (!_maps.TryGetValue(destination.Id, out var arrival))
                 {
-                    Add(map, ScanStatus.Problem, $"Portal {range.Id} leads to map {destination.Id}, whose map file is missing.");
+                    Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckPortalLeadsToMapWhose, range.Id, destination.Id));
                     continue;
                 }
 
@@ -187,7 +187,7 @@ public sealed class ClientWorldCheck : IClientCheck
                 }
 
                 var patch = _catalog.FindArrival(destination.Md3FileName, map.Id);
-                Add(map, ScanStatus.Problem, $"Portal {range.Id} leads to map {destination.Id}, which has no arrival point at all; players would land at {PortalArrivalRule.FallbackX},{PortalArrivalRule.FallbackY}.{NoFix(patch is null, "no source gives the arrival position")}", patch is null ? null : Md3PointsFix.FixId);
+                Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckPortalLeadsToMapWhich3, range.Id, destination.Id, PortalArrivalRule.FallbackX, PortalArrivalRule.FallbackY, NoFix(patch is null, Loc.T(HostStr.HostClientWorldCheckNoSourceGivesTheArrival))), patch is null ? null : Md3PointsFix.FixId);
             }
         }
 
@@ -202,7 +202,7 @@ public sealed class ClientWorldCheck : IClientCheck
             {
                 if (!NpcManager.IsValidChrType(row.Type))
                 {
-                    Add(map, ScanStatus.Warning, $"NPC at point {row.PosId} has the character type {row.Type}, which the server does not place.");
+                    Add(map, ScanStatus.Warning, Loc.F(HostStr.HostClientWorldCheckNpcAtPointHasThe, row.PosId, row.Type));
                     continue;
                 }
 
@@ -216,7 +216,7 @@ public sealed class ClientWorldCheck : IClientCheck
             {
                 foreach (var row in _tables.Shops.GetByMap(map.ShopTable[ShopPrefix.Length..]))
                 {
-                    CheckNpcRow(map, "Shop NPC", row.NpcType, row.PosId, MapPointTypes.Shop);
+                    CheckNpcRow(map, Loc.T(HostStr.HostClientWorldCheckShopNpc), row.NpcType, row.PosId, MapPointTypes.Shop);
                 }
             }
 
@@ -224,7 +224,7 @@ public sealed class ClientWorldCheck : IClientCheck
             {
                 foreach (var row in _tables.SkillShops.GetByMap(map.SkillShopTable[SkillShopPrefix.Length..]))
                 {
-                    CheckNpcRow(map, "Skill shop NPC", row.NpcType, row.PosId, MapPointTypes.SkillShop);
+                    CheckNpcRow(map, Loc.T(HostStr.HostClientWorldCheckSkillShopNpc), row.NpcType, row.PosId, MapPointTypes.SkillShop);
                 }
             }
         }
@@ -235,13 +235,13 @@ public sealed class ClientWorldCheck : IClientCheck
             {
                 if (tPoseidon.Core.LibConfig.OriginalPointGaps.All.FirstOrDefault(gap => tPoseidon.Core.LibConfig.OriginalPointGaps.Matches(gap, map.Md3FileName, pointType, posId)) is { } gap)
                 {
-                    Add(map, ScanStatus.Info, $"{kind} {type} has no point {posId} (type {pointType}) in the map file; {gap.Detail}. The original client file is the same, and the original server also puts this NPC at {NpcPoint.Origin().X:0},{NpcPoint.Origin().Y:0}. Nothing to fix.");
+                    Add(map, ScanStatus.Info, Loc.F(HostStr.HostClientWorldCheckHasNoPointTypeIn, kind, type, posId, pointType, gap.Detail, NpcPoint.Origin().X, NpcPoint.Origin().Y));
                     CheckArt(map, kind, type);
                     return;
                 }
 
                 var patch = _catalog.FindPoint(map.Md3FileName, pointType, posId);
-                Add(map, ScanStatus.Problem, $"{kind} {type} has no point {posId} (type {pointType}) in the map file; the server would put it at {NpcPoint.Origin().X:0},{NpcPoint.Origin().Y:0}.{NoFix(patch is null, "no source gives the point position")}", patch is null ? null : Md3PointsFix.FixId);
+                Add(map, ScanStatus.Problem, Loc.F(HostStr.HostClientWorldCheckHasNoPointTypeIn2, kind, type, posId, pointType, NpcPoint.Origin().X, NpcPoint.Origin().Y, NoFix(patch is null, Loc.T(HostStr.HostClientWorldCheckNoSourceGivesThePoint))), patch is null ? null : Md3PointsFix.FixId);
             }
 
             CheckArt(map, kind, type);
@@ -251,7 +251,7 @@ public sealed class ClientWorldCheck : IClientCheck
         {
             if (!_tables.Characters.TryGetValue(type, out var character))
             {
-                Add(map, ScanStatus.Warning, $"{kind} type {type} has no CharacterInfo row, so the client has no picture for it.");
+                Add(map, ScanStatus.Warning, Loc.F(HostStr.HostClientWorldCheckTypeHasNoCharacterinfoRow, kind, type));
                 return;
             }
 
@@ -264,7 +264,7 @@ public sealed class ClientWorldCheck : IClientCheck
                 || ClientFiles.Exists(ClientFiles.Combine(_context.DataFolder, character.FileName));
             if (!found)
             {
-                Add(map, ScanStatus.Warning, $"{kind} type {type} ({character.DisplayName}) has no picture file {character.FileName}.");
+                Add(map, ScanStatus.Warning, Loc.F(HostStr.HostClientWorldCheckTypeHasNoPictureFile, kind, type, character.DisplayName, character.FileName));
             }
         }
 
@@ -297,7 +297,7 @@ public sealed class ClientWorldCheck : IClientCheck
             if (gaps.Count > 0)
             {
                 var noun = gaps.Count == 1 ? "region" : "regions";
-                Findings.Add(new ScanFinding(CheckId, ScanStatus.Info, $"Monsters in {noun} {string.Join(", ", gaps)} have no spawn point of their own in the map file, so they spawn at the map's general spawn points. Nothing to fix.", null, Label(map)));
+                Findings.Add(new ScanFinding(CheckId, ScanStatus.Info, Loc.F(HostStr.HostClientWorldCheckMonstersInHaveNoSpawn, noun, string.Join(", ", gaps)), null, Label(map)));
             }
         }
 
@@ -314,7 +314,7 @@ public sealed class ClientWorldCheck : IClientCheck
 
                 if (_rowFixes.FirstOrDefault(fix => fix.MapFiles.Contains(file!)) is { } rowFix)
                 {
-                    Findings.Add(new ScanFinding(CheckId, ScanStatus.Warning, $"{file} is in the map folder but no MapInfoEx row uses it, so the server never loads it. The fix '{rowFix.Title}' adds its row.", rowFix.Id, UnlistedFilesGroup));
+                    Findings.Add(new ScanFinding(CheckId, ScanStatus.Warning, Loc.F(HostStr.HostClientWorldCheckIsInTheMapFolder, file, rowFix.Title), rowFix.Id, UnlistedFilesGroup));
                     continue;
                 }
 
@@ -323,11 +323,10 @@ public sealed class ClientWorldCheck : IClientCheck
 
             if (unused.Count > 0)
             {
-                var noun = unused.Count == 1 ? "map file is" : "map files are";
-                Findings.Add(new ScanFinding(CheckId, ScanStatus.Info, $"{unused.Count} {noun} unused by the game data (no MapInfoEx row, and no portal, teleport or quest leads to it), so the server never loads {(unused.Count == 1 ? "it" : "them")} and nothing needs fixing: {string.Join(", ", unused)}.", null, UnlistedFilesGroup));
+                Findings.Add(new ScanFinding(CheckId, ScanStatus.Info, Loc.F(unused.Count == 1 ? HostStr.HostClientWorldCheckUnusedByTheGameData : HostStr.HostClientWorldCheckUnusedByTheGameDataPlural, unused.Count, string.Join(", ", unused)), null, UnlistedFilesGroup));
             }
         }
 
-        private static string NoFix(bool reportOnly, string reason) => reportOnly ? $" Report only: {reason}." : "";
+        private static string NoFix(bool reportOnly, string reason) => reportOnly ? Loc.F(HostStr.HostClientWorldCheckReportOnly, reason) : "";
     }
 }

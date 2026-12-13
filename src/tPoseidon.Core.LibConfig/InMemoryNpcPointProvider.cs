@@ -4,16 +4,28 @@ namespace tPoseidon.Core.LibConfig;
 
 public sealed class InMemoryNpcPointProvider : INpcPointProvider
 {
-    private readonly Dictionary<(ushort MapId, ushort PosId), NpcPoint> _points;
+    private volatile Dictionary<(ushort MapId, ushort PosId), NpcPoint> _points;
 
     public InMemoryNpcPointProvider(IEnumerable<((ushort MapId, ushort PosId) Key, NpcPoint Point)> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        _points = new Dictionary<(ushort, ushort), NpcPoint>();
+        _points = Build(entries);
+    }
+
+    public void Replace(InMemoryNpcPointProvider other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        _points = other._points;
+    }
+
+    private static Dictionary<(ushort MapId, ushort PosId), NpcPoint> Build(IEnumerable<((ushort MapId, ushort PosId) Key, NpcPoint Point)> entries)
+    {
+        var points = new Dictionary<(ushort, ushort), NpcPoint>();
         foreach (var (key, point) in entries)
         {
-            _points[key] = point;
+            points[key] = point;
         }
+        return points;
     }
 
     public bool TryGet(ushort mapId, ushort posId, out NpcPoint point)

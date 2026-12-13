@@ -7,12 +7,18 @@ public sealed class JsonZoneMonsterPoolLookup : IZoneMonsterPoolLookup
 {
     public const int ShadowRealmMonsterIdThreshold = 16000;
 
-    private readonly Dictionary<ushort, ZoneMonsterPool> _byMap;
+    private volatile Dictionary<ushort, ZoneMonsterPool> _byMap;
 
     public JsonZoneMonsterPoolLookup(IReadOnlyDictionary<ushort, ZoneMonsterPool> data)
     {
         ArgumentNullException.ThrowIfNull(data);
         _byMap = new Dictionary<ushort, ZoneMonsterPool>(data);
+    }
+
+    public void Replace(JsonZoneMonsterPoolLookup other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        _byMap = other._byMap;
     }
 
     public ZoneMonsterPool? GetByMap(ushort mapId) =>

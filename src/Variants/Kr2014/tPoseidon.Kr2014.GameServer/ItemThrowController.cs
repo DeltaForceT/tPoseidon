@@ -76,6 +76,7 @@ internal sealed class ItemThrowController
             operation = ItemDropOperations.Whole(held);
         }
         await SendAsync(thrower, Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(operation)).ConfigureAwait(false);
+        thrower.Pet?.Speech.Raise(tPoseidon.Core.Game.Pets.PetSpeechState.ItemDropEvent);
 
         var (x, y) = ItemThrowRules.Landing(thrower.PlayerX, thrower.PlayerY, request.X, request.Y, CellOpen(_geometry(thrower.MapId)));
         var item = new FieldItem(

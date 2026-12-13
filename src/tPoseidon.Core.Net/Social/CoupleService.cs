@@ -34,12 +34,14 @@ public sealed class CoupleService
     private readonly IReadOnlyDictionary<string, string> _memoTexts;
     private readonly ICoupleOfflineMemos _offlineMemos;
     private readonly IReadOnlyDictionary<int, CoupleEventPoints> _eventPoints;
+    private readonly CoupleTables _advice;
 
     public CoupleService(
         ICoupleRulesStore store, IReadOnlyList<int> deleteQuests, IReadOnlyList<int> deleteSkills, IReadOnlyDictionary<int, CoupleEventPoints> eventPoints,
-        Encoding text, TimeProvider time, IReadOnlyDictionary<string, string> memoTexts, ICoupleOfflineMemos offlineMemos)
+        CoupleTables advice, Encoding text, TimeProvider time, IReadOnlyDictionary<string, string> memoTexts, ICoupleOfflineMemos offlineMemos)
     {
         _eventPoints = eventPoints ?? throw new ArgumentNullException(nameof(eventPoints));
+        _advice = advice ?? throw new ArgumentNullException(nameof(advice));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _deleteQuests = deleteQuests ?? throw new ArgumentNullException(nameof(deleteQuests));
         _deleteSkills = deleteSkills ?? throw new ArgumentNullException(nameof(deleteSkills));
@@ -87,7 +89,9 @@ public sealed class CoupleService
         var mask = couple.Members.Aggregate(0L, (all, member) => all | member.EventBitmask);
         var today = CoupleCloseness.MaskToday(mask, couple.RecentUpdate.ToLocalTime(), now);
         if (CoupleCloseness.Apply(couple.State, couple.RelationPoint, couple.LovePoint, couple.FriendPoint, today, eventBit, _eventPoints) is not { } result) return null;
-        if (!_store.UpdateEventPoints(couple.CoupleCode, characterId, result.Relation, result.Love, result.Friend, result.EventMask, result.State, now)) return null;
+        if (!_store.UpdateEventPoints(
+                couple.CoupleCode, characterId, result.Relation, result.Love, result.Friend,
+                _advice.RelationStringIndex(result.Relation), _advice.LoveFriendStringIndex(result.Love, result.Friend), result.EventMask, result.State, now)) return null;
         return $"couple {couple.CoupleCode} event 0x{eventBit:X}: relation {result.Relation}, love {result.Love}, friend {result.Friend}, state {result.State}";
     }
 

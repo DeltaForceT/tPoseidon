@@ -230,13 +230,55 @@ public sealed class PostgresUniqueItemStore : IUniqueItemStore
         return taken;
     }
 
+    public IReadOnlyList<UniqueWithdrawnItem> DepriveAllDetailed(ulong charUid)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        var held = Held(conn, tx, charUid);
+        var details = new List<UniqueWithdrawnItem>(held.Count);
+        foreach (var item in held)
+        {
+            using var cmd = new NpgsqlCommand("SELECT item_class, item_slot, refine_type, refine_level, refine_state FROM items WHERE item_uid = @u", conn, tx);
+            cmd.Parameters.AddWithValue("u", unchecked((long)item.ItemUid));
+            using var reader = cmd.ExecuteReader();
+            details.Add(reader.Read()
+                ? new UniqueWithdrawnItem(item.ItemUid, item.ItemIndex, (byte)reader.GetInt16(0), (byte)reader.GetInt16(1), (byte)reader.GetInt16(2), (byte)reader.GetInt16(3), (byte)reader.GetInt16(4))
+                : new UniqueWithdrawnItem(item.ItemUid, item.ItemIndex, 0, 0, 0, 0, 0));
+        }
+        if (held.Count == 0) return details;
+        var duty = Duty(conn, tx, charUid);
+        if (duty is { } current) LogDuty(conn, tx, UniqueItemRules.DutyDeprivedLog, charUid, current.Medals, current.Count, held.Count, current.End);
+        Remove(conn, tx, held);
+        Execute(conn, tx, "DELETE FROM unique_char_duty_info WHERE char_uid = @ch", ("ch", unchecked((long)charUid)));
+        tx.Commit();
+        return details;
+    }
+
+    public UniqueCharDutyInfo? DutyInfoOf(ulong charUid)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand("SELECT bossmonmedal_count, unique_item_count, duty_end_date FROM unique_char_duty_info WHERE char_uid = @ch", conn);
+        cmd.Parameters.AddWithValue("ch", unchecked((long)charUid));
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read()) return null;
+        return new UniqueCharDutyInfo
+        {
+            CharacterId = charUid,
+            BossMonMedalCount = reader.GetInt16(0),
+            UniqueItemCount = reader.GetInt16(1),
+            DutyEndAt = reader.GetFieldValue<DateTimeOffset>(2),
+        };
+    }
+
     public IReadOnlyList<UniqueHeldItem> DepriveSingle(ulong charUid, IReadOnlyList<UniqueHeldItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
+        var requested = items.Take(UniqueItemRules.MaxWithdrawnPerRequest).Distinct().ToList();
+        RegisterOwnedAbsolutes(conn, tx, charUid, requested, DateTimeOffset.UtcNow);
         var held = Held(conn, tx, charUid);
-        var taken = items.Take(UniqueItemRules.MaxWithdrawnPerRequest).Distinct().Where(held.Contains).ToList();
+        var taken = requested.Where(held.Contains).ToList();
         if (taken.Count == 0) return taken;
         var duty = Duty(conn, tx, charUid);
         LogDuty(conn, tx, UniqueItemRules.DutyDeprivedLog, charUid, duty?.Medals ?? 0, duty?.Count ?? 0, taken.Count, duty?.End ?? DateTimeOffset.UtcNow);
@@ -252,6 +294,51 @@ public sealed class PostgresUniqueItemStore : IUniqueItemStore
         }
         tx.Commit();
         return taken;
+    }
+
+    private static void RegisterOwnedAbsolutes(NpgsqlConnection conn, NpgsqlTransaction tx, ulong charUid, IReadOnlyList<UniqueHeldItem> requested, DateTimeOffset now)
+    {
+        foreach (var item in requested)
+        {
+            long? registeredTo = null;
+            using (var cmd = new NpgsqlCommand("SELECT char_uid FROM unique_item_char WHERE item_uid = @u FOR UPDATE", conn, tx))
+            {
+                cmd.Parameters.AddWithValue("u", unchecked((long)item.ItemUid));
+                if (cmd.ExecuteScalar() is long owner) registeredTo = owner;
+            }
+            if (registeredTo == unchecked((long)charUid)) continue;
+            using (var owned = new NpgsqlCommand("""
+                SELECT 1 FROM item_char ic
+                JOIN items i ON i.item_uid = ic.item_uid
+                JOIN unique_item_info ui ON ui.item_index = i.item_index
+                WHERE ic.item_uid = @u AND ic.char_uid = @ch AND i.item_index = @i AND ui.unique_type = @absolute
+                """, conn, tx))
+            {
+                owned.Parameters.AddWithValue("u", unchecked((long)item.ItemUid));
+                owned.Parameters.AddWithValue("ch", unchecked((long)charUid));
+                owned.Parameters.AddWithValue("i", item.ItemIndex);
+                owned.Parameters.AddWithValue("absolute", (short)UniqueItemRules.AbsoluteUnique);
+                if (owned.ExecuteScalar() is null) continue;
+            }
+            if (registeredTo is { } previous)
+            {
+                var lowered = Execute(conn, tx, "UPDATE unique_char_duty_info SET unique_item_count = unique_item_count - 1 WHERE char_uid = @ch AND unique_item_count > 1", ("ch", previous));
+                if (lowered == 0) Execute(conn, tx, "DELETE FROM unique_char_duty_info WHERE char_uid = @ch", ("ch", previous));
+                Execute(conn, tx, "UPDATE unique_item_char SET char_uid = @ch, pickup_date = @now WHERE item_uid = @u",
+                    ("ch", unchecked((long)charUid)), ("now", now), ("u", unchecked((long)item.ItemUid)));
+            }
+            else
+            {
+                Execute(conn, tx, "UPDATE unique_item_info SET server_count = server_count + 1, user_count = user_count + 1 WHERE item_index = @i", ("i", item.ItemIndex));
+                Execute(conn, tx, "INSERT INTO unique_item_char (item_uid, item_index, char_uid, pickup_date) VALUES (@u, @i, @ch, @now)",
+                    ("u", unchecked((long)item.ItemUid)), ("i", item.ItemIndex), ("ch", unchecked((long)charUid)), ("now", now));
+            }
+            Execute(conn, tx, """
+                INSERT INTO unique_char_duty_info (char_uid, bossmonmedal_count, unique_item_count, duty_end_date)
+                VALUES (@ch, 0, 1, @end)
+                ON CONFLICT (char_uid) DO UPDATE SET unique_item_count = unique_char_duty_info.unique_item_count + 1
+                """, ("ch", unchecked((long)charUid)), ("end", now + UniqueItemRules.DutyPeriod));
+        }
     }
 
     private static List<UniqueHeldItem> DepriveAllIn(NpgsqlConnection conn, NpgsqlTransaction tx, ulong charUid)

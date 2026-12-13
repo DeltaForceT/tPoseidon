@@ -107,7 +107,7 @@ internal sealed class PetRetrainController
         EquipStatusUpgradeResult result;
         try
         {
-            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows, [new ItemPropertyWrite(pet.ItemUid, outcome.Stored)]), default).ConfigureAwait(false);
         }
         finally
         {
@@ -118,7 +118,6 @@ internal sealed class PetRetrainController
             await RefuseAsync(player, PetRetrainRules.StoreFailed, $"store refused with code {result.Error}").ConfigureAwait(false);
             return;
         }
-        _properties.Replace(pet.ItemUid, outcome.Stored);
         foreach (var removed in result.Items.Where(item => item.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(removed.ItemUid);
         await SendAsync(player, Opcode.S2C_PET_RETRAIN_RESULT, PetRetrainFrames.Result(
             BagItemIds.OnWire(pet.ItemUid),

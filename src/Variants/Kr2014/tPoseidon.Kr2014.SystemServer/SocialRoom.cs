@@ -23,6 +23,8 @@ public sealed class SocialMember
         Character = Character.WithName(newName);
     }
 
+    public SessionParamHeartbeat Heartbeat { get; } = new();
+
     public bool FriendLoggedIn { get; set; }
 
     public ushort? FriendRequestOption { get; set; }
@@ -71,6 +73,8 @@ public sealed class SocialRoom
     public SocialMember? Find(ulong characterId) => _members.TryGetValue(characterId, out var member) ? member : null;
 
     public IReadOnlyCollection<SocialMember> Members => _members.Values.ToArray();
+
+    public IReadOnlyList<SocialMember> SilentMembers() => _members.Values.Where(member => !member.Heartbeat.Check()).ToArray();
 
     public SocialMember? FindNamed(string name) =>
         _members.Values.FirstOrDefault(member => string.Equals(member.Character.Name, name, StringComparison.OrdinalIgnoreCase));

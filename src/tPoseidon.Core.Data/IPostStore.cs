@@ -42,6 +42,13 @@ public static class PostRules
     public const int NotEnoughMoney = 108;
     public const int MoneyOverflow = 110;
     public const int Failed = 50000;
+
+    public static long MoneyChange(byte subType, byte state, int money)
+    {
+        if (money <= 0) return 0;
+        if (subType == PaymentRequest) return state == Unread ? -money : 0;
+        return subType is GiftLetter or Payment ? money : 0;
+    }
 }
 
 public readonly record struct PostResult<T>(int Error, T? Value)
@@ -98,7 +105,16 @@ public sealed record PostDetail(
     IReadOnlyList<PostItemRow> Items,
     IReadOnlyList<PostItemOption> Options);
 
-public sealed record PostSendItem(ulong ItemUid, ushort Count);
+public sealed record PostSendItem(
+    ulong ItemUid,
+    ushort Count,
+    uint ItemIndex = 0,
+    byte ItemClass = 0,
+    ushort Remaining = 0,
+    byte RefineType = 0,
+    byte RefineLevel = 0,
+    byte RefineState = 0,
+    byte ItemSlot = 0);
 
 public sealed record PostSendRequest(
     byte PostSubType,
@@ -123,7 +139,12 @@ public sealed record PostReceiveRequest(
     int ToCharLevel,
     string ToCharName,
     string SysTitle,
-    string SysContent);
+    string SysContent,
+    IReadOnlyList<PostItemRow>? Items = null,
+    int Money = 0,
+    int MoneyTax = 0);
+
+public sealed record PostTaken(IReadOnlyList<PostReceivedItem> Items, IReadOnlyList<PostItemOption> Options);
 
 public static class PostItemChange
 {
@@ -154,7 +175,15 @@ public sealed record PostReceived(
 
 public sealed record GiftItem(int ItemIndex, byte ItemClass, short ItemAttr, int AddMinute);
 
-public sealed record GmGift(string Title, string Content, ulong ToCharUid, string GmName, IReadOnlyList<GiftItem> Items);
+public sealed record GmGift(
+    string Title,
+    string Content,
+    ulong ToCharUid,
+    string GmName,
+    IReadOnlyList<GiftItem> Items,
+    uint ToAccountId = 0,
+    string ToCharName = "",
+    int ToCharLevel = 0);
 
 public sealed record GiftDetailItem(long ItemSeq, int ItemIndex, byte ItemClass, short ItemAttr, int AddMinute, byte ItemFlag);
 
@@ -162,9 +191,15 @@ public sealed record GiftDetail(uint PostUid, string Content, IReadOnlyList<Gift
 
 public sealed record GiftItemOption(long ItemSeq, ushort OptionIndex, int OptionValue, int MixedItem);
 
-public sealed record GiftReceiveRequest(uint PostUid, uint ToAccountId, ulong ToCharUid, int ToCharLevel, IReadOnlyList<GiftItemOption> Options);
+public sealed record GiftReceiveRequest(
+    uint PostUid,
+    uint ToAccountId,
+    ulong ToCharUid,
+    int ToCharLevel,
+    IReadOnlyList<GiftItemOption> Options,
+    IReadOnlyList<PostItemRow>? Items = null);
 
-public sealed record GiftReceivedItem(long ItemSeq, ulong ItemUid, int ItemIndex, byte ItemClass, ushort Count, DateTime BreaksAt);
+public sealed record GiftReceivedItem(long ItemSeq, ulong ItemUid, int ItemIndex, byte ItemClass, ushort Count);
 
 public static class GiftRules
 {
@@ -186,7 +221,7 @@ public interface IPostStore
 
     PostResult<PostReceived> Receive(PostReceiveRequest request);
 
-    PostResult<PostListRow?> Delete(uint postUid, uint accountId, ulong charUid, long lastDateSeq);
+    PostResult<PostListRow?> Delete(uint postUid, uint accountId, ulong charUid, long lastDateSeq, long delDateSeq = 0);
 
     PostResult<PostSent> SendGmGift(GmGift gift);
 

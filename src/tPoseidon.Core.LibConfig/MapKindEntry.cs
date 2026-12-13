@@ -58,6 +58,8 @@ public readonly record struct MapKindEntry(int Id, int Type, int Class, int Opti
 
     public bool IsPerPlayerMonsterQuestRoom => Class == ParallelClass && Group == MonsterQuestGroup && IsPerPlayerInstance;
 
+    public bool IsPerPlayerMonsterRoom => Class == ParallelClass && IsPerPlayerInstance;
+
     public bool RefillsMonsters => !(Class == ParallelClass && Group == MonsterQuestGroup);
 
     public bool RefillsBosses => RefillsMonsters && !IsPartyRoom;

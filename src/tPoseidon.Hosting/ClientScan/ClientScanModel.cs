@@ -86,9 +86,9 @@ public sealed class ScanReport
         {
             var attention = Findings.Where(finding => finding.Group is not null && finding.Status is ScanStatus.Warning or ScanStatus.Problem).ToList();
             var maps = attention.Select(finding => finding.Group).Distinct(StringComparer.Ordinal).Count();
-            var world = maps == 0 ? "" : $", {attention.Count} world findings on {maps} maps";
-            var notes = Notes == 0 ? "" : $", {Notes} notes";
-            return $"{Passed} passed, {Warnings} warnings, {Problems} problems{notes}{world}.";
+            var world = maps == 0 ? "" : Loc.F(HostStr.HostClientScanModelWorldFindingsOnMaps, attention.Count, maps);
+            var notes = Notes == 0 ? "" : Loc.F(HostStr.HostClientScanModelNotes, Notes);
+            return Loc.F(HostStr.HostClientScanModelPassedWarningsProblems, Passed, Warnings, Problems, notes, world);
         }
     }
 

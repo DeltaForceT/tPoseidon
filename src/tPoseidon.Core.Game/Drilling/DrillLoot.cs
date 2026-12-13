@@ -37,6 +37,21 @@ public sealed class DrillLoot
 
     public int WeightOf(int category) => _weights[category];
 
+    public IReadOnlyDictionary<int, double> Chances()
+    {
+        var chances = new Dictionary<int, double>();
+        var total = (double)TotalWeight;
+        if (total <= 0) return chances;
+        for (var category = 0; category < _weights.Length; category++)
+        {
+            var sum = (double)_lists[category].Sum(chance => chance.Rate);
+            if (sum <= 0) continue;
+            foreach (var (itemId, rate) in _lists[category]) chances[itemId] = chances.GetValueOrDefault(itemId) + _weights[category] / total * rate / sum;
+        }
+
+        return chances;
+    }
+
     public int Pop(Func<int, bool> questNeeds, Random rng)
     {
         ArgumentNullException.ThrowIfNull(questNeeds);

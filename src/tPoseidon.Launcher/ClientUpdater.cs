@@ -68,11 +68,11 @@ public sealed class ClientUpdater
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update the client folder: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(LauncherStr.LauncherClientUpdaterCouldNotUpdateTheClient, ex.Message), Loc.T(LauncherStr.LauncherClientUpdaterMoveTheClientToA), ex);
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.UpdateFailed, $"Could not update the client folder: {ex.Message}", "Close the game client and any program using the client folder, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherClientUpdaterCouldNotUpdateTheClient, ex.Message), Loc.T(LauncherStr.LauncherClientUpdaterCloseTheGameClientAnd), ex);
         }
     }
 
@@ -117,7 +117,7 @@ public sealed class ClientUpdater
         }
 
         var record = JsonSerializer.Deserialize<Backup>(File.ReadAllText(Path.Combine(latest, BackupRecord)), RecordOptions)
-            ?? throw new HostingException($"The backup in {latest} is unreadable.");
+            ?? throw new HostingException(Loc.F(LauncherStr.LauncherClientUpdaterTheBackupInIsUnreadable, latest));
         Restore(clientFolder, latest, record);
         Directory.Delete(latest, recursive: true);
         return true;
@@ -153,7 +153,7 @@ public sealed class ClientUpdater
                 }
 
                 File.Delete(part);
-                throw new PlayFailure(PlayFailureReason.UpdateFailed, $"{file.Path} did not match the published checksum after downloading.", "The file will be fetched again.", null);
+                throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherClientUpdaterDidNotMatchThePublished, file.Path), Loc.T(LauncherStr.LauncherClientUpdaterTheFileWillBeFetched), null);
             }
             catch (PlayFailure failure) when (attempt < Attempts && failure.Reason is PlayFailureReason.ServerUnreachable or PlayFailureReason.ServerBusy or PlayFailureReason.UpdateFailed)
             {

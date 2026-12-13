@@ -2,33 +2,40 @@ using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Items;
 using tPoseidon.Core.Game.Quests;
+using tPoseidon.Core.InterServer;
 using tPoseidon.Core.LibConfig;
 using tPoseidon.Core.Net.World;
 
 internal sealed class PetReinforceController
 {
+    private readonly MasterEquipStatusUpgrade _master;
     private readonly Func<PetGrowthTables> _tables;
     private readonly Func<ItemPropertyRules> _propertyRules;
     private readonly IItemStore _items;
     private readonly IItemParamLookup _catalog;
     private readonly IItemPropertyStore _properties;
+    private readonly int _bagCapacity;
     private readonly string _logTag;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
     public PetReinforceController(
+        MasterEquipStatusUpgrade master,
         Func<PetGrowthTables> tables,
         Func<ItemPropertyRules> propertyRules,
         IItemStore items,
         IItemParamLookup catalog,
         IItemPropertyStore properties,
+        int bagCapacity,
         string logTag)
     {
+        _master = master ?? throw new ArgumentNullException(nameof(master));
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _propertyRules = propertyRules ?? throw new ArgumentNullException(nameof(propertyRules));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
+        _bagCapacity = bagCapacity;
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
 
@@ -57,7 +64,7 @@ internal sealed class PetReinforceController
             await RefuseAsync(player, "the reinforce window is not open").ConfigureAwait(false);
             return;
         }
-        if (player.PlayerStateWordSet)
+        if (player.PlayerStateWordSet || player.UpgradeBusy)
         {
             await RefuseAsync(player, "the player state word is set").ConfigureAwait(false);
             return;
@@ -136,7 +143,13 @@ internal sealed class PetReinforceController
         var aidOperations = aidItems.Select(item => Take(item!, 1)).ToList();
         while (aidOperations.Count < 2) aidOperations.Add(new BagOperation(0, ItemParamEntry.StackableClass, 0, 0, 0));
         var element = new ItemProperty(slot, materialRow.EnableProperty, ability, (uint)material.ItemIndex);
-        _properties.Replace(pet.ItemUid, stored.Append(element).ToList());
+        var rows = new List<EquipUpgradeItem> { EquipUpgradeOperations.Take(material, (ushort)materialRow.ItemNum) };
+        rows.AddRange(aidItems.Select(item => EquipUpgradeOperations.Take(item!, 1)));
+        if (!await ApplyAsync(player, character.CharacterId, rows, new ItemPropertyWrite(pet.ItemUid, stored.Append(element).ToList())).ConfigureAwait(false))
+        {
+            await SendAsync(player, Opcode.S2C_PET_REINFORCE_FAILED, Array.Empty<byte>()).ConfigureAwait(false);
+            return;
+        }
         await SendAsync(player, Opcode.S2C_PET_REINFORCE_RESULT,
             PetReinforceFrames.Result(materialOperation, BagItemIds.OnWire(pet.ItemUid), element, aidOperations)).ConfigureAwait(false);
         Log(player, $"pet {pet.ItemIndex} slot {slot}: property {materialRow.EnableProperty} = {ability} (chance {chance}%, material {material.ItemIndex})");
@@ -162,7 +175,7 @@ internal sealed class PetReinforceController
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.Upgrade != UpgradeWindow.PetReinforceReset) return;
-        if (player.PlayerStateWordSet)
+        if (player.PlayerStateWordSet || player.UpgradeBusy)
         {
             await RefuseResetAsync(player, "the player state word is set").ConfigureAwait(false);
             return;
@@ -204,7 +217,12 @@ internal sealed class PetReinforceController
             return;
         }
         var materialOperation = Take(material, 1);
-        _properties.Replace(pet.ItemUid, stored.Where(property => property.Type != (int)request.Slot).ToList());
+        var resetRows = new List<EquipUpgradeItem> { EquipUpgradeOperations.Take(material, 1) };
+        if (!await ApplyAsync(player, character.CharacterId, resetRows, new ItemPropertyWrite(pet.ItemUid, stored.Where(property => property.Type != (int)request.Slot).ToList())).ConfigureAwait(false))
+        {
+            await RefuseResetAsync(player, "the store refused the reset").ConfigureAwait(false);
+            return;
+        }
         await SendAsync(player, Opcode.S2C_PET_REINFORCE_RESET_RESULT,
             PetReinforceFrames.ResetResult(BagItemIds.OnWire(pet.ItemUid), request.Slot, materialOperation)).ConfigureAwait(false);
         Log(player, $"pet {pet.ItemIndex} slot {request.Slot} cleared");
@@ -218,16 +236,32 @@ internal sealed class PetReinforceController
 
     private static GrowthAid Aid(MaturingHelpRow row) => new(row.ApplyRatio, row.MinAbility, row.MaxAbility);
 
+    private async Task<bool> ApplyAsync(InGameSessionState player, ulong characterId, List<EquipUpgradeItem> rows, ItemPropertyWrite write)
+    {
+        player.UpgradeBusy = true;
+        EquipStatusUpgradeResult applied;
+        try
+        {
+            applied = await _master.ApplyAsync(new EquipStatusUpgrade(characterId, 0, _bagCapacity, rows, [write]), default).ConfigureAwait(false);
+        }
+        finally
+        {
+            player.UpgradeBusy = false;
+        }
+        if (applied.Succeeded)
+        {
+            foreach (var gone in applied.Items.Where(item => item.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(gone.ItemUid);
+            return true;
+        }
+        Log(player, $"store refused with code {applied.Error}");
+        return false;
+    }
+
     private BagOperation Take(Item held, int count)
     {
         var itemClass = _catalog.GetById(held.ItemIndex)?.ObjectClass ?? held.ItemClass;
-        if (held.Stack <= count)
-        {
-            _items.Delete(held.ItemUid);
-            return new BagOperation(QuestResultFrames.Removed, itemClass, (uint)held.ItemIndex, BagItemIds.OnWire(held.ItemUid), 0);
-        }
-        var left = _items.AdjustStack(held.ItemUid, -count);
-        return new BagOperation(QuestResultFrames.StackChanged, itemClass, (uint)held.ItemIndex, BagItemIds.OnWire(held.ItemUid), left);
+        if (held.Stack <= count) return new BagOperation(QuestResultFrames.Removed, itemClass, (uint)held.ItemIndex, BagItemIds.OnWire(held.ItemUid), 0);
+        return new BagOperation(QuestResultFrames.StackChanged, itemClass, (uint)held.ItemIndex, BagItemIds.OnWire(held.ItemUid), (ushort)(held.Stack - count));
     }
 
     private async Task RefuseAsync(InGameSessionState player, string reason)

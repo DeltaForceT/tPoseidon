@@ -118,7 +118,7 @@ internal sealed class EquipMergeController
         }
         var chance = EquipMergeRules.Chance(_supports, support?.ItemIndex);
         bool success;
-        lock (_rngGate) success = EquipMergeRules.Succeeds(chance, _rng.Next(EquipMergeRules.RollRange));
+        lock (_rngGate) success = EquipMergeRules.Succeeds(chance, EquipMergeRules.Roll(_rng));
         var mainProperties = Effective(main, mainDefinition);
         var properties = success ? EquipMergeRules.MergeStats(mainProperties, Effective(sub, subDefinition), mode, Between) : mainProperties;
         properties = WithRefineBonus(properties, main, mainDefinition);
@@ -134,7 +134,7 @@ internal sealed class EquipMergeController
         EquipStatusUpgradeResult result;
         try
         {
-            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, (uint)cost, _bagCapacity, rows), default).ConfigureAwait(false);
+            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, (uint)cost, _bagCapacity, rows, [ItemPropertyWrite.ForInserted(rows.FindIndex(row => row.Action == EquipUpgradeAction.Insert), properties)]), default).ConfigureAwait(false);
         }
         finally
         {
@@ -145,7 +145,6 @@ internal sealed class EquipMergeController
             await RefuseAsync(player, EquipMergeRules.Failed, $"store refused with code {result.Error}").ConfigureAwait(false);
             return;
         }
-        _properties.Replace(merged.ItemUid, properties);
         stats.GrantMoney(result.RemainMoney - stats.Money, tPoseidon.Core.Game.Stats.StatChangeSource.EquipUpgrade);
         player.TimedItems.Forget(main.ItemUid);
         player.TimedItems.Forget(sub.ItemUid);
@@ -173,7 +172,7 @@ internal sealed class EquipMergeController
 
     private int Between(int low, int high)
     {
-        lock (_rngGate) return _rng.Next(low, high);
+        lock (_rngGate) return EquipMergeRules.Between(_rng, low, high);
     }
 
     private async Task RefuseAsync(InGameSessionState player, byte code, string reason)

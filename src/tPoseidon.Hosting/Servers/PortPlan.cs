@@ -19,7 +19,7 @@ public static class PortPlan
             var trimmed = text.Trim();
             if (!int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < Lowest or > IPEndPoint.MaxPort)
             {
-                return new PortIssue(new[] { server }, $"'{trimmed}' is not a usable port for {server}.", $"Use a number from {Lowest} to {IPEndPoint.MaxPort}.");
+                return new PortIssue(new[] { server }, Loc.F(HostStr.HostPortPlanIsNotAUsablePort, trimmed, server), Loc.F(HostStr.HostPortPlanUseANumberFromTo, Lowest, IPEndPoint.MaxPort));
             }
 
             parsed.Add((server, port));
@@ -29,13 +29,13 @@ public static class PortPlan
         if (duplicate is not null)
         {
             var names = duplicate.Select(entry => entry.Server).ToList();
-            return new PortIssue(names, $"{string.Join(" and ", names)} use the same port ({duplicate.Key}).", "Every server needs its own port.");
+            return new PortIssue(names, Loc.F(HostStr.HostPortPlanUseTheSamePort, string.Join(" and ", names), duplicate.Key), Loc.T(HostStr.HostPortPlanEveryServerNeedsItsOwn));
         }
 
         var busy = parsed.FirstOrDefault(entry => inUse(entry.Port));
         if (busy.Server is not null)
         {
-            return new PortIssue(new[] { busy.Server }, $"Port {busy.Port} for {busy.Server} is already used by another program.", "Close that program, or choose another port.");
+            return new PortIssue(new[] { busy.Server }, Loc.F(HostStr.HostPortPlanPortForIsAlreadyUsed, busy.Port, busy.Server), Loc.T(HostStr.HostPortPlanCloseThatProgramOrChoose));
         }
 
         return null;

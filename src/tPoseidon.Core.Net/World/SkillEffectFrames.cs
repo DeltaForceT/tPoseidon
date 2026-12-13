@@ -56,6 +56,10 @@ public static class SkillEffectFrames
             case SkillEffectTail.RadiusOnly:
                 tail.WriteInt32Field(effect.Magnitude);
                 break;
+            case SkillEffectTail.RadiusThenSeconds:
+                tail.WriteInt32Field(effect.Magnitude);
+                tail.WriteInt32(effect.DurationMs / SkillEffect.MillisecondsPerSecond);
+                break;
             case SkillEffectTail.ModeThenStrings:
                 tail.WriteByte((byte)effect.Mode);
                 foreach (var text in effect.TailStrings)
@@ -198,6 +202,14 @@ public static class SkillEffectFrames
         var w = new PacketWriter(EndedSize);
         w.WriteUInt16(ownerEntityId);
         w.WriteUInt16(objectId);
+        return w.ToArray();
+    }
+
+    public static byte[] ObjectNotice(ushort objectId, uint amount)
+    {
+        var w = new PacketWriter(sizeof(ushort) + sizeof(uint));
+        w.WriteUInt16(objectId);
+        w.WriteUInt32(amount);
         return w.ToArray();
     }
 

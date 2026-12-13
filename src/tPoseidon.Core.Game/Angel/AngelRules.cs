@@ -14,6 +14,8 @@ public static class AngelRules
 {
     public static bool NewbieMapAllowsSummon(MapKindEntry? map) => map is not { AllowsLoverMove: false };
 
+    public static readonly TimeSpan WarpDelay = TimeSpan.FromMilliseconds(500);
+
     public const int NewbieLevelLimit = 0x1F;
     public const int AngelLevelFloor = 0x32;
     public const int ListCapacity = 10;

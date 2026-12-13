@@ -34,7 +34,10 @@ public sealed class MyShopLayout
 
     public List<MyShopPlacement> Goods { get; set; } = [];
 
-    public bool IsEmpty => Goods.Count == 0;
+    public Dictionary<int, ShopWearer> Wearers { get; set; } = [];
+
+    [JsonIgnore]
+    public bool IsEmpty => Goods.Count == 0 && Wearers.Count == 0;
 
     public static string PathOf(InstallPaths paths)
     {
@@ -52,7 +55,7 @@ public sealed class MyShopLayout
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"The My Shop layout file is not valid: {ex.Message}", "Fix or delete the file, then build the client file again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostMyShopLayoutTheMyShopLayoutFile, ex.Message), Loc.T(HostStr.HostMyShopLayoutFixOrDeleteTheFile), ex);
         }
     }
 

@@ -16,6 +16,8 @@ public static class NpcScriptGates
     public static NpcScriptGate? Of(uint functionId) => functionId switch
     {
         2 or (>= 90 and <= 95) => new(ItemsRefused, Refused),
+        44 or 45 or 47 or 48 => new(ItemsRefused, Refused),
+        46 or 49 or 50 => new(QuestCompleteMask, Silent),
         3 or (>= 96 and <= 99) => new(ItemsRefused, Refused),
         4 or (>= 100 and <= 103) or 181 => new(QuestCompleteMask, Refused),
         7 or (>= 238 and <= 241) => new(ItemsRefused, Refused),

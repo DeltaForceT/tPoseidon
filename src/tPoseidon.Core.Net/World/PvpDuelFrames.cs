@@ -115,4 +115,18 @@ public static class PvpDuelFrames
         w.WriteInt32(record.Losses);
         w.WriteInt32(record.Disconnects);
     }
+
+    public const ushort RewardGiven = 1;
+    public const ushort RewardFailed = 0;
+
+    public static byte[] RewardResult(uint rewardItemId, bool given)
+    {
+        var w = new PacketWriter(6);
+        w.WriteUInt32(rewardItemId);
+        w.WriteUInt16(given ? RewardGiven : RewardFailed);
+        return w.ToArray();
+    }
+
+    public static byte[] RewardMark(ushort winnerEntityId, uint rewardItemId) =>
+        BossGiveItemFrames.Given(winnerEntityId, rewardItemId, winnerEntityId);
 }

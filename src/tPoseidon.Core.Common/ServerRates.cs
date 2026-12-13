@@ -74,6 +74,9 @@ public sealed class ServerRates
     public sealed class FeaturesSection
     {
         public bool JumpUp { get; init; }
+        public bool AbyssDungeon { get; init; }
+        public bool ShadowSanctuary { get; init; } = true;
+        public bool RosemaryExchange { get; init; } = true;
     }
 
     public GlobalSection Global { get; init; } = new();
@@ -82,6 +85,21 @@ public sealed class ServerRates
     public CombatSection Combat { get; init; } = new();
     public CadenceSection Cadence { get; init; } = new();
     public FeaturesSection Features { get; init; } = new();
+
+    public ServerRates Boosted(EventBoost boost)
+    {
+        ArgumentNullException.ThrowIfNull(boost);
+        if (boost == EventBoost.None) return this;
+        return new ServerRates
+        {
+            Global = new GlobalSection { ExpRate = Global.ExpRate * boost.Exp, TmxpRate = Global.TmxpRate * boost.Tm, GalderRate = Global.GalderRate * boost.Galder, DropRate = Global.DropRate * boost.Drop },
+            ExpHelper = ExpHelper,
+            Caps = Caps,
+            Combat = Combat,
+            Cadence = Cadence,
+            Features = Features,
+        };
+    }
 
     public double ExpBonus(bool member) => (member ? ExpHelper.ExpPcRoom : 0.0) + ExpHelper.ExpEvent;
 
@@ -111,6 +129,29 @@ public sealed class ServerRates
         var scaled = baseChance * Global.DropRate;
         return scaled > 1.0 ? 1.0 : scaled;
     }
+
+    public static long Multiply(long amount, double rate)
+    {
+        if (amount <= 0 || rate == 1.0) return amount;
+        return RoundToLong(amount * rate);
+    }
+
+    public long FieldExp(long gain) => Multiply(gain, Global.ExpRate);
+
+    public long FieldTm(long gain) => Multiply(gain, Global.TmxpRate);
+
+    public int FieldMoney(int amount) => (int)Math.Min(int.MaxValue, Multiply(amount, Global.GalderRate));
+
+    public int DropPasses(Func<double> draw)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
+        var rate = Math.Clamp(Global.DropRate, 0.0, MostDropPasses);
+        var whole = (int)rate;
+        var part = rate - whole;
+        return part > 0 && draw() < part ? whole + 1 : whole;
+    }
+
+    public const int MostDropPasses = 20;
 
     private static long RoundToLong(double v)
     {
@@ -149,6 +190,8 @@ public sealed class ServerRatesProvider : IDisposable
     private readonly string _path;
     private readonly FileSystemWatcher? _watcher;
     private ServerRates _current;
+    private ServerRates _inUse;
+    private EventBoost _boost = EventBoost.None;
     private readonly object _lock = new();
 
     public event Action<ServerRates>? RatesReloaded;
@@ -156,34 +199,61 @@ public sealed class ServerRatesProvider : IDisposable
     public ServerRatesProvider(string path, bool watchForChanges = true)
     {
         _path = path;
-        _current = LoadOrDefault();
+        _settled = new Timer(_ => Reload(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _inUse = _current = LoadOrDefault();
 
-        if (watchForChanges && File.Exists(path))
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path))
+            ?? throw new InvalidOperationException($"Cannot resolve directory for {path}");
+        if (watchForChanges && Directory.Exists(dir))
         {
-            var dir = Path.GetDirectoryName(Path.GetFullPath(path))
-                ?? throw new InvalidOperationException($"Cannot resolve directory for {path}");
             _watcher = new FileSystemWatcher(dir, Path.GetFileName(path))
             {
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size,
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
                 EnableRaisingEvents = true,
             };
             _watcher.Changed += OnFileChanged;
+            _watcher.Created += OnFileChanged;
         }
     }
 
     public ServerRates Current
     {
-        get { lock (_lock) return _current; }
+        get { lock (_lock) return _inUse; }
+    }
+
+    public EventBoost Boost
+    {
+        get { lock (_lock) return _boost; }
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            lock (_lock)
+            {
+                _boost = value;
+                _inUse = _current.Boosted(value);
+            }
+        }
     }
 
     public void Reload()
     {
-        var fresh = LoadOrDefault();
+        ServerRates fresh;
+        try
+        {
+            fresh = File.Exists(_path) ? ServerRates.LoadFromFile(_path) : ServerRates.Default();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            Console.Error.WriteLine($"[rates] failed to load {_path}: {ex.Message}; the rates in use stay");
+            return;
+        }
+
         ServerRates? toNotify = null;
         lock (_lock)
         {
             _current = fresh;
-            toNotify = fresh;
+            _inUse = fresh.Boosted(_boost);
+            toNotify = _inUse;
         }
         RatesReloaded?.Invoke(toNotify);
     }
@@ -205,26 +275,24 @@ public sealed class ServerRatesProvider : IDisposable
         }
     }
 
-    private DateTime _lastReload = DateTime.MinValue;
-    private static readonly TimeSpan ReloadDebounce = TimeSpan.FromMilliseconds(500);
+    private readonly Timer _settled;
+    private static readonly TimeSpan ReloadDelay = TimeSpan.FromMilliseconds(300);
 
     private void OnFileChanged(object sender, FileSystemEventArgs e)
     {
-        var now = DateTime.UtcNow;
-        if (now - _lastReload < ReloadDebounce) return;
-        _lastReload = now;
         try
         {
-            Reload();
+            _settled.Change(ReloadDelay, Timeout.InfiniteTimeSpan);
         }
-        catch (Exception ex)
+        catch (ObjectDisposedException)
         {
-            Console.Error.WriteLine($"[rates] reload failed: {ex.Message}");
+            return;
         }
     }
 
     public void Dispose()
     {
         _watcher?.Dispose();
+        _settled.Dispose();
     }
 }

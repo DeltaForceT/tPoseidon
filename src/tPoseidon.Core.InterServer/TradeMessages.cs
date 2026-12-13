@@ -5,101 +5,85 @@ namespace tPoseidon.Core.InterServer;
 
 public static class TradeMessages
 {
-    public static byte[] EncodeTrade(TradeOffer first, TradeOffer second, int bagCapacity)
+    public static byte[] EncodeApply(TradeApply request)
     {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
+        ArgumentNullException.ThrowIfNull(request);
         var w = new PacketWriter(64);
-        WriteOffer(w, first);
-        WriteOffer(w, second);
-        w.WriteInt32(bagCapacity);
+        w.WriteUInt64(request.SecondCharacterId);
+        w.WriteByte(request.LogType);
+        w.WriteUInt32(request.FirstMoney.Before);
+        w.WriteUInt32(request.FirstMoney.After);
+        w.WriteUInt32(request.SecondMoney.Before);
+        w.WriteUInt32(request.SecondMoney.After);
+        WriteList(w, request.FirstOps);
+        WriteList(w, request.SecondOps);
         return w.ToArray();
     }
 
-    public static (TradeOffer First, TradeOffer Second, int BagCapacity) DecodeTrade(ReadOnlySpan<byte> body)
+    public static TradeApply DecodeApply(ulong firstCharacterId, ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        var first = ReadOffer(ref r);
-        var second = ReadOffer(ref r);
-        return (first, second, r.ReadInt32());
+        var second = r.ReadUInt64();
+        var logType = r.ReadByte();
+        var firstMoney = new TradeMoney(r.ReadUInt32(), r.ReadUInt32());
+        var secondMoney = new TradeMoney(r.ReadUInt32(), r.ReadUInt32());
+        var firstOps = ReadList(ref r);
+        var secondOps = ReadList(ref r);
+        return new TradeApply(logType, firstCharacterId, second, firstMoney, secondMoney, firstOps, secondOps);
     }
 
-    public static byte[] EncodeResult(TradeSideResult first, TradeSideResult second)
+    public static byte[] EncodeApplied(TradeApplied applied)
     {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
+        ArgumentNullException.ThrowIfNull(applied);
         var w = new PacketWriter(64);
-        WriteSide(w, first);
-        WriteSide(w, second);
+        WriteList(w, applied.FirstOps);
+        WriteList(w, applied.SecondOps);
         return w.ToArray();
     }
 
-    public static TradeResult DecodeResult(ReadOnlySpan<byte> body)
+    public static TradeApplied DecodeApplied(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        var first = ReadSide(ref r);
-        var second = ReadSide(ref r);
-        return new TradeResult(TradeRules.Ok, first, second);
+        var first = ReadList(ref r);
+        var second = ReadList(ref r);
+        return new TradeApplied(TradeRules.Ok, first, second);
     }
 
-    public static byte[] EncodeError(int error)
+    private static void WriteList(PacketWriter w, IReadOnlyList<TradeOp> ops)
     {
-        var w = new PacketWriter(4);
-        w.WriteInt32(error);
-        return w.ToArray();
+        w.WriteUInt16((ushort)ops.Count);
+        foreach (var op in ops) ToInfo(op).WriteTo(w);
     }
 
-    public static int DecodeError(ReadOnlySpan<byte> body) => body.Length >= sizeof(int) ? new PacketReader(body).ReadInt32() : TradeRules.StoreFailed;
-
-    private static void WriteOffer(PacketWriter w, TradeOffer offer)
+    private static List<TradeOp> ReadList(ref PacketReader r)
     {
-        w.WriteUInt64(offer.CharacterId);
-        w.WriteUInt32(offer.Money);
-        w.WriteByte((byte)offer.Slots.Count);
-        foreach (var slot in offer.Slots)
-        {
-            w.WriteUInt64(slot.ItemUid);
-            w.WriteInt32(slot.ItemIndex);
-            w.WriteUInt16(slot.Count);
-        }
-    }
-
-    private static TradeOffer ReadOffer(ref PacketReader r)
-    {
-        var characterId = r.ReadUInt64();
-        var money = r.ReadUInt32();
-        var count = r.ReadByte();
-        var slots = new List<TradeSlot>(count);
-        for (var i = 0; i < count; i++) slots.Add(new TradeSlot(r.ReadUInt64(), r.ReadInt32(), r.ReadUInt16()));
-        return new TradeOffer(characterId, money, slots);
-    }
-
-    private static void WriteSide(PacketWriter w, TradeSideResult side)
-    {
-        w.WriteUInt64(side.CharacterId);
-        w.WriteUInt32(side.Money);
-        w.WriteUInt16((ushort)side.Changes.Count);
-        foreach (var change in side.Changes)
-        {
-            w.WriteByte((byte)change.Kind);
-            w.WriteByte(change.ItemClass);
-            w.WriteInt32(change.ItemIndex);
-            w.WriteUInt64(change.ItemUid);
-            w.WriteUInt16(change.Count);
-            w.WriteByte(change.MixSlot);
-        }
-    }
-
-    private static TradeSideResult ReadSide(ref PacketReader r)
-    {
-        var characterId = r.ReadUInt64();
-        var money = r.ReadUInt32();
         var count = r.ReadUInt16();
-        var changes = new List<TradeItemChange>(count);
-        for (var i = 0; i < count; i++)
+        var ops = new List<TradeOp>(count);
+        for (var i = 0; i < count; i++) ops.Add(FromInfo(MasterItemInfo.ReadFrom(ref r)));
+        return ops;
+    }
+
+    private static MasterItemInfo ToInfo(TradeOp op)
+    {
+        var common = op.ItemClass == TradeRules.CommonClass;
+        var kind = op.Kind switch
         {
-            changes.Add(new TradeItemChange((TradeChangeKind)r.ReadByte(), r.ReadByte(), r.ReadInt32(), r.ReadUInt64(), r.ReadUInt16(), r.ReadByte()));
-        }
-        return new TradeSideResult(characterId, money, changes);
+            TradeOpKind.Update => MasterItemOp.Update,
+            TradeOpKind.Delete => MasterItemOp.Delete,
+            _ => common ? MasterItemOp.Insert : MasterItemOp.InsertWithExtra,
+        };
+        return new MasterItemInfo(kind, op.ItemClass, checked((uint)op.ItemIndex), op.ItemUid, op.Count, op.RefineType, op.RefineLevel, op.RefineState, op.ItemSlot, kind == MasterItemOp.InsertWithExtra ? [] : null);
+    }
+
+    private static TradeOp FromInfo(MasterItemInfo info)
+    {
+        var kind = info.Op switch
+        {
+            MasterItemOp.Update => TradeOpKind.Update,
+            MasterItemOp.Delete => TradeOpKind.Delete,
+            MasterItemOp.Insert or MasterItemOp.InsertWithExtra => TradeOpKind.Insert,
+            _ => throw new InvalidDataException($"trade list entry has the unknown operation {(byte)info.Op}"),
+        };
+        return new TradeOp(kind, info.ItemClass, checked((int)info.ItemIndex), info.ItemUid, info.ItemAttr, info.RefineType, info.RefineLevel, info.RefineState, info.ItemSlot);
     }
 }

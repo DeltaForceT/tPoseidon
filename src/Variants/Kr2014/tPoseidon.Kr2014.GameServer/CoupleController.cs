@@ -5,6 +5,7 @@ using tPoseidon.Core.Game.Characters;
 using tPoseidon.Core.Game.Quests;
 using tPoseidon.Core.Game.Warp;
 using tPoseidon.Core.Game.Wedding;
+using tPoseidon.Core.InterServer;
 using tPoseidon.Core.LibConfig;
 using tPoseidon.Core.Net.Dialogs;
 using tPoseidon.Core.Net.Social;
@@ -33,8 +34,10 @@ internal sealed class CoupleController
     private readonly IItemStore _items;
     private readonly IItemParamLookup _catalog;
     private readonly SystemServerLink _link;
+    private readonly Func<ulong, CoupleSkillInsert, CancellationToken, Task<bool>> _insertCoupleSkill;
+    private readonly Func<bool> _linkConnected;
     private readonly Func<ushort, ushort, InGameSessionState?> _playerOnMap;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<ushort, ushort, Opcode, byte[], Task> _sendToScene;
     private readonly Encoding _text;
     private readonly string _logTag;
     private readonly WeddingHallManager _halls = new();
@@ -46,9 +49,10 @@ internal sealed class CoupleController
     private readonly Random _rng = new();
 
     public CoupleController(
-        ICoupleRulesStore store, Func<CoupleTables> tables, IItemStore items, IItemParamLookup catalog, SystemServerLink link,
-        Func<ushort, ushort, InGameSessionState?> playerOnMap, Func<ushort, Opcode, byte[], Task> sendToMap, Encoding text, string logTag,
-        Func<ulong, InGameSessionState?> playerById, Func<ushort, MapKindEntry?> mapKind, DisguiseController disguises)
+        ICoupleRulesStore store, Func<CoupleTables> tables, IItemStore items, IItemParamLookup catalog, SystemServerLink link, Func<ulong, CoupleSkillInsert, CancellationToken, Task<bool>> insertCoupleSkill,
+        Func<ushort, ushort, InGameSessionState?> playerOnMap, Func<ushort, ushort, Opcode, byte[], Task> sendToScene, Encoding text, string logTag,
+        Func<ulong, InGameSessionState?> playerById, Func<ushort, MapKindEntry?> mapKind, DisguiseController disguises,
+        Func<bool>? linkConnected = null)
     {
         _playerById = playerById ?? throw new ArgumentNullException(nameof(playerById));
         _mapKind = mapKind ?? throw new ArgumentNullException(nameof(mapKind));
@@ -58,14 +62,16 @@ internal sealed class CoupleController
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _link = link ?? throw new ArgumentNullException(nameof(link));
+        _insertCoupleSkill = insertCoupleSkill ?? throw new ArgumentNullException(nameof(insertCoupleSkill));
+        _linkConnected = linkConnected ?? (() => link.IsConnected);
         _playerOnMap = playerOnMap ?? throw new ArgumentNullException(nameof(playerOnMap));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _text = text ?? throw new ArgumentNullException(nameof(text));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
         _link.OrderReceived += OrderAsync;
     }
 
-    public async Task<int> NpcFunctionAsync(InGameSessionState st, int functionId, Func<int, bool> learnSkill)
+    public async Task<int> NpcFunctionAsync(InGameSessionState st, int functionId, Func<int, bool> learnSkill, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(st);
         ArgumentNullException.ThrowIfNull(learnSkill);
@@ -73,13 +79,26 @@ internal sealed class CoupleController
         var couple = _store.LoadForCharacter(character.CharacterId);
         var state = CoupleRules.StateOf(couple);
         var partner = couple?.Partner(character.CharacterId);
+        if (!_linkConnected())
+        {
+            switch (CoupleRules.LinkDownResult(functionId))
+            {
+                case CoupleRules.LinkDownClosesDialog:
+                    Log(st, $"couple function {functionId}: the system server is not connected");
+                    await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
+                    return NpcScript.Silent;
+                case { } linkDownResult:
+                    Log(st, $"couple function {functionId}: the system server is not connected");
+                    return linkDownResult;
+            }
+        }
         switch (functionId)
         {
             case CoupleRules.MakeCouple:
-                if (!_link.IsConnected) return 1;
                 if (!CoupleRules.CanMakeCouple(state, LevelOf(st))) return 1;
                 await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
                 st.CoupleSelecting = true;
+                st.CoupleWindowOpen = true;
                 await SendAsync(st, Opcode.S2C_COUPLE_SELECT_LOVER).ConfigureAwait(false);
                 Log(st, "opens the lover selection");
                 return NpcScript.Silent;
@@ -101,13 +120,16 @@ internal sealed class CoupleController
                 Log(st, $"opens the marriage exchange: {rows.Count} items, {titles.Count} titles");
                 return NpcScript.Silent;
             case CoupleRules.OpenMarriageRoom:
+                await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
                 await SendAsync(st, Opcode.S2C_WEDDING_HALL_WINDOW).ConfigureAwait(false);
                 return NpcScript.Silent;
             case CoupleRules.OpenMarriageBoard:
+                await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
                 await SendAsync(st, Opcode.S2C_WEDDING_BOARD_WINDOW).ConfigureAwait(false);
                 return NpcScript.Silent;
             case CoupleRules.BrokenMarriage:
                 if (partner is null) return 1;
+                await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
                 await SendAsync(st, Opcode.S2C_DIVORCE_ASK, CoupleFrames.PartnerName(partner.Name, _text)).ConfigureAwait(false);
                 return NpcScript.Silent;
             case CoupleRules.CheckCoupleSkill:
@@ -116,11 +138,18 @@ internal sealed class CoupleController
                     return NpcScript.Refused;
                 }
                 if (st.Skills.ContainsKey(skill)) return CoupleRules.SkillAlreadyKnown;
+                var stored = await _insertCoupleSkill(character.CharacterId,
+                    new CoupleSkillInsert(couple.CoupleCode, CoupleRules.IsFemale(character.Species), (ushort)skill), ct).ConfigureAwait(false);
+                if (!stored)
+                {
+                    Log(st, $"couple skill {skill} from ring {couple.RingItemIndex}: the master refused");
+                    await SendAsync(st, Opcode.C2S_TRIGGER_75).ConfigureAwait(false);
+                    return NpcScript.Silent;
+                }
                 if (!learnSkill(skill)) return NpcScript.Refused;
-                _store.RecordCoupleSkill(couple.CoupleCode, character.CharacterId, CoupleRules.IsFemale(character.Species), skill, DateTimeOffset.UtcNow);
                 Log(st, $"learns couple skill {skill} from ring {couple.RingItemIndex}");
                 await SendAsync(st, Opcode.S2C_COUPLE_SKILL_LEARNED, CoupleFrames.SkillLearned((ushort)couple.RingItemIndex)).ConfigureAwait(false);
-                return NpcScript.Silent;
+                return CoupleRules.SkillLearnedResult;
             case CoupleRules.CheckMarriageOption:
                 if (CoupleRules.MarriageOptionResult(state) is { } optionResult) return optionResult;
                 Log(st, $"marriage option check in couple state {state}: dialog closed");
@@ -151,10 +180,11 @@ internal sealed class CoupleController
             Log(st, $"proposes to 0x{targetId:X4}: no such player");
             return;
         }
-        if (target.Trade is not null || target.IsDead)
+        if (target.Trade is not null || target.ActionState != tPoseidon.Core.Game.Posture.PlayerActionStates.Idle)
         {
             Log(st, $"proposes to 0x{targetId:X4}: the target is busy");
             st.CoupleSelecting = false;
+            st.CoupleWindowOpen = false;
             await SendAsync(st, Opcode.S2C_COUPLE_TARGET_UNAVAILABLE).ConfigureAwait(false);
             return;
         }
@@ -237,7 +267,9 @@ internal sealed class CoupleController
         var partner = making.Partner;
         End(st);
         st.CoupleSelecting = false;
+        st.CoupleWindowOpen = false;
         partner.CoupleSelecting = false;
+        partner.CoupleWindowOpen = false;
     }
 
     public Task MessageAsync(InGameSessionState st, ReadOnlyMemory<byte> payload)
@@ -245,11 +277,17 @@ internal sealed class CoupleController
         ArgumentNullException.ThrowIfNull(st);
         var message = WeddingMessageRules.Read(payload.Span, _text);
         if (st.Character is not { } character || !_tables().HallZones.Contains(st.MapId)) return Task.CompletedTask;
-        if (_halls.Find(st.MapId) is not { } hall || !hall.IsInvited(character.CharacterId)) return Task.CompletedTask;
+        if (_halls.Find(st.MapId, character.CharacterId) is not { } hall) return Task.CompletedTask;
         var bride = CoupleRules.WeddingMessageIsBride(st.PlayerLookType);
         hall.SetMessage(bride, message);
         Log(st, $"{(bride ? "bride" : "groom")} message of wedding hall {hall.CoupleCode} set");
         return Task.CompletedTask;
+    }
+
+    public ushort HallKeyOf(ulong characterId)
+    {
+        if (_halls.FindInvited(characterId) is { } hall) return hall.Key;
+        return _store.LoadForCharacter(characterId) is { } couple ? _halls.KeyOf(couple.CoupleCode) : WeddingHallManager.NoHallKey;
     }
 
     public Task LeftAsync(InGameSessionState st)
@@ -257,6 +295,7 @@ internal sealed class CoupleController
         ArgumentNullException.ThrowIfNull(st);
         End(st);
         st.CoupleSelecting = false;
+        st.CoupleWindowOpen = false;
         st.MarriageExchange = false;
         return Task.CompletedTask;
     }
@@ -306,6 +345,9 @@ internal sealed class CoupleController
         Log(st, $"couple {couple.CoupleCode} options: ring {choice.Ring.ItemId}, dress {dressItemId}, title {choice.Title.Index}, fee {choice.Fee} (coupon 0x{request.CouponWireUid:X})");
     }
 
+    public bool InCeremony(ulong characterId) =>
+        _halls.Halls.Any(hall => hall.IsMember(characterId) && hall.Ceremony.State == WeddingHallState.Ceremony);
+
     public ulong? MarriedPartnerOf(ulong characterId) =>
         _store.LoadForCharacter(characterId) is { State: CoupleStates.Married } couple ? couple.Partner(characterId)?.CharacterId : null;
 
@@ -318,7 +360,7 @@ internal sealed class CoupleController
             await _disguises.RemoveDressAsync(st).ConfigureAwait(false);
             return;
         }
-        if (_halls.Find(st.MapId) is not { } hall) return;
+        if (_halls.Find(st.MapId, character.CharacterId) is not { } hall) return;
         await JoinHallAsync(st, hall).ConfigureAwait(false);
     }
 
@@ -388,6 +430,13 @@ internal sealed class CoupleController
                 Console.WriteLine($"{_logTag} [couple] lover 0x{loverId:X} position for 0x{requesterId:X}: {(lover is null ? "not on this server" : loverMapRefuses ? $"zone {lover.MapId} refuses the move" : $"zone {lover.MapId} ({lover.PlayerX},{lover.PlayerY})")}");
                 await _link.ReportAsync(order with { Data = spot }, ct).ConfigureAwait(false);
                 return;
+            case CoupleSocialFrames.OrderCoupleMade when CoupleSocialFrames.TryReadCharacter(order.Data, out var madeId):
+                if (_playerById(madeId) is { } madePlayer)
+                {
+                    await SendAsync(madePlayer, Opcode.S2C_OP_0466_TBD).ConfigureAwait(false);
+                    Log(madePlayer, "couple made");
+                }
+                return;
             case CoupleSocialFrames.OrderMoveToLover when CoupleSocialFrames.TryReadLoverSpot(order.Data, out var movedId, out var loverZone, out var loverX, out var loverY):
                 if (_playerById(movedId) is not { } moved) return;
                 if (loverZone == 0 || moved.RequestZoneChange is not { } toLover)
@@ -442,11 +491,11 @@ internal sealed class CoupleController
                 join.Members,
                 new WeddingCeremony(lengths),
                 _tables().GroomMessage,
-                _tables().BrideMessage);
+                _tables().BrideMessage) { Key = _halls.KeyOf(join.Wdid) };
         }
         if (hall is null || !_halls.TryOpen(hall))
         {
-            Log(master, $"wedding hall {join.Wdid} on map {zone} not created ({(hall is null ? "couple not found" : "map busy")})");
+            Log(master, $"wedding hall {join.Wdid} on map {zone} not created ({(hall is null ? "couple not found" : "hall already open")})");
             await ReportEnterAsync(order, WeddingEnterResult.CreateFailed, 0, join.PreviousZone).ConfigureAwait(false);
             await WarpAsync(master, WeddingHallFrames.WarpMemberZone).ConfigureAwait(false);
             return;
@@ -498,11 +547,11 @@ internal sealed class CoupleController
             switch (weddingEvent.Kind)
             {
                 case WeddingEventKind.GatheringTimer:
-                    await _sendToMap(hall.Zone, Opcode.S2C_WEDDING_TIMER, CoupleFrames.Stage(weddingEvent.Value)).ConfigureAwait(false);
+                    await _sendToScene(hall.Zone, hall.Key, Opcode.S2C_WEDDING_TIMER, CoupleFrames.Stage(weddingEvent.Value)).ConfigureAwait(false);
                     break;
                 case WeddingEventKind.Scene:
                     if (!WeddingScene.IsSent(weddingEvent.Value)) break;
-                    await _sendToMap(hall.Zone, Opcode.S2C_WEDDING_SCENE, CoupleFrames.Scene(
+                    await _sendToScene(hall.Zone, hall.Key, Opcode.S2C_WEDDING_SCENE, CoupleFrames.Scene(
                         weddingEvent.Value, hall.Groom.Name, hall.Bride.Name,
                         hall.GroomMessage,
                         hall.BrideMessage,
@@ -517,7 +566,7 @@ internal sealed class CoupleController
                     Console.WriteLine($"{_logTag} [couple] wedding of couple {hall.CoupleCode} ended with {hall.Guests.Count} guests (0x{WeddingHallFrames.LinkEndWedding:X4} to the SystemServer)");
                     break;
                 case WeddingEventKind.ClosingTimer:
-                    await _sendToMap(hall.Zone, Opcode.S2C_WEDDING_CLOSING_TIMER, CoupleFrames.Stage(weddingEvent.Value)).ConfigureAwait(false);
+                    await _sendToScene(hall.Zone, hall.Key, Opcode.S2C_WEDDING_CLOSING_TIMER, CoupleFrames.Stage(weddingEvent.Value)).ConfigureAwait(false);
                     break;
                 case WeddingEventKind.HallClosed:
                     _halls.Close(hall);
@@ -543,9 +592,11 @@ internal sealed class CoupleController
         if (partner is not null && partner.CoupleSelecting && partner.CoupleMaking is { } other && ReferenceEquals(other.Partner, st)) notify.Add(partner);
         End(st);
         st.CoupleSelecting = false;
+        st.CoupleWindowOpen = false;
         foreach (var side in notify)
         {
             side.CoupleSelecting = false;
+            side.CoupleWindowOpen = false;
             await SendAsync(side, Opcode.S2C_COUPLE_MAKE_ENDED, CoupleFrames.MakeEnded(code)).ConfigureAwait(false);
         }
     }

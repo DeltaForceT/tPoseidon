@@ -3,27 +3,30 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Hosting.GameMaster;
 
-public sealed record ItemCategory(byte Id, string Name);
+public sealed record ItemCategory(byte Id, HostStr Label)
+{
+    public string Name => Loc.T(Label);
+}
 
 public static class ItemCategories
 {
     public static IReadOnlyList<ItemCategory> All { get; } =
     [
-        new(PlayerShopSearchRules.WeaponCategory, "Weapons"),
-        new(PlayerShopSearchRules.GunCategory, "Guns"),
-        new(PlayerShopSearchRules.HatCategory, "Hats"),
-        new(PlayerShopSearchRules.ShieldCategory, "Shields"),
-        new(PlayerShopSearchRules.CapeCategory, "Capes"),
-        new(PlayerShopSearchRules.AccessoryCategory, "Accessories"),
-        new(PlayerShopSearchRules.ArmourCategory, "Belts and shoes"),
-        new(PlayerShopSearchRules.PetCategory, "Pets"),
-        new(PlayerShopSearchRules.HeadCategory, "Head items"),
-        new(PlayerShopSearchRules.FaceCategory, "Face items"),
-        new(PlayerShopSearchRules.DrillCategory, "Drills"),
-        new(PlayerShopSearchRules.FashionCategory, "Fashion"),
-        new(PlayerShopSearchRules.PotionCategory, "Potions"),
-        new(PlayerShopSearchRules.CardCategory, "Cards"),
-        new(PlayerShopSearchRules.OtherCategory, "Other items"),
+        new(PlayerShopSearchRules.WeaponCategory, HostStr.HostItemCategoriesWeapons),
+        new(PlayerShopSearchRules.GunCategory, HostStr.HostItemCategoriesGuns),
+        new(PlayerShopSearchRules.HatCategory, HostStr.HostItemCategoriesHats),
+        new(PlayerShopSearchRules.ShieldCategory, HostStr.HostItemCategoriesShields),
+        new(PlayerShopSearchRules.CapeCategory, HostStr.HostItemCategoriesCapes),
+        new(PlayerShopSearchRules.AccessoryCategory, HostStr.HostItemCategoriesAccessories),
+        new(PlayerShopSearchRules.ArmourCategory, HostStr.HostItemCategoriesBeltsAndShoes),
+        new(PlayerShopSearchRules.PetCategory, HostStr.HostItemCategoriesPets),
+        new(PlayerShopSearchRules.HeadCategory, HostStr.HostItemCategoriesHeadItems),
+        new(PlayerShopSearchRules.FaceCategory, HostStr.HostItemCategoriesFaceItems),
+        new(PlayerShopSearchRules.DrillCategory, HostStr.HostItemCategoriesDrills),
+        new(PlayerShopSearchRules.FashionCategory, HostStr.HostItemCategoriesFashion),
+        new(PlayerShopSearchRules.PotionCategory, HostStr.HostItemCategoriesPotions),
+        new(PlayerShopSearchRules.CardCategory, HostStr.HostItemCategoriesCards),
+        new(PlayerShopSearchRules.OtherCategory, HostStr.HostItemCategoriesOtherItems),
     ];
 
     public static ItemCategory Of(ItemParamEntry definition)

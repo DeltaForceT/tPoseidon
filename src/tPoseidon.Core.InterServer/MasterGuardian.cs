@@ -19,10 +19,10 @@ public sealed class MasterGuardian
     }
 
     public Task SaveStateAsync(ulong charUid, GuardianStateUpdate update, CancellationToken ct) =>
-        _channel.SendAsync(charUid, InterServerOpcode.CcmdGuardianState, GuardianMessages.EncodeStateUpdate(update), ct);
+        _channel.SendAsync(charUid, InterServerOpcode.CcmdGuardianState, GuardianMessages.EncodeStateUpdate(charUid, update), ct);
 
     public Task SaveStatusAsync(ulong charUid, GuardianStatusUpdate update, CancellationToken ct) =>
-        _channel.SendAsync(charUid, InterServerOpcode.CcmdGuardianStatus, GuardianMessages.EncodeStatus(update), ct);
+        _channel.SendAsync(charUid, InterServerOpcode.CcmdGuardianStatus, GuardianMessages.EncodeStatus(charUid, update), ct);
 
     public Task SaveCheckedAsync(ulong charUid, GuardianState loaded, GuardianState checkedState, CancellationToken ct)
     {
@@ -53,6 +53,9 @@ public sealed class MasterGuardian
         return reply is { Ok: true };
     }
 
+    private static List<EquipUpgradeItem> WithBagSlots(GuardianCardSave save, IReadOnlyList<EquipUpgradeItem> answered) =>
+        answered.Select(item => save.Items.Items.FirstOrDefault(sent => sent.ItemUid == item.ItemUid) is { } sent ? item with { Slot = sent.Slot } : item).ToList();
+
     public async Task<EquipStatusUpgradeResult> SaveCardsAsync(ulong charUid, GuardianCardSave save, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(save);
@@ -60,9 +63,8 @@ public sealed class MasterGuardian
             InterServerOpcode.CcmdGuardianCardsAckCancel, GuardianMessages.EncodeCardSave(save), ct).ConfigureAwait(false);
         return reply switch
         {
-            { Ok: true } answer => EquipStatusUpgradeMessages.DecodeResult(answer.Body),
-            { Ok: false } refused => EquipStatusUpgradeResult.Refused(EquipStatusUpgradeMessages.DecodeError(refused.Body)),
-            null => EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.StoreFailed),
+            { Ok: true } answer => new EquipStatusUpgradeResult(EquipStatusUpgradeRules.Ok, 0, WithBagSlots(save, GuardianMessages.DecodeCardAnswer(answer.Body))),
+            _ => EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.StoreFailed),
         };
     }
 

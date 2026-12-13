@@ -73,6 +73,28 @@ public sealed class MonsterManager : IMonsterEntityProvider
             ? onMap.Select(static pair => pair.Value).Where(m => m.InstanceKey == instanceKey && !m.IsDead).ToArray()
             : Array.Empty<MonsterEntity>();
 
+    public int CountInScene(ushort mapId, ushort instanceKey)
+    {
+        if (!_byMap.TryGetValue(mapId, out var onMap)) return 0;
+        var count = 0;
+        foreach (var (_, monster) in onMap)
+        {
+            if (monster.InstanceKey == instanceKey && !monster.IsDead) count++;
+        }
+        return count;
+    }
+
+    public IReadOnlyCollection<ushort> PrivateRoomsOn(ushort mapId)
+    {
+        if (!_byMap.TryGetValue(mapId, out var onMap) || onMap.IsEmpty) return Array.Empty<ushort>();
+        var rooms = new HashSet<ushort>();
+        foreach (var (_, monster) in onMap)
+        {
+            if (monster.InstanceKey != 0) rooms.Add(monster.InstanceKey);
+        }
+        return rooms;
+    }
+
     public MonsterEntity? Spawn(int monsterParamId, ushort mapId, ushort x, ushort y, ushort? spawnPointId = null)
         => Spawn(monsterParamId, mapId, x, y, spawnPointId, explicitEntityId: null);
 

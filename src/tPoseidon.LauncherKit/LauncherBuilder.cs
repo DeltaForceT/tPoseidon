@@ -8,6 +8,32 @@ public sealed record LauncherKitFiles(string LauncherFolder, string InstallerExe
     public const string FolderName = "launcher-kit";
     public const string LauncherExecutable = "tPoseidon.Launcher.exe";
     public const string InstallerFileName = "tPoseidon.Launcher.Installer.exe";
+    public const string SharedListName = "shared-files.txt";
+
+    public string? SharedFolder { get; init; }
+
+    public IReadOnlyList<string> SharedFiles { get; init; } = [];
+
+    public static IReadOnlyList<string> ShareWith(string appFolder, string kitFolder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appFolder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kitFolder);
+        var launcher = Path.Combine(kitFolder, "launcher");
+        var shared = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(launcher, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetRelativePath(launcher, file);
+            var twin = Path.Combine(appFolder, name);
+            if (File.Exists(twin) && new FileInfo(twin).Length == new FileInfo(file).Length && File.ReadAllBytes(twin).AsSpan().SequenceEqual(File.ReadAllBytes(file)))
+            {
+                shared.Add(name.Replace('\\', '/'));
+                File.Delete(file);
+            }
+        }
+
+        File.WriteAllLines(Path.Combine(kitFolder, SharedListName), shared);
+        return shared;
+    }
 
     public static LauncherKitFiles Locate(string kitFolder)
     {
@@ -22,7 +48,12 @@ public sealed record LauncherKitFiles(string LauncherFolder, string InstallerExe
                 null);
         }
 
-        return new LauncherKitFiles(launcher, installer);
+        var list = Path.Combine(kitFolder, SharedListName);
+        return new LauncherKitFiles(launcher, installer)
+        {
+            SharedFolder = Path.GetDirectoryName(Path.GetFullPath(Path.TrimEndingDirectorySeparator(kitFolder))),
+            SharedFiles = File.Exists(list) ? File.ReadAllLines(list).Where(line => line.Length > 0).ToList() : [],
+        };
     }
 }
 
@@ -76,7 +107,7 @@ public static class LauncherBuilder
         {
             Directory.CreateDirectory(output);
             var stage = Path.Combine(work, FileNames.Safe(spec.ServerName));
-            CopyFolder(kit.LauncherFolder, stage, part => Report(progress, LauncherBuildStep.Copying, CopyingStart, BrandingStart, part));
+            CopyKit(kit, stage, part => Report(progress, LauncherBuildStep.Copying, CopyingStart, BrandingStart, part));
             Report(progress, LauncherBuildStep.Branding, BrandingStart, PackingInstallerStart, 0);
             var executable = ExecutableName(spec.ServerName);
             File.Move(Path.Combine(stage, LauncherKitFiles.LauncherExecutable), Path.Combine(stage, executable));
@@ -124,16 +155,19 @@ public static class LauncherBuilder
     private static void Report(IProgress<LauncherBuildProgress>? progress, LauncherBuildStep step, double from, double to, double part) =>
         progress?.Report(new LauncherBuildProgress(step, from + (to - from) * part));
 
-    private static void CopyFolder(string source, string target, Action<double> advance)
+    private static void CopyKit(LauncherKitFiles kit, string target, Action<double> advance)
     {
         Directory.CreateDirectory(target);
-        var files = Directory.GetFiles(source, "*", SearchOption.AllDirectories);
-        for (var index = 0; index < files.Length; index++)
+        var files = Directory.GetFiles(kit.LauncherFolder, "*", SearchOption.AllDirectories)
+            .Select(file => (Source: file, Name: Path.GetRelativePath(kit.LauncherFolder, file)))
+            .Concat(kit.SharedFiles.Select(name => (Source: Path.Combine(kit.SharedFolder ?? kit.LauncherFolder, name), Name: name)))
+            .ToList();
+        for (var index = 0; index < files.Count; index++)
         {
-            var destination = Path.Combine(target, Path.GetRelativePath(source, files[index]));
+            var destination = Path.Combine(target, files[index].Name);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            File.Copy(files[index], destination);
-            advance((index + 1d) / files.Length);
+            File.Copy(files[index].Source, destination);
+            advance((index + 1d) / files.Count);
         }
     }
 

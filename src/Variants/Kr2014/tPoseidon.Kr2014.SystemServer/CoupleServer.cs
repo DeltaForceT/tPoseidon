@@ -67,7 +67,7 @@ public sealed class CoupleServer
         switch (opcode)
         {
             case CoupleSocialFrames.LinkMakeCouple when CoupleSocialFrames.TryReadMakeCouple(payload.Span, out var male, out var female):
-                return DeliverAsync(Logged(male, $"make couple with 0x{female:X}", _couples.MakeCouple(male, female)), ct);
+                return MakeCoupleAsync(male, female, ct);
             case CoupleSocialFrames.LinkCoupleInfoRequest when CoupleSocialFrames.TryReadCharacter(payload.Span, out var characterId):
                 return DeliverAsync(_couples.Refresh(characterId), ct);
             case WeddingHallFrames.LinkEndWedding when WeddingHallFrames.ReadEndWedding(payload.Span) is { } ended:
@@ -78,6 +78,18 @@ public sealed class CoupleServer
             default:
                 _log($"[couple] link 0x{opcode:X4} of {payload.Length} B not read");
                 return Task.CompletedTask;
+        }
+    }
+
+    private async Task MakeCoupleAsync(ulong male, ulong female, CancellationToken ct)
+    {
+        var made = _couples.MakeCouple(male, female);
+        await DeliverAsync(Logged(male, $"make couple with 0x{female:X}", made), ct).ConfigureAwait(false);
+        if (made.Messages.Count == 0) return;
+        foreach (var memberId in new[] { male, female })
+        {
+            await _games.SendOnceAsync(memberId, CoupleSocialFrames.OrderCoupleMade, CoupleSocialFrames.CoupleMade(memberId), ct).ConfigureAwait(false);
+            _log($"[couple] ORDER 0x{CoupleSocialFrames.OrderCoupleMade:X4} -> 0x{memberId:X} (couple made)");
         }
     }
 

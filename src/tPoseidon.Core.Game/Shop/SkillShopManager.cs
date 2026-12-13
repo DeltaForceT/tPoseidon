@@ -147,6 +147,37 @@ public sealed class SkillShopManager
         return new ShopRefresh(placed, removed, Unplaced);
     }
 
+    public SellerMapChange<SkillShopEntity> RefreshMap(ushort mapId, string skillShopTable)
+    {
+        ArgumentNullException.ThrowIfNull(skillShopTable);
+        lock (_unplaced) _unplaced.RemoveAll(item => item.MapId == mapId);
+        var named = skillShopTable.StartsWith(SkillShopTablePrefix, StringComparison.Ordinal) && skillShopTable.Length > SkillShopTablePrefix.Length;
+        var name = named ? skillShopTable[SkillShopTablePrefix.Length..] : string.Empty;
+        var wanted = named ? _catalog.GetByMap(name).ToList() : [];
+        var removed = new List<SkillShopEntity>();
+        foreach (var existing in GetByMap(mapId))
+        {
+            var index = wanted.FindIndex(row => row.NpcType == existing.NpcType && row.PosId == existing.PosId);
+            var stays = index >= 0 && _points.TryGet(mapId, (ushort)wanted[index].PosId, out var point) && (ushort)point.X == existing.SpawnX && (ushort)point.Y == existing.SpawnY;
+            if (stays)
+            {
+                wanted.RemoveAt(index);
+                continue;
+            }
+
+            Remove(existing.EntityId);
+            removed.Add(existing);
+        }
+
+        var placed = new List<SkillShopEntity>();
+        foreach (var row in wanted)
+        {
+            if (CreateSkillShop(mapId, name, row) is { } shop) placed.Add(shop);
+        }
+
+        return new SellerMapChange<SkillShopEntity>(removed, placed);
+    }
+
     public bool Remove(ushort entityId)
     {
         if (!_byEntityId.TryRemove(entityId, out var entity)) return false;

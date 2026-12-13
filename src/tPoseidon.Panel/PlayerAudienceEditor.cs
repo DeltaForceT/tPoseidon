@@ -21,9 +21,9 @@ public sealed class PlayerAudienceEditor : StackPanel
         Spacing = 14;
         _cards =
         [
-            new ChoiceCard("Only this computer", "You play alone, or test. The servers listen on 127.0.0.1."),
-            new ChoiceCard("Friends on my network", "Other computers in your home or office connect over the local network."),
-            new ChoiceCard("Anyone on the internet", "Players connect with your public IP or a domain name. Needs port forwarding."),
+            new ChoiceCard(Loc.T(Str.PlayerAudienceEditorOnlyThisComputer), Loc.T(Str.PlayerAudienceEditorYouPlayAloneOrTest)),
+            new ChoiceCard(Loc.T(Str.PlayerAudienceEditorFriendsOnMyNetwork), Loc.T(Str.PlayerAudienceEditorOtherComputersInYourHome)),
+            new ChoiceCard(Loc.T(Str.PlayerAudienceEditorAnyoneOnTheInternet), Loc.T(Str.PlayerAudienceEditorPlayersConnectWithYourPublic)),
         ];
         for (var i = 0; i < _cards.Length; i++)
         {
@@ -64,7 +64,7 @@ public sealed class PlayerAudienceEditor : StackPanel
         }
 
         _addressBox.IsVisible = audience != PlayerAudience.Local;
-        _addressLabel.Text = audience == PlayerAudience.Lan ? "Address of this computer on your network" : "Public address players connect to (your public IP or domain)";
+        _addressLabel.Text = audience == PlayerAudience.Lan ? Loc.T(Str.PlayerAudienceEditorAddressOfThisComputerOn) : Loc.T(Str.PlayerAudienceEditorPublicAddressPlayersConnectTo);
         var lanDefault = NetworkAddresses.DefaultLan(_settings);
         if (audience == PlayerAudience.Lan && string.IsNullOrWhiteSpace(_address.Text))
         {
@@ -86,8 +86,8 @@ public sealed class PlayerAudienceEditor : StackPanel
             var ports = ServerCatalog.PlayerFacingPorts(_settings);
             _ports.Show(
                 BannerKind.Info,
-                $"Open these TCP ports in your firewall{(audience == PlayerAudience.Internet ? " and forward them on your router" : "")}: {string.Join(", ", ports)}",
-                $"On {OsHint.Name}: {OsHint.Firewall(ports)}");
+                Loc.F(Str.PlayerAudienceEditorOpenTheseTcpPortsIn, (audience == PlayerAudience.Internet ? Loc.T(Str.PlayerAudienceEditorAndForwardThemOnYour) : ""), string.Join(", ", ports)),
+                Loc.F(Str.PlayerAudienceEditorOn, OsHint.Name, OsHint.Firewall(ports)));
         }
     }
 
@@ -99,16 +99,16 @@ public sealed class PlayerAudienceEditor : StackPanel
             if (address.Length == 0)
             {
                 WizardPage.Mark(_address, true);
-                _error.Show(BannerKind.Error, "No address given.", _audience == PlayerAudience.Lan
-                    ? "Enter the address of this computer on your network."
-                    : "Enter your public IP address or a domain name that points to this computer.");
+                _error.Show(BannerKind.Error, Loc.T(Str.PlayerAudienceEditorNoAddressGiven), _audience == PlayerAudience.Lan
+                    ? Loc.T(Str.PlayerAudienceEditorEnterTheAddressOfThis)
+                    : Loc.T(Str.PlayerAudienceEditorEnterYourPublicIpAddress));
                 return false;
             }
 
             if (Uri.CheckHostName(address) == UriHostNameType.Unknown)
             {
                 WizardPage.Mark(_address, true);
-                _error.Show(BannerKind.Error, $"'{address}' is not an IP address or a domain name.", "Use a form like 203.0.113.7 or play.example.org, without http:// or a port.");
+                _error.Show(BannerKind.Error, Loc.F(Str.PlayerAudienceEditorIsNotAnIpAddress, address), Loc.T(Str.PlayerAudienceEditorUseAFormLikeOr));
                 return false;
             }
         }

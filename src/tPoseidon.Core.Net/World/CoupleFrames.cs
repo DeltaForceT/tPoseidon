@@ -122,6 +122,7 @@ public static class CoupleFrames
         return w.ToArray();
     }
 
+    public const ushort ExchangeClose = 0x048F;
     public const ushort WeddingMessage = 0x0490;
 
     public static byte[] Stage(uint stage)

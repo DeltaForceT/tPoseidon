@@ -117,7 +117,7 @@ internal static class MergeCommand
     private static bool IsPart(string name) =>
         name.StartsWith("tposeidon-", StringComparison.Ordinal)
         && !name.EndsWith("-manifest.json", StringComparison.Ordinal)
-        && (name.EndsWith(".zip", StringComparison.Ordinal) || name.EndsWith(".tar.gz", StringComparison.Ordinal) || name.EndsWith("-files.json", StringComparison.Ordinal));
+        && (name.EndsWith(".zip", StringComparison.Ordinal) || name.EndsWith(".tar.gz", StringComparison.Ordinal) || name.EndsWith(".exe", StringComparison.Ordinal) || name.EndsWith("-files.json", StringComparison.Ordinal));
 
     private static int Usage()
     {

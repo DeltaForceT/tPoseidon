@@ -43,18 +43,14 @@ public static class GmAccounts
 
     public static IReadOnlyList<string> Names { get; } = new[] { RegisterName, UnregisterName, ListName };
 
-    public static IReadOnlyList<string> Help { get; } = new[]
-    {
-        $"  {RegisterName,-20} --character <name> [--permit-ip <address>]",
-        "                       Make a character its account's GM character (one per account) and allow GM",
-        $"                       login from an address (default {LocalPermitIp}). Servers may keep running.",
-        "                       tposeidon gm register --character Boss",
-        $"  {UnregisterName,-20} --character <name>",
-        "                       Take the GM character away again: its GM login addresses are removed and the",
-        "                       account becomes a normal account.",
-        $"  {ListName,-20}",
-        "                       Show the registered GM characters and the addresses they may log in from.",
-    };
+    public static IReadOnlyList<string> Help => HelpText.Join(
+        [$"  {RegisterName,-20} --character <name> [--permit-ip <address>]"],
+        HelpText.Lines(Loc.F(HostStr.HostGmAccountsRegisterHelp, LocalPermitIp)),
+        ["                       tposeidon gm register --character Boss"],
+        [$"  {UnregisterName,-20} --character <name>"],
+        HelpText.Lines(Loc.T(HostStr.HostGmAccountsUnregisterHelp)),
+        [$"  {ListName,-20}"],
+        HelpText.Lines(Loc.T(HostStr.HostGmAccountsListHelp)));
 
     public static bool IsPermitAddress(string text) => IPAddress.TryParse(text, out _);
 
@@ -62,11 +58,11 @@ public static class GmAccounts
     {
         ArgumentNullException.ThrowIfNull(book);
         var registration = book.Register(character, permitIp)
-            ?? throw new HostingException($"There is no character named '{character}'. Create it in game first.");
+            ?? throw new HostingException(Loc.F(HostStr.HostGmAccountsThereIsNoCharacterNamed, character));
         return new GmOutcome(GmOutcome.Done, new[]
         {
-            $"'{registration.CharacterName}' is now the GM character of account {registration.AccountId}.",
-            $"GM login is allowed from {registration.PermittedIp}, with the account's password.",
+            Loc.F(HostStr.HostGmAccountsIsNowTheGmCharacter, registration.CharacterName, registration.AccountId),
+            Loc.F(HostStr.HostGmAccountsGmLoginIsAllowedFrom, registration.PermittedIp),
         });
     }
 
@@ -75,15 +71,15 @@ public static class GmAccounts
         ArgumentNullException.ThrowIfNull(book);
         var removed = book.Unregister(character);
         return removed is null
-            ? new GmOutcome(GmOutcome.NotDone, new[] { $"'{character}' is not a registered GM character." }, Refused: true)
-            : new GmOutcome(GmOutcome.Done, new[] { $"'{removed.CharacterName}' is no longer a GM character; account '{removed.AccountName}' is a normal account again." });
+            ? new GmOutcome(GmOutcome.NotDone, new[] { Loc.F(HostStr.HostGmAccountsIsNotARegisteredGm, character) }, Refused: true)
+            : new GmOutcome(GmOutcome.Done, new[] { Loc.F(HostStr.HostGmAccountsIsNoLongerAGm, removed.CharacterName, removed.AccountName) });
     }
 
     public static GmOutcome List(IGmAccountBook book)
     {
         ArgumentNullException.ThrowIfNull(book);
         var entries = book.List();
-        var lines = new List<string> { entries.Count == 0 ? "No GM characters are registered." : "GM characters:" };
+        var lines = new List<string> { entries.Count == 0 ? Loc.T(HostStr.HostGmAccountsNoGmCharactersAreRegistered) : Loc.T(HostStr.HostGmAccountsGmCharacters) };
         lines.AddRange(entries.Select(Describe));
         return new GmOutcome(GmOutcome.Done, lines);
     }
@@ -91,7 +87,7 @@ public static class GmAccounts
     public static string Describe(GmCharacterEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var addresses = entry.PermittedIps.Count == 0 ? "no address" : string.Join(", ", entry.PermittedIps);
-        return $"  {entry.CharacterName} (account '{entry.AccountName}', {entry.AccountId}): GM login from {addresses}, since {entry.CreatedAt.ToLocalTime():yyyy-MM-dd}";
+        var addresses = entry.PermittedIps.Count == 0 ? Loc.T(HostStr.HostGmAccountsNoAddress) : string.Join(", ", entry.PermittedIps);
+        return Loc.F(HostStr.HostGmAccountsAccountGmLoginFromSince, entry.CharacterName, entry.AccountName, entry.AccountId, addresses, entry.CreatedAt.ToLocalTime());
     }
 }

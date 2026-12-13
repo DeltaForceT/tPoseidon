@@ -12,7 +12,7 @@ public enum ChainTail
 
 public sealed record ChainShape(ChainTail Tail, bool TargetInHeader, bool ScaledTm, bool Restarts);
 
-public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null)
+public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits, IReadOnlyList<SkillHit>? Sent = null, int? EventCount = null)
 {
     public IReadOnlyList<SkillHit> SentHits => Sent ?? Hits;
 
@@ -20,7 +20,9 @@ public sealed record ChainVictim(ushort EntityId, IReadOnlyList<SkillHit> Hits, 
 
     public int Landed => Hits.Count(Counts);
 
-    public ushort? GuardLeft => Effects.MultiHitEvents.GuardLeftOf(Hits);
+    public int ResultCount => EventCount ?? Landed;
+
+    public ushort? GuardLeft => EventCount is null ? Effects.MultiHitEvents.GuardLeftOf(Hits) : null;
 
     private static bool Counts(SkillHit hit) => hit.Damage > 0 && hit.Kind != SkillDamage.KindMiss;
 }

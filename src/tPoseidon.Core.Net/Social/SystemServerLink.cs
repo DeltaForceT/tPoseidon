@@ -52,29 +52,48 @@ public sealed class SystemServerLink
         ctx.Dispatcher.Register(GameMasterFrames.LinkChatReply, (_, payload, ct) =>
         {
             if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
-            return MessageReceived is { } received ? received(GameMasterFrames.LinkChatReply, payload, ct) : Task.CompletedTask;
+            return RaiseMessageAsync(GameMasterFrames.LinkChatReply, payload, ct);
         });
         ctx.Dispatcher.Register(GameMasterFrames.KickCharacter, (_, payload, ct) =>
         {
             if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
-            return MessageReceived is { } received ? received(GameMasterFrames.KickCharacter, payload, ct) : Task.CompletedTask;
+            return RaiseMessageAsync(GameMasterFrames.KickCharacter, payload, ct);
         });
         ctx.Dispatcher.Register(AngelFrames.Portal, (_, payload, ct) =>
         {
             if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
-            return MessageReceived is { } received ? received(AngelFrames.Portal, payload, ct) : Task.CompletedTask;
+            return RaiseMessageAsync(AngelFrames.Portal, payload, ct);
         });
-        foreach (var rateMessage in RateMessages)
+        ctx.Dispatcher.Register(tPoseidon.Core.Net.World.TimerMonsterFrames.Modify, (_, payload, ct) =>
         {
-            ctx.Dispatcher.Register(rateMessage, (_, payload, ct) =>
+            if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
+            return RaiseMessageAsync(tPoseidon.Core.Net.World.TimerMonsterFrames.Modify, payload, ct);
+        });
+        ctx.Dispatcher.Register(GuildBonusListFrames.Message, (_, payload, ct) =>
+        {
+            if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
+            return RaiseMessageAsync(GuildBonusListFrames.Message, payload, ct);
+        });
+        foreach (var forwarded in ForwardedMessages)
+        {
+            ctx.Dispatcher.Register(forwarded, (_, payload, ct) =>
             {
                 if (!ReferenceEquals(_system, ctx)) return Task.CompletedTask;
-                return MessageReceived is { } received ? received(rateMessage, payload, ct) : Task.CompletedTask;
+                return RaiseMessageAsync(forwarded, payload, ct);
             });
         }
     }
 
-    private static readonly ushort[] RateMessages = { GameMasterEventFrames.ExpApply, GameMasterEventFrames.AbilityApply };
+    private static readonly ushort[] ForwardedMessages = { GameMasterEventFrames.ExpApply, GameMasterEventFrames.AbilityApply, SystemLinkFrames.PartyQuestBegun, SystemLinkFrames.PartyQuestNotBegun };
+
+    private async Task RaiseMessageAsync(ushort opcode, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        if (MessageReceived is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Func<ushort, ReadOnlyMemory<byte>, CancellationToken, Task>>())
+        {
+            await handler(opcode, payload, ct).ConfigureAwait(false);
+        }
+    }
 
     public static Func<IPAddress, bool> InternalAddresses(string internalHost)
     {
@@ -184,6 +203,8 @@ public sealed class SystemServerLink
             case AngelFrames.OrderAngelMove:
             case AngelFrames.OrderAngelReward:
             case GuildGameOrders.OrderEnterMatch:
+            case GuildGameOrders.OrderWatchMatch:
+            case GuildGameOrders.OrderLadderChange:
             case GuildGameOrders.OrderResultNotice:
             case GuildGameOrders.OrderLobbyNotice:
             case GuildGameOrders.OrderStartNotice:
@@ -192,6 +213,9 @@ public sealed class SystemServerLink
             case CardBattleFrames.OrderStatusUpdate:
             case CardBattleFrames.OrderCheck:
             case CardBattleFrames.OrderClearState:
+            case CoupleSocialFrames.OrderLoverPosition:
+            case CoupleSocialFrames.OrderMoveToLover:
+            case CoupleSocialFrames.OrderCoupleMade:
             case WeddingHallFrames.OrderWarpMaster:
             case WeddingHallFrames.OrderJoinMember:
             case WeddingHallFrames.OrderWarpMember:

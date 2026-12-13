@@ -343,6 +343,8 @@ internal sealed class PetCollectionController
         return new PetCollectionSlot(_catalog.GetById(item.ItemIndex), worn is not null, TimedItemRules.HasExpired(item, now), item.Stack);
     }
 
+    public Func<tPoseidon.Core.Common.ZoneDrops>? ZoneDrops { get; init; }
+
     private (int ItemId, int Count) GroundItem(ushort mapId)
     {
         if (!_loot.TryGetValue(mapId, out var loot))
@@ -351,7 +353,7 @@ internal sealed class PetCollectionController
             loot = drill.ZoneItems.TryGetValue(mapId, out var row) ? new DrillLoot(row, drill.ItemTables, drill.EventRateAdd) : null;
             _loot[mapId] = loot;
         }
-        var itemId = loot?.Pop(_ => false, _rng) ?? PetCollectionRules.NothingDrawn;
+        var itemId = (ZoneDrops?.Invoke() ?? tPoseidon.Core.Common.ZoneDrops.Empty).Dig(mapId, () => loot?.Pop(_ => false, _rng) ?? PetCollectionRules.NothingDrawn, DateTime.Now, _rng);
         if (itemId == PetCollectionRules.NothingDrawn) return (itemId, 0);
         if (EventItems().DrillReplacement(DateTime.Now, DropEventItems.Roll(_rng)) is { } eventItem) return (eventItem, 1);
         return (itemId, _itemManager.NewStack(itemId, 1));

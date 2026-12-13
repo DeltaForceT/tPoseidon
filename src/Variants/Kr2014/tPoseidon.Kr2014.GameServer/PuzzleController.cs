@@ -18,16 +18,16 @@ internal sealed class PuzzleController : IDisposable
     private readonly Func<InGameSessionState, DateTimeOffset, (int X, int Y)> _positionAt;
     private readonly Func<MonsterEntity, byte[]> _spawnFrame;
     private readonly Func<ushort, byte[]> _despawnFrame;
-    private readonly Func<ushort, Opcode, byte[], Task> _sendToMap;
+    private readonly Func<ushort, ushort, Opcode, byte[], Task> _sendToScene;
     private readonly IItemStore _items;
     private readonly ItemManager _itemManager;
     private readonly IItemParamLookup _catalog;
     private readonly int _bagCapacity;
     private readonly string _logTag;
-    private readonly Dictionary<ushort, (MemoryPuzzleRun Run, ulong OwnerId)> _runs = new();
-    private readonly Dictionary<ushort, (SlidePuzzleRun Run, ulong OwnerId)> _slides = new();
+    private readonly Dictionary<(ushort MapId, ushort Key), (MemoryPuzzleRun Run, ulong OwnerId)> _runs = new();
+    private readonly Dictionary<(ushort MapId, ushort Key), (SlidePuzzleRun Run, ulong OwnerId)> _slides = new();
     private readonly List<ushort> _kills = new();
-    private readonly Dictionary<ushort, SlideOffer> _offers = new();
+    private readonly Dictionary<(ushort MapId, ushort Key), SlideOffer> _offers = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, byte> _held = new();
 
     private sealed record SlideOffer(SlidePuzzleEntry Puzzle, IReadOnlyList<SlidePuzzleBlock> Blocks, (int X, int Y) Origin, int[] Grid);
@@ -37,7 +37,7 @@ internal sealed class PuzzleController : IDisposable
     public PuzzleController(
         Func<PuzzleTables> tables, MonsterManager monsters, IReadOnlyDictionary<ushort, ZoneGeometry> geometry,
         Func<IReadOnlyCollection<InGameSessionState>> sessions, Func<InGameSessionState, DateTimeOffset, (int X, int Y)> positionAt, Func<MonsterEntity, byte[]> spawnFrame, Func<ushort, byte[]> despawnFrame,
-        Func<ushort, Opcode, byte[], Task> sendToMap, IItemStore items, ItemManager itemManager, IItemParamLookup catalog, int bagCapacity, string logTag)
+        Func<ushort, ushort, Opcode, byte[], Task> sendToScene, IItemStore items, ItemManager itemManager, IItemParamLookup catalog, int bagCapacity, string logTag)
     {
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _monsters = monsters ?? throw new ArgumentNullException(nameof(monsters));
@@ -46,7 +46,7 @@ internal sealed class PuzzleController : IDisposable
         _positionAt = positionAt ?? throw new ArgumentNullException(nameof(positionAt));
         _spawnFrame = spawnFrame ?? throw new ArgumentNullException(nameof(spawnFrame));
         _despawnFrame = despawnFrame ?? throw new ArgumentNullException(nameof(despawnFrame));
-        _sendToMap = sendToMap ?? throw new ArgumentNullException(nameof(sendToMap));
+        _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _items = items ?? throw new ArgumentNullException(nameof(items));
         _itemManager = itemManager ?? throw new ArgumentNullException(nameof(itemManager));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -69,7 +69,7 @@ internal sealed class PuzzleController : IDisposable
         if (st.Character is null) return;
         var tables = _tables();
         if (!tables.Maps.TryGetValue(st.MapId, out var map)) return;
-        if (_runs.ContainsKey(st.MapId) || _slides.ContainsKey(st.MapId))
+        if (_runs.ContainsKey(RoomOf(st)) || _slides.ContainsKey(RoomOf(st)))
         {
             Log(st, $"puzzle on map {st.MapId} already running, no start window");
             return;
@@ -77,7 +77,7 @@ internal sealed class PuzzleController : IDisposable
         if (map.PuzzleType == PuzzleTables.SlideType)
         {
             if (SlideOfferOf(st, tables, map) is not { } offer) return;
-            _offers[st.MapId] = offer;
+            _offers[RoomOf(st)] = offer;
             await SendAsync(st, Opcode.S2C_PUZZLE_SLIDE_START, PuzzleFrames.SlideStart(offer.Puzzle.Id, offer.Origin, offer.Grid, offer.Blocks)).ConfigureAwait(false);
             Log(st, $"slide puzzle {offer.Puzzle.Id} window on map {st.MapId}: {offer.Puzzle.Columns} x {offer.Puzzle.Rows} at ({offer.Origin.X},{offer.Origin.Y})");
             return;
@@ -100,7 +100,7 @@ internal sealed class PuzzleController : IDisposable
             Log(st, $"puzzle start on map {st.MapId}: no {PuzzleTables.MapTable} row");
             return;
         }
-        if (_runs.ContainsKey(st.MapId) || _slides.ContainsKey(st.MapId))
+        if (_runs.ContainsKey(RoomOf(st)) || _slides.ContainsKey(RoomOf(st)))
         {
             Log(st, $"puzzle on map {st.MapId} already running");
             return;
@@ -130,7 +130,7 @@ internal sealed class PuzzleController : IDisposable
             Log(st, $"memory puzzle {puzzle.Id}: map {st.MapId} has none of the object positions");
             return;
         }
-        _runs[st.MapId] = (new MemoryPuzzleRun(puzzle, st.MapId, order, DateTimeOffset.UtcNow), character.CharacterId);
+        _runs[RoomOf(st)] = (new MemoryPuzzleRun(puzzle, st.MapId, order, DateTimeOffset.UtcNow), character.CharacterId);
         _held[character.CharacterId] = 0;
         await SendAsync(st, Opcode.S2C_PUZZLE_COUNTDOWN, Array.Empty<byte>()).ConfigureAwait(false);
         Log(st, $"memory puzzle {puzzle.Id} starts on map {st.MapId}: {order.Count} statues, {puzzle.TimeLimitSeconds} s");
@@ -144,57 +144,57 @@ internal sealed class PuzzleController : IDisposable
             kills = _kills.ToArray();
             _kills.Clear();
         }
-        foreach (var (mapId, (run, ownerId)) in _runs.ToArray())
+        foreach (var (room, (run, ownerId)) in _runs.ToArray())
         {
             var owner = Owner(ownerId);
-            if (owner is null || owner.MapId != mapId)
+            if (owner is null || owner.MapId != room.MapId || owner.InstanceKey != room.Key)
             {
-                await EndAsync(mapId, run, null).ConfigureAwait(false);
+                await EndAsync(room, run, null).ConfigureAwait(false);
                 continue;
             }
             foreach (var kill in kills) run.Killed(kill);
-            if (run.NextToShow(now) is { } next) await ShowAsync(run, next).ConfigureAwait(false);
+            if (run.NextToShow(now) is { } next) await ShowAsync(run, room.Key, next).ConfigureAwait(false);
             if (run.StartInputIfShown(now))
             {
                 _held.TryRemove(ownerId, out _);
                 await SendAsync(owner, Opcode.S2C_PUZZLE_MEMORY_INPUT, Array.Empty<byte>()).ConfigureAwait(false);
             }
             run.TimedOut(now);
-            if (run.Phase == MemoryPuzzlePhase.Finished) await EndAsync(mapId, run, owner).ConfigureAwait(false);
+            if (run.Phase == MemoryPuzzlePhase.Finished) await EndAsync(room, run, owner).ConfigureAwait(false);
         }
-        foreach (var (mapId, (slide, ownerId)) in _slides.ToArray())
+        foreach (var (room, (slide, ownerId)) in _slides.ToArray())
         {
             var owner = Owner(ownerId);
-            if (owner is null || owner.MapId != mapId)
+            if (owner is null || owner.MapId != room.MapId || owner.InstanceKey != room.Key)
             {
-                _slides.Remove(mapId);
+                _slides.Remove(room);
                 continue;
             }
-            if (slide.TimedOut(now)) await EndSlideAsync(slide, owner, now).ConfigureAwait(false);
+            if (slide.TimedOut(now)) await EndSlideAsync(room, slide, owner, now).ConfigureAwait(false);
         }
     });
 
-    public Task StepAsync(ushort mapId, DateTimeOffset now) => Locked(async () =>
+    public Task StepAsync(ushort mapId, ushort key, DateTimeOffset now) => Locked(async () =>
     {
-        if (!_slides.TryGetValue(mapId, out var entry)) return;
+        if (!_slides.TryGetValue((mapId, key), out var entry)) return;
         var owner = Owner(entry.OwnerId);
-        if (owner is null || owner.MapId != mapId) return;
+        if (owner is null || owner.MapId != mapId || owner.InstanceKey != key) return;
         var (x, y) = _positionAt(owner, now);
         if (entry.Run.StepAt(x, y) is not { } move) return;
         await SendAsync(owner, Opcode.S2C_PUZZLE_SLIDE_MOVE, PuzzleFrames.SlideMove(move)).ConfigureAwait(false);
-        if (entry.Run.Result is not null) await EndSlideAsync(entry.Run, owner, now).ConfigureAwait(false);
+        if (entry.Run.Result is not null) await EndSlideAsync((mapId, key), entry.Run, owner, now).ConfigureAwait(false);
     });
 
     public Task LeftAsync(InGameSessionState st) => Locked(async () =>
     {
         if (st.Character is not { } character) return;
-        foreach (var (mapId, (run, ownerId)) in _runs.ToArray())
+        foreach (var (room, (run, ownerId)) in _runs.ToArray())
         {
-            if (ownerId == character.CharacterId) await EndAsync(mapId, run, null).ConfigureAwait(false);
+            if (ownerId == character.CharacterId) await EndAsync(room, run, null).ConfigureAwait(false);
         }
-        foreach (var (mapId, (_, ownerId)) in _slides.ToArray())
+        foreach (var (room, (_, ownerId)) in _slides.ToArray())
         {
-            if (ownerId == character.CharacterId) _slides.Remove(mapId);
+            if (ownerId == character.CharacterId) _slides.Remove(room);
         }
     });
 
@@ -226,7 +226,7 @@ internal sealed class PuzzleController : IDisposable
 
     private async Task StartSlideAsync(InGameSessionState st, ulong ownerId, PuzzleTables tables, PuzzleMapEntry map)
     {
-        if (_offers.Remove(st.MapId, out var offered) && offered.Puzzle.Id == map.PuzzleId) { }
+        if (_offers.Remove(RoomOf(st), out var offered) && offered.Puzzle.Id == map.PuzzleId) { }
         else offered = SlideOfferOf(st, tables, map);
         if (offered is null) return;
         var (puzzle, blocks, origin, grid) = offered;
@@ -234,41 +234,42 @@ internal sealed class PuzzleController : IDisposable
         var run = new SlidePuzzleRun(puzzle, st.MapId, origin, blocks, grid, now);
         var (x, y) = _positionAt(st, now);
         run.Arrive(x, y);
-        _slides[st.MapId] = (run, ownerId);
+        _slides[RoomOf(st)] = (run, ownerId);
         await SendAsync(st, Opcode.S2C_PUZZLE_COUNTDOWN, Array.Empty<byte>()).ConfigureAwait(false);
         Log(st, $"slide puzzle {puzzle.Id} starts on map {st.MapId}: {puzzle.Columns} x {puzzle.Rows} at ({origin.X},{origin.Y}), {puzzle.TimeLimitSeconds} s");
     }
 
-    private async Task EndSlideAsync(SlidePuzzleRun run, InGameSessionState owner, DateTimeOffset now)
+    private async Task EndSlideAsync((ushort MapId, ushort Key) room, SlidePuzzleRun run, InGameSessionState owner, DateTimeOffset now)
     {
-        _slides.Remove(run.MapId);
+        _slides.Remove(room);
         if (run.Result is not { } result) return;
         await FinishAsync(owner, Opcode.S2C_PUZZLE_SLIDE_END, $"slide puzzle {run.Puzzle.Id}", result, run.RecordSeconds(now), run.Puzzle.Rewards, run.Puzzle.PortalMap)
             .ConfigureAwait(false);
     }
 
-    private async Task ShowAsync(MemoryPuzzleRun run, (int PositionId, int MonsterId) next)
+    private async Task ShowAsync(MemoryPuzzleRun run, ushort key, (int PositionId, int MonsterId) next)
     {
         var point = _geometry.TryGetValue(run.MapId, out var geometry)
             ? geometry.PointsOf(ZoneGeometry.PointTypeRegionSpawn, next.PositionId).Take(1).ToArray()
             : Array.Empty<ZonePoint>();
-        if (point.Length == 0 || _monsters.Spawn(next.MonsterId, run.MapId, (ushort)point[0].X, (ushort)point[0].Y) is not { } statue)
+        if (point.Length == 0 || _monsters.Spawn(next.MonsterId, run.MapId, (ushort)point[0].X, (ushort)point[0].Y, null, null, 0, key) is not { } statue)
         {
             Console.WriteLine($"{_logTag} [puzzle] map {run.MapId}: statue {next.MonsterId} at position {next.PositionId} not spawned");
             run.Shown(0);
             return;
         }
+        statue.RefusesSkills = true;
         run.Shown(statue.EntityId);
-        await _sendToMap(run.MapId, MobSpawnFrames.BirthOpcode, _spawnFrame(statue)).ConfigureAwait(false);
+        await _sendToScene(run.MapId, key, MobSpawnFrames.BirthOpcode, _spawnFrame(statue)).ConfigureAwait(false);
     }
 
-    private async Task EndAsync(ushort mapId, MemoryPuzzleRun run, InGameSessionState? owner)
+    private async Task EndAsync((ushort MapId, ushort Key) room, MemoryPuzzleRun run, InGameSessionState? owner)
     {
-        if (_runs.Remove(mapId, out var ended)) _held.TryRemove(ended.OwnerId, out _);
+        if (_runs.Remove(room, out var ended)) _held.TryRemove(ended.OwnerId, out _);
         foreach (var id in run.Spawned)
         {
             if (id == 0 || !_monsters.Remove(id)) continue;
-            await _sendToMap(mapId, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(id)).ConfigureAwait(false);
+            await _sendToScene(room.MapId, room.Key, Opcode.S2C_ENTITY_DESPAWN, _despawnFrame(id)).ConfigureAwait(false);
         }
         if (owner is null || run.Result is not { } result) return;
         await FinishAsync(owner, Opcode.S2C_PUZZLE_MEMORY_END, $"memory puzzle {run.Puzzle.Id}", result, run.RecordSeconds(DateTimeOffset.UtcNow), run.Puzzle.Rewards, run.Puzzle.PortalMap)
@@ -326,6 +327,8 @@ internal sealed class PuzzleController : IDisposable
     {
         lock (_kills) _kills.Add(monster.EntityId);
     }
+
+    private static (ushort MapId, ushort Key) RoomOf(InGameSessionState st) => (st.MapId, st.InstanceKey);
 
     private InGameSessionState? Owner(ulong characterId) =>
         _sessions().FirstOrDefault(session => session.Character?.CharacterId == characterId);

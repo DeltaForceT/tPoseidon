@@ -143,8 +143,8 @@ public static class ObjectHits
         return (lost, WireLimits.Saturate(lost * (double)ratio));
     }
 
-    public static bool FlightCancelled(int actionId, bool casterStunned, float startSpeed, float currentSpeed) =>
-        (actionId == PowerFlashAttack && casterStunned) || startSpeed != currentSpeed;
+    public static bool FlightCancelled(int actionId, bool casterStunned, float startSpeed, float currentSpeed, bool ownerStopped = false) =>
+        (actionId == PowerFlashAttack && casterStunned) || startSpeed != currentSpeed || ownerStopped;
 
     public static float FlightSpeed(int actionId) => actionId == PowerFlashAttack ? PowerFlashSpeed : FlashSpeed;
 
@@ -159,8 +159,31 @@ public static class ObjectHits
     public static SkillEffectKind LifeOf(int actionId, SkillPeriodicHit periodic) =>
         new(actionId, SkillEffectKinds.NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
-            Periodic = periodic, GrantsTm = false, PlayerCondition = ConditionOf(actionId),
+            Periodic = periodic, GrantsTm = false, PlayerCondition = ConditionOf(actionId), BlocksOwnerAttack = actionId == Kamikaze,
         };
+
+    public static async Task<bool> BlastAsync(Func<Task<bool>> strike, Func<Task> startBan, Action endFuse)
+    {
+        ArgumentNullException.ThrowIfNull(strike);
+        ArgumentNullException.ThrowIfNull(startBan);
+        ArgumentNullException.ThrowIfNull(endFuse);
+        try
+        {
+            if (!await strike().ConfigureAwait(false)) return false;
+            await startBan().ConfigureAwait(false);
+            return true;
+        }
+        finally
+        {
+            endFuse();
+        }
+    }
+
+    public static bool HoldsKamikaze(IEnumerable<SkillEffect> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        return held.Any(effect => effect.IsApplied && effect.Kind.ActionId == Kamikaze);
+    }
 
     public static int ConditionOf(int actionId) => actionId switch
     {

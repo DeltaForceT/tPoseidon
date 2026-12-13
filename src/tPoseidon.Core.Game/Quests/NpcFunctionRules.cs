@@ -9,6 +9,12 @@ public static class NpcEventTalk
 {
     public const int Talk = 0;
     public const int Scene = 1;
+    public const int FirstRow = 0;
+    public const int TimedRowType = 1;
+
+    public static bool QuestTriggered(int rowType, int rowQuestId, int questId) => rowType == TimedRowType && rowQuestId == questId;
+
+    public static bool AwakenTriggered(int rowType) => rowType == TimedRowType;
 
     public static ushort? ContinuationMessage(int kind, IReadOnlyList<ushort> args, int? lastMessage, Func<int, bool> messageExists)
     {

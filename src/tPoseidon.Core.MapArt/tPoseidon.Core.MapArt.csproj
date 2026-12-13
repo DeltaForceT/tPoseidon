@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>tPoseidon.Core.MapArt</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="tPoseidon.Core.MapArt.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Core.ClientArt\tPoseidon.Core.ClientArt.csproj" />
+  </ItemGroup>
+
+</Project>

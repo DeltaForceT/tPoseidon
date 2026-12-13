@@ -76,6 +76,8 @@ public interface IScriptHost
 
     void RunNpcFunction(long functionId, string? table);
 
+    void OpenShop(long npcType);
+
     void TriggerEvent(string name);
 
     long Random(long minimum, long maximum);
@@ -148,6 +150,8 @@ public abstract class ScriptHostBase : IScriptHost
     }
 
     public virtual void RunNpcFunction(long functionId, string? table) => throw NeedsPlayer();
+
+    public virtual void OpenShop(long npcType) => throw NeedsPlayer();
 
     public virtual void TriggerEvent(string name)
     {

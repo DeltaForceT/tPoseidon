@@ -5,6 +5,31 @@ public interface IServerRegistryStore
     ServerRegistryEntry? GetWorldSelect(int gameCode, int worldCode, int islandCode);
 
     ServerProcessParm? GetServerParm(int svrNo);
+
+    IReadOnlyList<LobbyWorldRow> GetLobbyWorlds(int gameCode);
+
+    bool IsLobbyOpen(int svrNo);
+
+    int CountIslandUsers(int worldCode, int islandCode);
+
+    bool ReportIslandUsers(int gameCode, int worldCode, int islandCode, int userCount);
+}
+
+public sealed record LobbyWorldRow(
+    bool Active,
+    ushort WorldCode,
+    ushort IslandCode,
+    string WorldName,
+    string IslandName,
+    ushort UserMax,
+    ushort UserCur,
+    bool Visible);
+
+public sealed record EventNotice(ushort Version, string Url, bool Visible, DateTimeOffset UpdatedAt);
+
+public interface IEventNoticeStore
+{
+    EventNotice? Latest();
 }
 
 public sealed record ServerRegistryEntry

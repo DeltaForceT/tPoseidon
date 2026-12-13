@@ -69,6 +69,13 @@ public sealed class BankService
 
     public void Leave() => IsOpen = false;
 
+    public async Task CloseOnHitAsync(CancellationToken ct)
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        await SendAsync(Opcode.BANK_CLOSE, Array.Empty<byte>(), ct).ConfigureAwait(false);
+    }
+
     public async Task<int> OpenAsync(CancellationToken ct)
     {
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return NpcScript.Silent;

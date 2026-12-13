@@ -5,14 +5,14 @@ namespace tPoseidon.Hosting;
 public static class ReferencedTablesClientData
 {
     public const string Id = ReferencedTables.Id;
-    public const string Title = ReferencedTables.Title;
+    public static string Title => Loc.T(HostStr.HostReferencedTablesClientDataTitle);
 
     public static ClientDataCheck Check(string libconfigPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(libconfigPath);
         if (!File.Exists(libconfigPath))
         {
-            return new ClientDataCheck(false, $"{Path.GetFileName(libconfigPath)} does not exist.");
+            return new ClientDataCheck(false, Loc.F(HostStr.HostClientFolderDoesNotExist, Path.GetFileName(libconfigPath)));
         }
 
         return Check(LibConfigDatDecryptor.DecryptFile(libconfigPath));
@@ -22,8 +22,8 @@ public static class ReferencedTablesClientData
     {
         var missing = LibConfigXmlTableAdder.MissingTables(xml, ReferencedTables.Tables);
         return missing.Count == 0
-            ? new ClientDataCheck(false, "The tables that the client data names are already in the client data.")
-            : new ClientDataCheck(true, $"The client data names {missing.Count} tables it does not contain (pet speech, NPC messages, quest rewards, map sounds, shops and event monster lists), so the client shows nothing for them.");
+            ? new ClientDataCheck(false, Loc.T(HostStr.HostReferencedTablesClientDataTheTablesThatTheClient))
+            : new ClientDataCheck(true, Loc.F(HostStr.HostReferencedTablesClientDataTheClientDataNamesTables, missing.Count));
     }
 
     public static ClientDataOutcome Apply(string libconfigPath, string? executablePath = null)
@@ -32,7 +32,7 @@ public static class ReferencedTablesClientData
         var xml = LibConfigDatDecryptor.DecryptFile(libconfigPath);
         if (!Check(xml).Needed)
         {
-            return new ClientDataOutcome(false, "The tables that the client data names are already in the client data.");
+            return new ClientDataOutcome(false, Loc.T(HostStr.HostReferencedTablesClientDataTheTablesThatTheClient));
         }
 
         ShadowSanctuaryClientData.RequireClientClosed(executablePath);
@@ -48,13 +48,13 @@ public static class ReferencedTablesClientData
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update {libconfigPath}: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {libconfigPath}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
 
-        return new ClientDataOutcome(true, $"Added {edit.Added} tables to {Path.GetFileName(libconfigPath)}; the original is kept as {Path.GetFileName(libconfigPath)}{ClientAddressPatch.BackupSuffix}.");
+        return new ClientDataOutcome(true, Loc.F(HostStr.HostReferencedTablesClientDataAddedTablesToTheOriginal, edit.Added, Path.GetFileName(libconfigPath), Path.GetFileName(libconfigPath), ClientAddressPatch.BackupSuffix));
     }
 }

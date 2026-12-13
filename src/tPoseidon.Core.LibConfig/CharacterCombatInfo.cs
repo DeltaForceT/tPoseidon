@@ -50,6 +50,8 @@ public sealed record CharacterCombatInfo
     public required int MinAttackRange { get; init; }
     public required int MaxAttackRange { get; init; }
     public required int ChaseRange { get; init; }
+    public int SizeOnStop { get; init; }
+    public int SizeOnMove { get; init; }
     public required float WalkSpeed { get; init; }
     public required float RunSpeed { get; init; }
     public required int AttackMs { get; init; }
@@ -90,6 +92,8 @@ public sealed record CharacterCombatInfo
             MinAttackRange = min,
             MaxAttackRange = max,
             ChaseRange = chase,
+            SizeOnStop = entry.SizeOnStop,
+            SizeOnMove = entry.SizeOnMove,
             WalkSpeed = entry.WalkSpeed,
             RunSpeed = entry.RunSpeed,
             AttackMs = Delay(animations, AttackAnimation),

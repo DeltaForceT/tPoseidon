@@ -8,11 +8,13 @@ using tPoseidon.Kr2014.Common;
 using ChannelIntroPacket = tPoseidon.Kr2014.Wire.ChannelIntroPacket;
 using CharacterListBuilder = tPoseidon.Kr2014.Wire.CharacterListBuilder;
 using CharCreatedReplyPacket = tPoseidon.Kr2014.Wire.CharCreatedReplyPacket;
+using tPoseidon.Kr2014.Wire;
 
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.ChannelPort;
 const string LogTag = "[channel]";
 const byte SecondPasswordRandKey = 0x4D;
+var CharDeleteNotFoundPayload = new byte[] { 0x01, 0x04, 0x00, 0x00 };
 Console.WriteLine($"{LogTag} {ServerEndpointConfig.Summary()}");
 
 
@@ -41,15 +43,22 @@ var pg = await PostgresStoreBootstrap.InitializeAsync();
 var accountStore = pg.Store;
 
 IItemStore itemStore = new PostgresItemStore(pg.DataSource);
+var itemPropertyStore = new PostgresItemPropertyStore(pg.DataSource);
 ISkillStore skillStore = new PostgresSkillStore(pg.DataSource);
 IMyCampStore myCampStore = new PostgresMyCampStore(pg.DataSource);
 var deletedCharStore = new PostgresDeletedCharStore(pg.DataSource);
 var safetyPasswordStore = new PostgresSafetyPasswordStore(pg.DataSource);
 var secondPasswords = new tPoseidon.Core.Net.Social.SecondPasswordService(safetyPasswordStore, tPoseidon.Core.Common.ClientText.Encoding, TimeProvider.System);
 var gmBlockStore = new PostgresGmBlockStore(pg.DataSource);
+var charHackStore = new PostgresCharHackStore(pg.DataSource);
 var characterSlotLimit = tPoseidon.Core.Data.CharacterSlotRules.FromEnvironment(Environment.GetEnvironmentVariable(tPoseidon.Core.Data.CharacterSlotRules.Variable));
 var characterCreationManager = new tPoseidon.Core.Game.Characters.CharacterCreationManager(
     accountStore, itemStore, skillStore, myCampStore, characterSlotLimit);
+var timeCapsule = new TimeCapsuleService(
+    new PostgresTimeCapsuleStore(pg.DataSource), accountStore, itemStore, charHackStore,
+    item => itemPropertyStore.ForItem(item.ItemUid), characterSlotLimit);
+var newAccountsOpen = NewAccountService.OpenFromEnvironment(Environment.GetEnvironmentVariable(NewAccountService.OpenVariable));
+var newAccounts = new NewAccountService(accountStore, newAccountsOpen);
 Console.WriteLine($"{LogTag} account store ready (Postgres-backed); ChannelIntro is checked against the lobby authcode");
 
 var LocalHostIp = ServerEndpointConfig.PublicIp;
@@ -168,8 +177,9 @@ var host = new TridentServerHost
                 await SendRawFrameAsync(ctx, info.Opcode, randKey: SecondPasswordRandKey, info.Payload, innerCt);
             }
             var characters = accountStore.GetCharactersForAccount(account.AccountId);
+            var hackIndexes = charHackStore.HackIndexes(characters.Select(c => c.CharacterId));
             var slotQuota = tPoseidon.Core.Data.CharacterSlotRules.Quota(characterSlotLimit, characters.Select(c => (int)c.Slot));
-            var charListPayload = CharacterListBuilder.Build(characters, itemStore, slotQuota: (byte)slotQuota, padlockState: secondPasswords.StateAtLogin(account.AccountId)).EncodePayload();
+            var charListPayload = CharacterListBuilder.Build(characters, itemStore, slotQuota: (byte)slotQuota, padlockState: secondPasswords.StateAtLogin(account.AccountId), itemProperties: item => itemPropertyStore.ForItem(item.ItemUid), hackIndexes: hackIndexes).EncodePayload();
             await SendFrameAsync(ctx, Opcode.CHAR_LIST, randKey: 0xB3, charListPayload, innerCt);
             Console.WriteLine($"{LogTag} {ctx.Remote} sent CHAR_LIST account={account.AccountId} ({charListPayload.Length}B, {characters.Count} chars, slot quota={slotQuota}, limit={characterSlotLimit})");
             heartbeat.Start();
@@ -181,20 +191,52 @@ var host = new TridentServerHost
             return Task.CompletedTask;
         });
 
-        ctx.Dispatcher.Register((ushort)Kr2014Opcode.C2S_KR_CHARCREATE_QUERY_07F6, async (_, _, innerCt) =>
+        async Task AnswerTimeCapsuleAsync(string what, Func<uint, TimeCapsuleReply> answer, CancellationToken innerCt)
         {
-            await SendRawFrameAsync(ctx, ChannelLogin.TimeCapsuleCouponOpcode, randKey: 0x12,
-                ChannelLogin.TimeCapsuleCouponPayload(0), innerCt);
-            await SendRawFrameAsync(ctx, (ushort)Kr2014Opcode.S2C_KR_CHARSELECT_WAIT_CLEAR,
-                randKey: 0x12, new byte[] { 0x00, 0x00 }, innerCt);
-            Console.WriteLine($"{LogTag} {ctx.Remote} 0x07F6 received → sent 0x07F7 [count 0] and 0x0818 [00 00] (clears CharSelect wait flag, skips 30-60s watchdog)");
+            if (sessionAccountId is null)
+            {
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} {what} before channel-intro auth; dropping");
+                return;
+            }
+            var reply = answer(sessionAccountId.Value);
+            await SendRawFrameAsync(ctx, reply.Opcode, randKey: 0x12, reply.Payload, innerCt);
+            Console.WriteLine($"{LogTag} {ctx.Remote} {what} answered with 0x{reply.Opcode:X4} ({reply.Payload.Length}B)");
+        }
+
+        ctx.Dispatcher.Register(TimeCapsuleFrames.CouponRequest, (_, _, innerCt) =>
+            AnswerTimeCapsuleAsync("time capsule coupon count", timeCapsule.CouponCount, innerCt));
+        ctx.Dispatcher.Register(TimeCapsuleFrames.ListRequest, (_, _, innerCt) =>
+            AnswerTimeCapsuleAsync("time capsule list", timeCapsule.List, innerCt));
+        ctx.Dispatcher.Register(TimeCapsuleFrames.IntoRequest, (_, payload, innerCt) =>
+        {
+            var request = payload.ToArray();
+            return AnswerTimeCapsuleAsync("time capsule into", account => timeCapsule.Into(account, request), innerCt);
+        });
+        ctx.Dispatcher.Register(TimeCapsuleFrames.OutRequest, (_, payload, innerCt) =>
+        {
+            var request = payload.ToArray();
+            return AnswerTimeCapsuleAsync("time capsule out", account => timeCapsule.Out(account, request), innerCt);
+        });
+        ctx.Dispatcher.Register(TimeCapsuleFrames.CutReasonRequest, (_, payload, _) =>
+        {
+            if (sessionAccountId is { } account)
+            {
+                var cleared = timeCapsule.CutReason(account, payload.Span);
+                Console.WriteLine($"{LogTag} {ctx.Remote} cut reason report {(cleared ? "stored" : "ignored")}");
+            }
+            return Task.CompletedTask;
         });
         ctx.Dispatcher.Register((ushort)Kr2014Opcode.C2S_KR_CHARCREATE_QUERY_0817, async (_, _, innerCt) =>
         {
-            var payload = new byte[] { 0xFF, 0x00, 0x00, 0x00 };
-            Console.WriteLine($"{LogTag} {ctx.Remote} 0x0817 answered with the character slot states (0x07F8)");
-            await SendRawFrameAsync(ctx, (ushort)Kr2014Opcode.S2C_KR_CHARSLOT_COUPON_COUNT, randKey: 0x4D,
-                payload, innerCt);
+            await SendRawFrameAsync(ctx, (ushort)Kr2014Opcode.S2C_KR_CHARSELECT_WAIT_CLEAR, randKey: 0x12,
+                TimeCapsuleFrames.CouponCountPayload(SlotCoupons.Held), innerCt);
+            Console.WriteLine($"{LogTag} {ctx.Remote} 0x0817 answered with 0x0818 slot coupons {SlotCoupons.Held}");
+        });
+        ctx.Dispatcher.Register(NewAccountService.Request, async (_, payload, innerCt) =>
+        {
+            var reply = newAccounts.Handle(payload.Span);
+            await SendRawFrameAsync(ctx, reply.Opcode, randKey: 0x4D, reply.Payload, innerCt);
+            Console.WriteLine($"{LogTag} {ctx.Remote} new id request answered with 0x{reply.Opcode:X4}");
         });
 
         ctx.Dispatcher.Register(Opcode.C2S_CHAR_CREATE_REQUEST, async (_, payload, innerCt) =>
@@ -336,6 +378,14 @@ var host = new TridentServerHost
                 return;
             }
 
+            if (tPoseidon.Core.Game.Characters.CharacterEntryRules.Refusal(character) is { } enterRefusal)
+            {
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} CharSelect uid=0x{selectedCharUid:X16} failure create Client, errResult:{enterRefusal}; refusing handoff");
+                await SendFrameAsync(ctx, Opcode.S2C_OP_0002_TBD, randKey: 0x12,
+                    new ChannelEnterRefusedPacket { CharacterId = selectedCharUid, Code = enterRefusal }.EncodePayload(), innerCt);
+                return;
+            }
+
             var clientIp = ctx.Remote?.Address ?? System.Net.IPAddress.None;
             var (joinIndex, joinCrc) = tPoseidon.Core.Net.Trident.GameJoinReservation.Issue();
             accountStore.TransitionToWorldSelected(sessionAccountId.Value, clientIp, world: ChannelLogin.World, island: ChannelLogin.Island, selectedCharUid: selectedCharUid, loginIndex: joinIndex, loginCrc: joinCrc);
@@ -401,7 +451,8 @@ var host = new TridentServerHost
             }
             catch (InvalidPacketException ex)
             {
-                Console.Error.WriteLine($"{LogTag} {ctx.Remote} bad CharDelete: {ex.Message} payload={Convert.ToHexString(payload.Span)}; dropping");
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} bad CharDelete: {ex.Message} payload={Convert.ToHexString(payload.Span)} — sending CHAR_DELETE_FAIL(0x401)");
+                await SendFrameAsync(ctx, Opcode.CHAR_DELETE_FAIL, randKey: 0x4D, CharDeleteNotFoundPayload, innerCt);
                 return;
             }
             var charId = request.CharacterUid;
@@ -429,8 +480,7 @@ var host = new TridentServerHost
             if (!deleted)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} CharDelete uid=0x{charId:X16} not found or wrong owner — sending CHAR_DELETE_FAIL(0x401)");
-                var failPayload = new byte[] { 0x01, 0x04, 0x00, 0x00 };
-                await SendFrameAsync(ctx, Opcode.CHAR_DELETE_FAIL, randKey: 0x4D, failPayload, innerCt);
+                await SendFrameAsync(ctx, Opcode.CHAR_DELETE_FAIL, randKey: 0x4D, CharDeleteNotFoundPayload, innerCt);
                 return;
             }
 
@@ -464,7 +514,11 @@ var host = new TridentServerHost
 
         ctx.Dispatcher.Register(Opcode.C2S_CHANNEL_ANTIDEBUG_TELEMETRY, (_, _, _) => Task.CompletedTask);
 
-        ctx.Dispatcher.Register(Opcode.C2S_SESSION_CONTROL_ACK, (_, _, _) => Task.CompletedTask);
+        ctx.Dispatcher.Register(Opcode.C2S_SESSION_CONTROL_ACK, async (_, _, innerCt) =>
+        {
+            var reply = SessionControlFrames.Reply();
+            await SendRawFrameAsync(ctx, reply.Opcode, randKey: (byte)Random.Shared.Next(1, 256), reply.Payload, innerCt);
+        });
 
         return Task.CompletedTask;
 
@@ -543,14 +597,37 @@ catch (Exception ex) when (ex is not OperationCanceledException)
     Console.Error.WriteLine($"{LogTag} MasterServer registration failed: {ex.Message} — continuing without mesh");
 }
 
+var islandHeartbeat = ReportIslandAsync(stopSignal.Token);
 try
 {
     await host.RunAsync(stopSignal.Token);
+    await islandHeartbeat;
 }
 finally
 {
     if (masterClient is not null)
     {
         await masterClient.DisposeAsync().ConfigureAwait(false);
+    }
+}
+
+async Task ReportIslandAsync(CancellationToken ct)
+{
+    var interval = TimeSpan.FromSeconds(15);
+    using var timer = new PeriodicTimer(interval);
+    try
+    {
+        do
+        {
+            var users = pg.Registry.CountIslandUsers(ChannelLogin.World, ChannelLogin.Island);
+            if (!pg.Registry.ReportIslandUsers(1, ChannelLogin.World, ChannelLogin.Island, users))
+            {
+                Console.Error.WriteLine($"{LogTag} island heartbeat: no tbl_island row for world {ChannelLogin.World} island {ChannelLogin.Island}");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
+    }
+    catch (OperationCanceledException)
+    {
     }
 }

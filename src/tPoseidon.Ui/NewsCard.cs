@@ -21,7 +21,7 @@ public static class NewsCard
                 Background = Tokens.AccentSoft,
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(6, 1),
-                Child = new TextBlock { Text = "Pinned", FontSize = Tokens.FontSizeCaption, Foreground = Tokens.Accent },
+                Child = new TextBlock { Text = Loc.T(UiStr.UiNewsCardPinned), FontSize = Tokens.FontSizeCaption, Foreground = Tokens.Accent },
             });
         }
 

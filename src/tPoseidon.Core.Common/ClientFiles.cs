@@ -6,6 +6,7 @@ public static class ClientFiles
 {
     private static readonly char[] Separators = { '\\', '/' };
     private static readonly ConcurrentDictionary<string, string[]> Listings = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase);
 
     public static string Normalize(string path)
     {
@@ -20,9 +21,33 @@ public static class ClientFiles
         return Path.Combine(root, Normalize(relative).TrimStart(Path.DirectorySeparatorChar));
     }
 
+    public static void Alias(string name, string target)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(target);
+        Aliases[name] = target;
+    }
+
+    public static void ClearAliases() => Aliases.Clear();
+
     public static string? Locate(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+        return LocateExact(path) ?? LocateAlias(path);
+    }
+
+    public static string? LocateAlias(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (Aliases.IsEmpty) return null;
+        var file = Path.GetFileName(Normalize(path));
+        if (!Aliases.TryGetValue(file, out var target)) return null;
+        var folder = Path.GetDirectoryName(Normalize(path)) ?? string.Empty;
+        return LocateExact(Path.Combine(folder, target)) is { } found ? PatchedClient.Original(found) : null;
+    }
+
+    private static string? LocateExact(string path)
+    {
         if (File.Exists(path)) return path;
         var normalized = Normalize(path);
         if (File.Exists(normalized)) return normalized;

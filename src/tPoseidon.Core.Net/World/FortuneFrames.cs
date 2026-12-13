@@ -13,6 +13,13 @@ public sealed record FortuneBlock(uint UsesToday, DateTimeOffset AppliedAt, Date
     public static readonly FortuneBlock Released = new(0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, FortuneBonus.None);
 }
 
+public enum FortuneChangeRead
+{
+    Read,
+    Truncated,
+    Refused,
+}
+
 public sealed record FortuneChangeRequest(IReadOnlyList<ulong> JokerUids, IReadOnlyList<uint> Indices);
 
 public readonly record struct FortuneRollRequest(int Power, IReadOnlyList<int> Picks);
@@ -44,6 +51,10 @@ public static class FortuneFrames
     public const int ResultsSize = FortuneRules.ResultCount * ResultRecordSize;
     public const int RollRequestSize = 16;
     public const int AwardMaxLength = 100;
+
+    public const ushort ChangeRefused = 0x03C7;
+    public const uint ChangeRefusedCode = 1;
+    public const int MaxChangeCards = 10;
 
     public const uint RefusedWrongStep = 1;
     public const uint RefusedNoMoney = 2;
@@ -88,22 +99,31 @@ public static class FortuneFrames
         return w.ToArray();
     }
 
-    public static bool TryReadChange(ReadOnlySpan<byte> payload, out FortuneChangeRequest request)
+    public static FortuneChangeRead ReadChange(ReadOnlySpan<byte> payload, out FortuneChangeRequest request)
     {
         request = new FortuneChangeRequest(Array.Empty<ulong>(), Array.Empty<uint>());
         var r = new PacketReader(payload);
-        if (r.Remaining < 2 * sizeof(uint)) return false;
+        if (r.Remaining < 2 * sizeof(uint)) return FortuneChangeRead.Truncated;
         r.ReadUInt32();
-        var jokerCount = r.ReadUInt32();
-        if (jokerCount > FortuneRules.CardCount || r.Remaining < jokerCount * sizeof(ulong) + sizeof(uint)) return false;
+        var jokerCount = r.ReadInt32();
+        if (jokerCount < 0 || jokerCount > MaxChangeCards) return FortuneChangeRead.Refused;
+        if (r.Remaining < (long)jokerCount * sizeof(ulong) + sizeof(uint)) return FortuneChangeRead.Truncated;
         var uids = new ulong[jokerCount];
         for (var i = 0; i < uids.Length; i++) uids[i] = r.ReadUInt64();
-        var indexCount = r.ReadUInt32();
-        if (indexCount > FortuneRules.CardCount || r.Remaining < indexCount * sizeof(uint)) return false;
+        var indexCount = r.ReadInt32();
+        if (indexCount < 0 || indexCount > MaxChangeCards || indexCount != jokerCount) return FortuneChangeRead.Refused;
+        if (r.Remaining < (long)indexCount * sizeof(uint)) return FortuneChangeRead.Truncated;
         var indices = new uint[indexCount];
         for (var i = 0; i < indices.Length; i++) indices[i] = r.ReadUInt32();
         request = new FortuneChangeRequest(uids, indices);
-        return true;
+        return FortuneChangeRead.Read;
+    }
+
+    public static byte[] ChangeRefusedFrame()
+    {
+        var w = new PacketWriter(sizeof(uint));
+        w.WriteUInt32(ChangeRefusedCode);
+        return w.ToArray();
     }
 
     public static bool TryReadRoll(ReadOnlySpan<byte> payload, out FortuneRollRequest request)

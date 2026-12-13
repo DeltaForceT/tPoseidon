@@ -61,11 +61,15 @@ public sealed record MonsterBattleSwung(
     byte Result,
     bool Fatal,
     ushort GuardLeft = 0,
-    IReadOnlyList<MonsterSwingHit>? Hits = null) : MonsterBattleEvent(EntityId);
+    IReadOnlyList<MonsterSwingHit>? Hits = null,
+    int ElementMask = 0) : MonsterBattleEvent(EntityId)
+{
+    public IReadOnlyList<MonsterSwingHit> Pieces => Hits ?? new[] { new MonsterSwingHit(Damage, Result, GuardLeft, ElementMask) };
+}
 
-public sealed record MonsterSwingHit(long Damage, byte Result, ushort GuardLeft = 0);
+public sealed record MonsterSwingHit(long Damage, byte Result, ushort GuardLeft = 0, int ElementMask = 0);
 
-public sealed record MonsterBattleLeft(ushort EntityId, MonsterBattleLeaveReason Reason)
+public sealed record MonsterBattleLeft(ushort EntityId, MonsterBattleLeaveReason Reason, bool Retreats = false)
     : MonsterBattleEvent(EntityId);
 
 public sealed record MonsterBattleCast(ushort EntityId, ushort TargetEntityId, int SkillId, int Level, string Speech)
@@ -87,7 +91,8 @@ public readonly record struct MonsterBattleTarget(
     int Job = 0,
     bool DefenceParalysed = false,
     bool Monster = false,
-    bool CriticalShield = false);
+    bool CriticalShield = false,
+    IReadOnlyList<int>? Resist = null);
 
 public sealed class MonsterBattleCycle
 {
@@ -468,10 +473,12 @@ public sealed class MonsterBattleCycle
         DateTimeOffset now,
         Func<MonsterEntity, ushort, bool>? mayHold = null,
         ushort instanceKey = 0,
-        Func<MonsterEntity, bool>? attackBlocked = null)
+        Func<MonsterEntity, bool>? attackBlocked = null,
+        PathScene? paths = null)
     {
         ArgumentNullException.ThrowIfNull(monsters);
         ArgumentNullException.ThrowIfNull(targets);
+        paths?.Grid.DropExcept(PathMoverKind.Monster, monsters.Where(monster => !monster.IsDead).Select(monster => (int)monster.EntityId).ToHashSet());
 
         var events = new List<MonsterBattleEvent>();
         lock (_gate)
@@ -532,6 +539,7 @@ public sealed class MonsterBattleCycle
                     Leave(monster, MonsterBattleLeaveReason.TargetGone, events);
                     continue;
                 }
+                fight.TargetIsPlayer = !target.Monster;
                 var cooling = now < fight.NextSwingAt;
                 if (cooling && fight.PendingCast is not null) continue;
 
@@ -603,7 +611,7 @@ public sealed class MonsterBattleCycle
                 if (shifted) fight.DestinationShifts++;
                 var ordered = orderDue
                     && !shifted
-                    && TryMove(Observer, geometry, monster, fight, definition, reach, target, decision, moveType, backingOff, now, events);
+                    && TryMove(Observer, geometry, monster, fight, definition, reach, target, decision, moveType, backingOff, now, events, paths);
                 if (ordered && backingOff) fight.BackedOffSinceSwing = true;
                 if (reapproaching)
                 {
@@ -687,6 +695,7 @@ public sealed class MonsterBattleCycle
         }
 
         var hitCount = Math.Max(1, HitsPerSwing?.Invoke(monster.MonsterParamId) ?? 1);
+        var attackShares = MonsterElements.AttackShares(definition, monster.StatScalePercent);
         var rolls = new List<MonsterSwingHit>(hitCount);
         long totalDamage = 0;
         var hpLeft = targetHp;
@@ -707,9 +716,10 @@ public sealed class MonsterBattleCycle
                 _rng,
                 target.DefenceParalysed,
                 Combat.CriticalShield.Cancels(target.CriticalShield, definition.Level, target.Level));
-            rolls.Add(new MonsterSwingHit(rolled.Damage, rolled.Result));
-            totalDamage += rolled.Damage;
-            hpLeft = rolled.Damage >= hpLeft ? 0 : hpLeft - rolled.Damage;
+            var struck = ResolveElements(rolled, attackShares, target.Resist);
+            rolls.Add(new MonsterSwingHit(struck.Damage, rolled.Result, 0, struck.ElementMask));
+            totalDamage += struck.Damage;
+            hpLeft = struck.Damage >= hpLeft ? 0 : hpLeft - struck.Damage;
         }
         var outcome = (Damage: totalDamage, Result: rolls[^1].Result);
         var fatal = hpLeft == 0;
@@ -732,8 +742,21 @@ public sealed class MonsterBattleCycle
             outcome.Damage,
             outcome.Result,
             fatal,
-            Hits: rolls.Count > 1 ? rolls : null));
+            Hits: rolls.Count > 1 ? rolls : null,
+            ElementMask: rolls[^1].ElementMask));
         if (limitReached) Leave(monster, MonsterBattleLeaveReason.AttackerLimitReached, events);
+    }
+
+    private static ElementalDamage ResolveElements(MeleeOutcome rolled, IReadOnlyList<int> attackShares, IReadOnlyList<int>? resist)
+    {
+        var kind = (byte)(rolled.Result & MeleeResolution.ResultKindMask);
+        if (kind is MeleeResolution.ResultMiss or MeleeResolution.ResultBlock) return new ElementalDamage(rolled.Damage, 0);
+        int ResistOf(int element)
+        {
+            var index = MonsterElements.ResistIndexOf(element);
+            return resist is null || index < 0 ? 0 : resist[index];
+        }
+        return ElementalAttack.Apply(rolled.Damage, attackShares, ResistOf, ResistOf(0));
     }
 
     private static bool TryMove(
@@ -748,7 +771,8 @@ public sealed class MonsterBattleCycle
         byte moveType,
         bool backingOff,
         DateTimeOffset now,
-        List<MonsterBattleEvent> events)
+        List<MonsterBattleEvent> events,
+        PathScene? paths = null)
     {
         var gapX = (double)monster.DestinationX - target.X;
         var gapY = (double)monster.DestinationY - target.Y;
@@ -763,7 +787,10 @@ public sealed class MonsterBattleCycle
         speed = ClientSpeed.Drawn(speed);
         if (speed <= 0) return false;
 
-        var route = WanderRoute.FindToApproachPoint(geometry, monster.DestinationX, monster.DestinationY, decision.X, decision.Y);
+        var mover = paths?.Mover(PathMoverKind.Monster, monster.EntityId, monster.MonsterParamId);
+        var route = mover is null
+            ? WanderRoute.FindToApproachPoint(geometry, monster.DestinationX, monster.DestinationY, decision.X, decision.Y)
+            : WanderRoute.FindToApproachPoint(mover, monster.DestinationX, monster.DestinationY, decision.X, decision.Y);
         if (route is null) return false;
 
         var travelMs = (int)Math.Ceiling(route.Length / speed * MillisecondsPerSecond);
@@ -776,7 +803,7 @@ public sealed class MonsterBattleCycle
         fight.MoveEndsAt = now.AddMilliseconds(travelMs);
         fight.SettlesOnArrival = backingOff;
         fight.Legs.Clear();
-        var legs = WanderRoute.Legs(geometry, fromX, fromY, route.Points);
+        var legs = mover is null ? WanderRoute.Legs(geometry, fromX, fromY, route.Points) : WanderRoute.Legs(mover, fromX, fromY, route.Points);
         for (var i = 0; i < legs.Count; i++)
         {
             var leg = legs[i];
@@ -848,18 +875,33 @@ public sealed class MonsterBattleCycle
         return true;
     }
 
+    private static bool SpeaksOnReturningToIdle(MonsterEntity monster) =>
+        !tPoseidon.Core.Game.Monsters.ShadowActors.IsMonster(monster.MonsterParamId)
+        && monster.Atype is not (MonsterAType.TestMonster or MonsterAType.TestMonsterAlias or MonsterAType.EscortedNpcMonster
+            or MonsterAType.RunAwayMonster or MonsterAType.HarconTurret);
+
     private void Leave(MonsterEntity monster, MonsterBattleLeaveReason reason, List<MonsterBattleEvent> events)
     {
-        if (_fights.Remove(monster.EntityId, out var fight) && fight.Legs.Count > 0)
+        _fights.Remove(monster.EntityId, out var fight);
+        if (fight is not null && fight.Legs.Count > 0)
         {
             var unsent = fight.Legs.Peek();
             monster.EndMoveAt(unsent.FromX, unsent.FromY);
         }
-        events.Add(new MonsterBattleLeft(monster.EntityId, reason));
+        if (SpeaksOnReturningToIdle(monster)) RequestSpeech(monster, MonsterSpeechTable.BattleEntryKind);
+        events.Add(new MonsterBattleLeft(monster.EntityId, reason, RetreatsAfter(reason, fight)));
     }
+
+    public static bool RetreatsAfter(MonsterBattleLeaveReason reason, bool targetIsPlayer) =>
+        reason == MonsterBattleLeaveReason.AttackerLimitReached
+        || (reason == MonsterBattleLeaveReason.TargetUnreachable && targetIsPlayer);
+
+    private static bool RetreatsAfter(MonsterBattleLeaveReason reason, Fight? fight) =>
+        fight is not null && RetreatsAfter(reason, fight.TargetIsPlayer);
 
     private sealed class Fight
     {
+        public bool TargetIsPlayer;
         public ushort MapId;
         public ushort InstanceKey;
         public ushort TargetEntityId;

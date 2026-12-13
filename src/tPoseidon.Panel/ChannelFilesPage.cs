@@ -13,10 +13,10 @@ public sealed class ChannelFilesPage : StackPanel
 {
     private readonly ChannelContext _context;
     private readonly ListBox _list = new() { MinHeight = 260, MaxHeight = 380 };
-    private readonly TextBox _target = ChannelContext.Field("Folder inside the client, for example data/item (optional)");
-    private readonly Button _addFiles = ChannelContext.Small("Add files...");
-    private readonly Button _addFolder = ChannelContext.Small("Add folder...");
-    private readonly Button _remove = ChannelContext.Small("Remove selected");
+    private readonly TextBox _target = ChannelContext.Field(Loc.T(Str.ChannelFilesPageFolderInsideTheClientFor));
+    private readonly Button _addFiles = ChannelContext.Small(Loc.T(Str.ChannelFilesPageAddFiles));
+    private readonly Button _addFolder = ChannelContext.Small(Loc.T(Str.ChannelFilesPageAddFolder));
+    private readonly Button _remove = ChannelContext.Small(Loc.T(Str.ChannelFilesPageRemoveSelected));
     private readonly TextBlock _summary = Tokens.Caption();
     private readonly TextBlock _warning = new() { Foreground = Tokens.Warning, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private IReadOnlyList<FileChange> _files = [];
@@ -26,8 +26,8 @@ public sealed class ChannelFilesPage : StackPanel
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Spacing = 10;
-        Children.Add(Tokens.Caption("Files here are copied into your players' client folders with the same paths. Drop files or folders anywhere on this page. Only publish files you made or may give away, never the game's own files."));
-        Children.Add(ChannelContext.Labelled("Put added files into", _target));
+        Children.Add(Tokens.Caption(Loc.T(Str.ChannelFilesPageFilesHereAreCopiedInto)));
+        Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelFilesPagePutAddedFilesInto), _target));
         Children.Add(ChannelContext.RowOf(_addFiles, _addFolder, _remove));
         Children.Add(_warning);
         Children.Add(new Border { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = _list });
@@ -84,11 +84,11 @@ public sealed class ChannelFilesPage : StackPanel
         await RefreshAsync().ConfigureAwait(true);
         if (outcome.Refused.Count > 0)
         {
-            _context.Notice.Show(BannerKind.Warning, $"{outcome.Copied} files added, {outcome.Refused.Count} refused", string.Join(Environment.NewLine, outcome.Refused.Take(5)));
+            _context.Notice.Show(BannerKind.Warning, Loc.F(Str.ChannelFilesPageFilesAddedRefused, outcome.Copied, outcome.Refused.Count), string.Join(Environment.NewLine, outcome.Refused.Take(5)));
         }
         else
         {
-            _context.Notice.Show(BannerKind.Success, $"{outcome.Copied} files added", "Players get them after you publish.");
+            _context.Notice.Show(BannerKind.Success, Loc.F(Str.ChannelFilesPageFilesAdded, outcome.Copied), Loc.T(Str.ChannelFilesPagePlayersGetThemAfterYou));
         }
 
         _context.RaiseChanged();
@@ -136,16 +136,16 @@ public sealed class ChannelFilesPage : StackPanel
 
         var stack = new StackPanel { Spacing = 2 };
         stack.Children.Add(grid);
-        stack.Children.Add(new TextBlock { Text = "Same file name as a file in the original client. Publish only your own files.", Foreground = Tokens.Warning, FontSize = Tokens.FontSizeCaption });
+        stack.Children.Add(new TextBlock { Text = Loc.T(Str.ChannelFilesPageSameFileNameAsA), Foreground = Tokens.Warning, FontSize = Tokens.FontSizeCaption });
         return stack;
     }
 
     private static string StateText(FileState state) => state switch
     {
-        FileState.Added => "New",
-        FileState.Changed => "Changed",
-        FileState.Removed => "Removed",
-        _ => "Published",
+        FileState.Added => Loc.T(Str.ChannelFilesPageNew),
+        FileState.Changed => Loc.T(Str.ChannelFilesPageChanged),
+        FileState.Removed => Loc.T(Str.ChannelFilesPageRemoved),
+        _ => Loc.T(Str.ChannelFilesPagePublished),
     };
 
     private void Show(PublishPreview preview)
@@ -159,9 +159,9 @@ public sealed class ChannelFilesPage : StackPanel
         }
 
         var live = _files.Where(file => file.State != FileState.Removed).ToList();
-        _summary.Text = $"{(live.Count == 1 ? "1 file" : $"{live.Count} files")}, {ChannelContext.Size(live.Sum(file => file.Size))}. Since the last publish: {preview.Changes.Added} new, {preview.Changes.Changed} changed, {preview.Changes.Removed} removed.";
+        _summary.Text = Loc.F(Str.ChannelFilesPageSinceTheLastPublishNew, (live.Count == 1 ? Loc.T(Str.ChannelFilesPageFile) : Loc.F(Str.ChannelFilesPageFiles, live.Count)), ChannelContext.Size(live.Sum(file => file.Size)), preview.Changes.Added, preview.Changes.Changed, preview.Changes.Removed);
         _warning.IsVisible = _matches.Count > 0;
-        _warning.Text = _matches.Count == 0 ? "" : $"{_matches.Count} listed files have the same name as a file in the original client: {string.Join(", ", _matches.Take(3))}{(_matches.Count > 3 ? ", ..." : "")}. Only publish files you made yourself.";
+        _warning.Text = _matches.Count == 0 ? "" : Loc.F(Str.ChannelFilesPageListedFilesHaveTheSame, _matches.Count, string.Join(", ", _matches.Take(3)), (_matches.Count > 3 ? ", ..." : ""));
         _remove.IsEnabled = false;
     }
 
@@ -178,8 +178,8 @@ public sealed class ChannelFilesPage : StackPanel
     {
         var storage = TopLevel.GetTopLevel(this)!.StorageProvider;
         IReadOnlyList<IStorageItem> picked = folders
-            ? await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder to add", AllowMultiple = true }).ConfigureAwait(true)
-            : await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Choose files to add", AllowMultiple = true }).ConfigureAwait(true);
+            ? await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T(Str.ChannelFilesPageChooseAFolderToAdd), AllowMultiple = true }).ConfigureAwait(true)
+            : await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = Loc.T(Str.ChannelFilesPageChooseFilesToAdd), AllowMultiple = true }).ConfigureAwait(true);
         var paths = picked.Select(item => item.TryGetLocalPath()).OfType<string>().ToList();
         if (paths.Count > 0)
         {

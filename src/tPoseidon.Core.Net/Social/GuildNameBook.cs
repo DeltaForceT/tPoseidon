@@ -16,10 +16,14 @@ public sealed class GuildNameBook
 
     public event Func<ulong, GuildTag, Task>? Changed;
 
-    public Task ApplyAsync(OfficerOrder order, CancellationToken ct)
+    public async Task ApplyAsync(OfficerOrder order, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.OrderType != SystemLinkFrames.OrderGuildName || Changed is not { } changed) return Task.CompletedTask;
-        return changed(order.CharacterId, GuildFrames.ReadNameOrder(order.Data, _text));
+        if (order.OrderType != SystemLinkFrames.OrderGuildName || Changed is not { } changed) return;
+        var tag = GuildFrames.ReadNameOrder(order.Data, _text);
+        foreach (var handler in changed.GetInvocationList().Cast<Func<ulong, GuildTag, Task>>())
+        {
+            await handler(order.CharacterId, tag).ConfigureAwait(false);
+        }
     }
 }

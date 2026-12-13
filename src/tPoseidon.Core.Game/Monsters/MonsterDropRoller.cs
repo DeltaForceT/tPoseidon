@@ -58,6 +58,26 @@ public sealed class MonsterDropRoller
         return drops;
     }
 
+    public IReadOnlyDictionary<int, double> Chances(int dropIndex, int rolls, int kills, Random rng)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(kills, 1);
+        if (!_rows.TryGetValue(dropIndex, out var row)) return new Dictionary<int, double>();
+        var hits = row.Items.Select(slot => slot.ItemId)
+            .Concat(row.Tables.Where(slot => _tables.ContainsKey(slot.TableId)).SelectMany(slot => _tables[slot.TableId].Items.Select(item => item.ItemId)))
+            .Where(itemId => itemId > 0)
+            .Distinct()
+            .ToDictionary(itemId => itemId, _ => 0);
+        for (var kill = 0; kill < kills; kill++)
+        {
+            foreach (var itemId in Roll(dropIndex, rolls, 0, _ => false, rng).Select(drop => drop.ItemId).Distinct())
+            {
+                if (hits.TryGetValue(itemId, out var count)) hits[itemId] = count + 1;
+            }
+        }
+
+        return hits.ToDictionary(hit => hit.Key, hit => (double)hit.Value / kills);
+    }
+
     public static int? MoneyAmount(double gelderRate, int minimum, int maximum, bool moduloDraw, Random rng)
     {
         ArgumentNullException.ThrowIfNull(rng);

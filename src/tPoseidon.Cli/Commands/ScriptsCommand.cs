@@ -17,7 +17,7 @@ internal static class ScriptsCommand
         var action = commandLine.Positionals.Count > 0 ? commandLine.Positionals[0] : Check;
         if (commandLine.Positionals.Count > 1)
         {
-            throw new CliException($"Unexpected argument '{commandLine.Positionals[1]}'.");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[1]));
         }
 
         var directory = commandLine.Option("dir") ?? FolderOf(paths);
@@ -26,7 +26,7 @@ internal static class ScriptsCommand
             Check => CheckScripts(directory),
             Reload => RequestReload(directory),
             Folder => PrintFolder(directory),
-            _ => throw new CliException($"Unknown scripts action '{action}'. Use check, reload or folder."),
+            _ => throw new CliException(Loc.F(CliStr.CliScriptsCommandUnknownScriptsActionUseCheck, action)),
         };
     }
 
@@ -34,34 +34,33 @@ internal static class ScriptsCommand
 
     public static void WriteHelp()
     {
-        Console.WriteLine("scripts options:");
-        Console.WriteLine("  scripts check [--dir <folder>]    compile every .tscript file and list the errors as file:line");
-        Console.WriteLine("  scripts reload [--dir <folder>]   check, then ask the running game server to reload the scripts");
-        Console.WriteLine("  scripts folder                    print the folder the game server reads scripts from");
+        Console.WriteLine(Loc.T(CliStr.CliScriptsCommandScriptsOptions));
+        Console.WriteLine(Loc.T(CliStr.CliScriptsCommandScriptsCheckDirFolderCompile));
+        Console.WriteLine(Loc.T(CliStr.CliScriptsCommandScriptsReloadDirFolderCheck));
+        Console.WriteLine(Loc.T(CliStr.CliScriptsCommandScriptsFolderPrintTheFolder));
     }
 
     private static int CheckScripts(string directory)
     {
-        Console.WriteLine($"Scripts folder: {directory}");
+        Console.WriteLine(Loc.F(CliStr.CliScriptsCommandScriptsFolder, directory));
         if (!Directory.Exists(directory))
         {
-            Console.WriteLine("The folder does not exist, so no scripts are active.");
+            Console.WriteLine(Loc.T(CliStr.CliScriptsCommandTheFolderDoesNotExist));
             return 0;
         }
 
         var result = ScriptLoader.LoadDirectory(directory, GameMasterChat.Keywords);
         foreach (var error in result.Errors) Console.Error.WriteLine(error);
         var library = result.Library;
-        Console.WriteLine($"{result.FilesLoaded} file(s) compiled, {result.FilesFailed} with errors: {library.Npcs.Count} npc(s), {library.OverrideCount} override(s), {library.EventCount} event(s), {library.Timers.Count} timer(s), {library.CommandCount} command(s), {library.FunctionCount} function(s).");
+        Console.WriteLine(Loc.F(CliStr.CliScriptsCommandFileSCompiledWithErrors, result.FilesLoaded, result.FilesFailed, library.Npcs.Count, library.OverrideCount, library.EventCount, library.Timers.Count, library.CommandCount, library.FunctionCount));
         return result.FilesFailed == 0 ? 0 : 1;
     }
 
     private static int RequestReload(string directory)
     {
         var status = CheckScripts(directory);
-        Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, ScriptEngine.ReloadRequestFile), string.Empty);
-        Console.WriteLine("Reload requested. A running game server picks it up within a second; files with errors stay out until they are fixed.");
+        ScriptEngine.WriteReloadRequest(directory);
+        Console.WriteLine(Loc.T(CliStr.CliScriptsCommandReloadRequestedARunningGame));
         return status;
     }
 

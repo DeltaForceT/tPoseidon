@@ -18,6 +18,7 @@ public static class CoupleSocialFrames
     public const uint MoveToLoverBarredZoneType = 7;
     public const ushort OrderLoverPosition = 0xFA;
     public const ushort OrderMoveToLover = 0xFB;
+    public const ushort OrderCoupleMade = 0x2E80;
     public const int LoverSpotSize = sizeof(ulong) + sizeof(uint) + 2 * sizeof(short);
     public const ushort HallListRequest = 0x2E96;
     public const ushort HallList = 0x2E97;
@@ -195,6 +196,13 @@ public static class CoupleSocialFrames
         maleId = r.ReadUInt64();
         femaleId = r.ReadUInt64();
         return true;
+    }
+
+    public static byte[] CoupleMade(ulong characterId)
+    {
+        var w = new PacketWriter(sizeof(ulong));
+        w.WriteUInt64(characterId);
+        return w.ToArray();
     }
 
     public static bool TryReadCharacter(ReadOnlySpan<byte> payload, out ulong characterId)

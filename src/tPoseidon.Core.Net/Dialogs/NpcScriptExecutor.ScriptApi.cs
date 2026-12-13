@@ -157,6 +157,13 @@ public sealed partial class NpcScriptExecutor
         return result != NpcScript.Refused;
     }
 
+    public async Task<bool> OpenShopForScriptAsync(int npcType, CancellationToken ct)
+    {
+        var result = _player.OpenNpcShop is { } open ? await open(npcType, ct).ConfigureAwait(false) : NpcScript.Refused;
+        Console.WriteLine($"{_logTag} {_ctx.Remote}   script opened the shop of NPC type {npcType}: result {result}");
+        return result != NpcScript.Refused;
+    }
+
     private static Task<int> Optional(Func<CancellationToken, Task<int>>? open, CancellationToken ct) =>
         open is null ? Task.FromResult(NpcScript.Refused) : open(ct);
 }

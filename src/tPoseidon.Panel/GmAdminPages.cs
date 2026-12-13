@@ -17,8 +17,8 @@ public static class GmAccountsPage
         ArgumentNullException.ThrowIfNull(useForLogin);
         var model = kit.Model;
         var registered = new StackPanel { Spacing = 2 };
-        var character = GmKit.Box("Character name", 200);
-        var address = GmKit.Box("IP address", 140, GmAccounts.LocalPermitIp);
+        var character = GmKit.Box(Loc.T(Str.GmAdminPagesCharacterName), 200);
+        var address = GmKit.Box(Loc.T(Str.GmAdminPagesIpAddress), 140, GmAccounts.LocalPermitIp);
         model.CharacterChosen += chosen => character.Text = chosen;
 
         async Task ShowAsync()
@@ -27,7 +27,7 @@ public static class GmAccountsPage
             registered.Children.Clear();
             if (entries.Count == 0)
             {
-                registered.Children.Add(Tokens.Caption("No GM character is registered yet."));
+                registered.Children.Add(Tokens.Caption(Loc.T(Str.GmAdminPagesNoGmCharacterIsRegistered)));
             }
 
             foreach (var entry in entries)
@@ -37,57 +37,60 @@ public static class GmAccountsPage
         }
 
         var registerSection = GmKit.Section(
-            "Register a GM character",
-            "Makes the character its account's GM character (one per account) and allows GM login from the address. The window connects from this computer, so keep 127.0.0.1 unless you log in to the game as GM from another address. The servers may keep running.",
+            Loc.T(Str.GmAdminPagesRegisterAGmCharacter),
+            Loc.T(Str.GmAdminPagesMakesTheCharacterItsAccount),
             GmKit.Line(
-                GmKit.Field("Character", character),
-                GmKit.Field("GM login allowed from", address),
-                kit.Accounts("Register", GmAccounts.RegisterName, checks =>
+                GmKit.Field(Loc.T(Str.GmAdminPagesCharacter), character),
+                GmKit.Field(Loc.T(Str.GmAdminPagesGmLoginAllowedFrom), address),
+                kit.Accounts(Loc.T(Str.GmAdminPagesRegister), GmAccounts.RegisterName, checks =>
                 {
-                    var name = checks.Text(character, "The character name");
-                    var ip = checks.Text(address, "The address");
-                    checks.Require(ip.Length == 0 || GmAccounts.IsPermitAddress(ip), address, "The address must be an IP address, like 127.0.0.1.");
+                    var name = checks.Text(character, Loc.T(Str.GmAdminPagesTheCharacterName));
+                    var ip = checks.Text(address, Loc.T(Str.GmAdminPagesTheAddress));
+                    checks.Require(ip.Length == 0 || GmAccounts.IsPermitAddress(ip), address, Loc.T(Str.GmAdminPagesTheAddressMustBeAn));
                     return [name, ip];
                 }, arguments => book => GmAccounts.Register(book, arguments[0], arguments[1]), done: async _ => await ShowAsync().ConfigureAwait(true), primary: true),
-                kit.Accounts("Unregister", GmAccounts.UnregisterName, checks => [checks.Text(character, "The character name")],
+                kit.Accounts(Loc.T(Str.GmAdminPagesUnregister), GmAccounts.UnregisterName, checks => [checks.Text(character, Loc.T(Str.GmAdminPagesTheCharacterName))],
                     arguments => book => GmAccounts.Unregister(book, arguments[0]),
-                    arguments => new GmConfirm($"Take GM away from {arguments[0]}?", "Its GM login addresses are removed and the account becomes a normal account.", "Unregister"),
+                    arguments => new GmConfirm(Loc.F(Str.GmAdminPagesTakeGmAwayFrom, arguments[0]), Loc.T(Str.GmAdminPagesItsGmLoginAddressesAre), Loc.T(Str.GmAdminPagesUnregister)),
                     async _ => await ShowAsync().ConfigureAwait(true))));
 
-        var eagleSection = GmKit.Section(
-            "GM in the game",
-            "Turns the connected GM character into a GM in the game, or back into a normal character, without typing anything in the game's chat: the GM eagle appears over the character and the @ chat commands work. The eagle has two forms: walking with sword and shield, and flying with spread wings. The original has one eagle only; there is no female eagle. The character has to be in the game.",
-            GmKit.Line(
-                kit.Tool("Log my GM in as GM", "game-flag", _ => ["on"], primary: true),
-                kit.Tool("Flying form", "fly", _ => ["on"]),
-                kit.Tool("Walking form", "fly", _ => ["off"]),
-                kit.Tool("Log my GM out", "game-flag", _ => ["off"])));
-
-        var speed = GmKit.Choice(["1 (normal)", "2", "3", "4"], 110);
-        var speedSection = GmKit.Section(
-            "Speed, immortal and invisible",
-            "These change the connected GM character in the game.",
-            GmKit.Line(
-                GmKit.Field("Speed", speed),
-                kit.Tool("Set speed", "speed", _ => [Text((byte)(Math.Max(0, speed.SelectedIndex) + 1))]),
-                kit.Tool("Immortal on", "immortal", _ => ["on"]),
-                kit.Tool("Immortal off", "immortal", _ => ["off"]),
-                kit.Tool("Invisible on", "invisible", _ => ["on"]),
-                kit.Tool("Invisible off", "invisible", _ => ["off"])));
-
-        var refresh = GmKit.Plain("Refresh");
+        var refresh = GmKit.Plain(Loc.T(Str.GmAdminPagesRefresh));
         refresh.Click += async (_, _) => await ShowAsync().ConfigureAwait(true);
         var registeredSection = GmKit.Section(
-            "Registered GM characters",
+            Loc.T(Str.GmAdminPagesRegisteredGmCharacters),
             null,
             registered,
-            GmKit.Line(refresh, kit.Accounts("List in the results", GmAccounts.ListName, _ => [], _ => GmAccounts.List)));
-        var page = GmKit.Tab(
-            "Register and list GM characters, and switch your own GM character on as a GM in the game.",
-            ("Registered GMs", [registeredSection, registerSection]),
-            ("Your GM in the game", [eagleSection, speedSection]));
+            GmKit.Line(refresh, kit.Accounts(Loc.T(Str.GmAdminPagesListInTheResults), GmAccounts.ListName, _ => [], _ => GmAccounts.List)));
+        var page = new StackPanel { Spacing = 10, Children = { registeredSection, registerSection } };
         page.AttachedToVisualTree += async (_, _) => await ShowAsync().ConfigureAwait(true);
         return page;
+    }
+
+    public static Control BuildMine(GmKit kit)
+    {
+        ArgumentNullException.ThrowIfNull(kit);
+        var eagleSection = GmKit.Section(
+            Loc.T(Str.GmAdminPagesGmInTheGame),
+            Loc.T(Str.GmAdminPagesTurnsTheConnectedGmCharacter),
+            GmKit.Line(
+                kit.Tool(Loc.T(Str.GmAdminPagesLogMyGmInAs), "game-flag", _ => ["on"], primary: true),
+                kit.Tool(Loc.T(Str.GmAdminPagesFlyingForm), "fly", _ => ["on"]),
+                kit.Tool(Loc.T(Str.GmAdminPagesWalkingForm), "fly", _ => ["off"]),
+                kit.Tool(Loc.T(Str.GmAdminPagesLogMyGmOut), "game-flag", _ => ["off"])));
+
+        var speed = GmKit.Choice([Loc.T(Str.GmAdminPagesNormal), "2", "3", "4"], 110);
+        var speedSection = GmKit.Section(
+            Loc.T(Str.GmAdminPagesSpeedImmortalAndInvisible),
+            Loc.T(Str.GmAdminPagesTheseChangeTheConnectedGm),
+            GmKit.Line(
+                GmKit.Field(Loc.T(Str.GmAdminPagesSpeed), speed),
+                kit.Tool(Loc.T(Str.GmAdminPagesSetSpeed), "speed", _ => [Text((byte)(Math.Max(0, speed.SelectedIndex) + 1))]),
+                kit.Tool(Loc.T(Str.GmAdminPagesImmortalOn), "immortal", _ => ["on"]),
+                kit.Tool(Loc.T(Str.GmAdminPagesImmortalOff), "immortal", _ => ["off"]),
+                kit.Tool(Loc.T(Str.GmAdminPagesInvisibleOn), "invisible", _ => ["on"]),
+                kit.Tool(Loc.T(Str.GmAdminPagesInvisibleOff), "invisible", _ => ["off"])));
+
+        return new GmTabs(null, new GmTab(Loc.T(Str.GmAdminPagesYourGmInTheGame), eagleSection, speedSection));
     }
 
     private static string Text(byte value) => value.ToString(CultureInfo.InvariantCulture);
@@ -96,14 +99,14 @@ public static class GmAccountsPage
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("180,*,Auto,Auto") };
         var name = new TextBlock { Text = entry.CharacterName, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        var detail = Tokens.Caption($"account {entry.AccountName} · GM login from {(entry.PermittedIps.Count == 0 ? "no address" : string.Join(", ", entry.PermittedIps))} · since {entry.CreatedAt.ToLocalTime():yyyy-MM-dd}");
+        var detail = Tokens.Caption(Loc.F(Str.GmAdminPagesAccountGmLoginFromSince, entry.AccountName, (entry.PermittedIps.Count == 0 ? Loc.T(Str.GmAdminPagesNoAddress) : string.Join(", ", entry.PermittedIps)), entry.CreatedAt.ToLocalTime()));
         detail.TextTrimming = TextTrimming.CharacterEllipsis;
-        var use = GmKit.Plain("Use to connect");
+        var use = GmKit.Plain(Loc.T(Str.GmAdminPagesUseToConnect));
         use.Margin = new Thickness(6, 0, 0, 0);
         use.Click += (_, _) => useForLogin(entry.CharacterName);
-        var remove = kit.Accounts("Unregister", GmAccounts.UnregisterName, _ => [entry.CharacterName],
+        var remove = kit.Accounts(Loc.T(Str.GmAdminPagesUnregister), GmAccounts.UnregisterName, _ => [entry.CharacterName],
             arguments => book => GmAccounts.Unregister(book, arguments[0]),
-            arguments => new GmConfirm($"Take GM away from {arguments[0]}?", "Its GM login addresses are removed and the account becomes a normal account.", "Unregister"),
+            arguments => new GmConfirm(Loc.F(Str.GmAdminPagesTakeGmAwayFrom, arguments[0]), Loc.T(Str.GmAdminPagesItsGmLoginAddressesAre), Loc.T(Str.GmAdminPagesUnregister)),
             async _ => await reload().ConfigureAwait(true));
         remove.Margin = new Thickness(6, 0, 0, 0);
         Grid.SetColumn(detail, 1);
@@ -125,8 +128,8 @@ public static class GmHelpPage
         var page = new StackPanel { Spacing = 10 };
         var chat = new StackPanel { Spacing = 2 };
         page.Children.Add(GmKit.Section(
-            "GM chat commands in game",
-            "The KR 2014 client has no GM chat of its own, so the server reads GM commands from normal chat lines that start with @. Type them as your GM character. Log in first with @login and your account password; every other command needs it. The line is never shown to other players. Words in <> are needed, words in [] are optional, and text with spaces goes in quotes.",
+            Loc.T(Str.GmAdminPagesGmChatCommandsInGame),
+            Loc.T(Str.GmAdminPagesTheKrClientHasNo),
             chat));
         page.AttachedToVisualTree += async (_, _) =>
         {
@@ -149,8 +152,8 @@ public static class GmHelpPage
         }
 
         page.Children.Add(GmKit.Section(
-            "Tool commands",
-            "Everything in this window runs one of these, the same as tposeidon gm <command> on the command line. The result area shows the command each button ran.",
+            Loc.T(Str.GmAdminPagesToolCommands),
+            Loc.T(Str.GmAdminPagesEverythingInThisWindowRuns),
             tools));
 
         var admin = new StackPanel { Spacing = 2 };
@@ -159,7 +162,7 @@ public static class GmHelpPage
             admin.Children.Add(new TextBlock { Text = line, FontFamily = Tokens.MonoFont, FontSize = 11.5, Foreground = Tokens.TextSecondary });
         }
 
-        page.Children.Add(GmKit.Section("Database commands", "These change the database directly, so they work while the game servers are stopped (PostgreSQL must run).", admin));
+        page.Children.Add(GmKit.Section(Loc.T(Str.GmAdminPagesDatabaseCommands), Loc.T(Str.GmAdminPagesTheseChangeTheDatabaseDirectly), admin));
         return page;
     }
 

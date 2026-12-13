@@ -6,7 +6,7 @@ public sealed class LibConfigFilesFix : IClientFix
 
     public string Id => FixId;
 
-    public string Title => "Make the missing libconfig, index and font files";
+    public string Title => Loc.T(HostStr.HostLibConfigFilesFixMakeTheMissingLibconfigIndex);
 
     public bool CanRestore(ClientScanContext context)
     {
@@ -20,7 +20,7 @@ public sealed class LibConfigFilesFix : IClientFix
         var copies = context.Plan.Copies;
         if (copies.Count == 0)
         {
-            return new FixOutcome(false, "The libconfig, index and font files are already there.");
+            return new FixOutcome(false, Loc.T(HostStr.HostLibConfigFilesFixTheLibconfigIndexAndFont));
         }
 
         var log = ClientFixLog.Load(context.ClientFolder);
@@ -31,7 +31,7 @@ public sealed class LibConfigFilesFix : IClientFix
         }
 
         log.Save(context.ClientFolder);
-        return new FixOutcome(true, $"Made {string.Join(", ", copies.Select(copy => Path.GetFileName(copy.Target)))}.");
+        return new FixOutcome(true, Loc.F(HostStr.HostLibConfigFilesFixMade, string.Join(", ", copies.Select(copy => Path.GetFileName(copy.Target)))));
     }
 
     public FixOutcome Restore(ClientScanContext context)
@@ -40,7 +40,7 @@ public sealed class LibConfigFilesFix : IClientFix
         var log = ClientFixLog.Load(context.ClientFolder);
         if (log.CreatedFiles.Count == 0)
         {
-            return new FixOutcome(false, "The scanner has not made any files in this client.");
+            return new FixOutcome(false, Loc.T(HostStr.HostLibConfigFilesFixTheScannerHasNotMade));
         }
 
         var removed = new List<string>();
@@ -56,6 +56,6 @@ public sealed class LibConfigFilesFix : IClientFix
 
         log.CreatedFiles.Clear();
         log.Save(context.ClientFolder);
-        return new FixOutcome(removed.Count > 0, removed.Count > 0 ? $"Removed {string.Join(", ", removed)}." : "The files the scanner made are already gone.");
+        return new FixOutcome(removed.Count > 0, removed.Count > 0 ? Loc.F(HostStr.HostLibConfigFilesFixRemoved, string.Join(", ", removed)) : Loc.T(HostStr.HostLibConfigFilesFixTheFilesTheScannerMade));
     }
 }

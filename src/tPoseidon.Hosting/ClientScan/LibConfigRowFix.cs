@@ -31,7 +31,7 @@ public sealed class LibConfigRowFix : IClientFix
         _restore = restore;
     }
 
-    public static LibConfigRowFix ShadowSanctuary { get; } = new(
+    public static LibConfigRowFix ShadowSanctuary => new(
         ShadowSanctuaryClientData.Id,
         ShadowSanctuaryClientData.Title,
         ShadowSanctuaryRows.Patches,
@@ -40,19 +40,19 @@ public sealed class LibConfigRowFix : IClientFix
         ShadowSanctuaryClientData.CanRestore,
         ShadowSanctuaryClientData.Restore);
 
-    public static LibConfigRowFix ReferencedMaps { get; } = Create(
+    public static LibConfigRowFix ReferencedMaps => Create(
         ReferencedMapRows.Id,
         ReferencedMapRows.Title,
         ReferencedMapRows.Patches,
-        new LibConfigRowPatchData(ReferencedMapRows.Patches, "maps the game data leads to"));
+        new LibConfigRowPatchData(ReferencedMapRows.Patches, Loc.T(HostStr.HostLibConfigRowFixMapsTheGameDataLeads)));
 
-    public static LibConfigRowFix ReferencedItems { get; } = Create(
+    public static LibConfigRowFix ReferencedItems => Create(
         ReferencedRows.Id,
-        ReferencedRows.Title,
+        Loc.T(HostStr.HostLibConfigRowFixReferencedItemsTitle),
         ReferencedRows.Patches,
         ReferencedItemRows.Data);
 
-    public static LibConfigRowFix MissingTables { get; } = new(
+    public static LibConfigRowFix MissingTables => new(
         ReferencedTablesClientData.Id,
         ReferencedTablesClientData.Title,
         [],

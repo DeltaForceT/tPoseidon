@@ -22,6 +22,10 @@ public sealed record MarriageOfficiateLine(int Index, string Text, int Scene);
 
 public readonly record struct CoupleEventPoints(int Relation, int Love, int Friend);
 
+public sealed record CoupleRelationString(int Index, int MinRelation, int MaxRelation);
+
+public sealed record CoupleLoveFriendString(int Index, int MinLove, int MaxLove, int MinFriend, int MaxFriend);
+
 public sealed record CoupleTables(
     IReadOnlyList<MarriageExchangeEntry> Exchange,
     IReadOnlyList<MarriageTitleEntry> Titles,
@@ -33,11 +37,31 @@ public sealed record CoupleTables(
     IReadOnlyList<int> DeleteSkillIds,
     IReadOnlyDictionary<int, CoupleEventPoints> EventPoints,
     string GroomMessage = "",
-    string BrideMessage = "")
+    string BrideMessage = "",
+    IReadOnlyList<CoupleRelationString>? RelationStrings = null,
+    IReadOnlyList<CoupleLoveFriendString>? LoveFriendStrings = null)
 {
     private readonly SourceBoundIndex<int, MarriageTitleEntry> _titlesByIndex = new(row => row.Index);
 
     public MarriageTitleEntry? TitleOf(int index) => _titlesByIndex.Over(Titles, Titles).Find(index);
+
+    public byte RelationStringIndex(int relation)
+    {
+        foreach (var row in RelationStrings ?? Array.Empty<CoupleRelationString>())
+        {
+            if (row.MinRelation <= relation && relation <= row.MaxRelation) return (byte)row.Index;
+        }
+        return 0;
+    }
+
+    public byte LoveFriendStringIndex(int love, int friend)
+    {
+        foreach (var row in LoveFriendStrings ?? Array.Empty<CoupleLoveFriendString>())
+        {
+            if (row.MinLove <= love && love <= row.MaxLove && row.MinFriend <= friend && friend <= row.MaxFriend) return (byte)row.Index;
+        }
+        return 0;
+    }
 
     public const string ExchangeTable = "ExchangeMarriage";
     public const string TitleTable = "MarriageTitleInfo";
@@ -48,6 +72,8 @@ public sealed record CoupleTables(
     public const string DeleteTable = "CoupleDeleteInfo";
     public const string StatusTable = "CoupleStatusInfo";
     public const string UiParamsTable = "CoupleUIParams";
+    public const string RelationStringTable = "CoupleRelationStringInfo";
+    public const string LoveFriendStringTable = "CoupleLoveFriendStringInfo";
     public const string GroomMessageKey = "WeddingMsgGroom";
     public const string BrideMessageKey = "WeddingMsgBride";
     public const string DeleteQuestType = "quest";
@@ -56,7 +82,7 @@ public sealed record CoupleTables(
 
     public static IReadOnlySet<string> TableNames { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        ExchangeTable, TitleTable, RingTable, DressTable, OfficiateTable, HallTable, DeleteTable, StatusTable, UiParamsTable,
+        ExchangeTable, TitleTable, RingTable, DressTable, OfficiateTable, HallTable, DeleteTable, StatusTable, UiParamsTable, RelationStringTable, LoveFriendStringTable,
     };
 
     public static CoupleTables Empty { get; } = new(

@@ -17,7 +17,7 @@ public sealed class ClientRunningCheck : IClientCheck
         }
 
         return context.IsRunning(executable)
-            ? [ScanFinding.Warning(Id, "The game client is running from this folder. Close it before fixing anything.")]
-            : [ScanFinding.Pass(Id, "The game client is not running from this folder.")];
+            ? [ScanFinding.Warning(Id, Loc.T(HostStr.HostClientRunningCheckTheGameClientIsRunning))]
+            : [ScanFinding.Pass(Id, Loc.T(HostStr.HostClientRunningCheckTheGameClientIsNot))];
     }
 }

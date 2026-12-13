@@ -4,6 +4,8 @@ namespace tPoseidon.Core.InterServer;
 
 public readonly record struct MemoryPortOpenResult(IReadOnlyList<MemoryPort>? Slots, uint Code);
 
+public readonly record struct MemoryPortUseResult(MemoryPortUseAnswer? Answer, uint Code);
+
 public sealed class MasterMemoryPorts
 {
     private readonly MasterChannel _channel;
@@ -19,15 +21,19 @@ public sealed class MasterMemoryPorts
             InterServerOpcode.McmdMemoryPortOpenAckCancel, MemoryPortMessages.EncodeType(portType), ct).ConfigureAwait(false);
         if (reply is not { } answer) return null;
         return answer.Ok
-            ? new MemoryPortOpenResult(MemoryPortMessages.DecodeSlots(charUid, answer.Body), 0)
+            ? new MemoryPortOpenResult(MemoryPortMessages.DecodeSlots(charUid, portType, answer.Body), 0)
             : new MemoryPortOpenResult(null, MemoryPortMessages.DecodeCode(answer.Body));
     }
 
-    public async Task<MemoryPort?> UseAsync(ulong charUid, MemoryPortSlotRequest request, CancellationToken ct)
+    public async Task<MemoryPortUseResult?> UseAsync(ulong charUid, MemoryPortUseRequest request, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(request);
         var reply = await _channel.CallAsync(charUid, InterServerOpcode.McmdMemoryPortUse, InterServerOpcode.McmdMemoryPortUseAckOk,
-            InterServerOpcode.McmdMemoryPortUseAckCancel, MemoryPortMessages.EncodeSlotRequest(request), ct).ConfigureAwait(false);
-        return reply is { Ok: true } answer ? MemoryPortMessages.DecodeSlot(charUid, answer.Body) : null;
+            InterServerOpcode.McmdMemoryPortUseAckCancel, MemoryPortMessages.EncodeUse(request), ct).ConfigureAwait(false);
+        if (reply is not { } answer) return null;
+        return answer.Ok
+            ? new MemoryPortUseResult(MemoryPortMessages.DecodeUseAnswer(charUid, request.PortType, answer.Body), 0)
+            : new MemoryPortUseResult(null, MemoryPortMessages.DecodeCode(answer.Body));
     }
 
     public async Task<bool> AddAsync(ulong charUid, MemoryPort slot, CancellationToken ct)

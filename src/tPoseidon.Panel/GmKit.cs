@@ -29,12 +29,12 @@ public sealed class GmChecks
         var text = box.Text?.Trim() ?? "";
         if (required && text.Length == 0)
         {
-            return Bad(box, $"{label} is empty.");
+            return Bad(box, Loc.F(Str.GmKitIsEmpty, label));
         }
 
         if (maxBytes > 0 && GameMasterToolCommands.ClientText().GetByteCount(text) > maxBytes)
         {
-            return Bad(box, $"{label} is too long (at most {maxBytes} bytes in the game's text encoding).");
+            return Bad(box, Loc.F(Str.GmKitIsTooLongAtMost, label, maxBytes));
         }
 
         Good(box);
@@ -47,7 +47,7 @@ public sealed class GmChecks
         var text = box.Text?.Trim() ?? "";
         if (!long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) || value < minimum || value > maximum)
         {
-            return Bad(box, string.Create(CultureInfo.InvariantCulture, $"{label} must be a whole number from {minimum} to {maximum}."));
+            return Bad(box, Loc.F(Str.GmKitMustBeAWholeNumber, label, minimum, maximum));
         }
 
         Good(box);
@@ -60,7 +60,7 @@ public sealed class GmChecks
         var text = box.Text?.Trim() ?? "";
         if (!GameMasterToolCommands.TryParseTime(text, out var unixSeconds))
         {
-            return Bad(box, $"{label} must be a date and time like 2026-10-24 20:00.");
+            return Bad(box, Loc.F(Str.GmKitMustBeADateAnd, label));
         }
 
         Good(box);
@@ -101,6 +101,7 @@ public sealed class GmChecks
 public sealed class GmKit
 {
     private readonly List<Button> _actions = [];
+    private GmPlayerBar? _player;
 
     public GmKit(GmModel model, Window owner)
     {
@@ -113,11 +114,13 @@ public sealed class GmKit
 
     public Window Owner { get; }
 
+    public GmPlayerBar Player => _player ??= new GmPlayerBar(this);
+
     public static TextBox Box(string watermark, double width = double.NaN, string text = "") =>
-        new() { Watermark = watermark, Text = text, Width = width, Height = 28, MinHeight = 0, Padding = new Thickness(8, 4), VerticalContentAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeBody };
+        new() { Watermark = watermark, Text = text, Width = width, Height = 22, MinHeight = 0, Padding = new Thickness(6, 1), VerticalContentAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeBody };
 
     public static TextBox Lines(string watermark, double height = 64) =>
-        new() { Watermark = watermark, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = height, MinHeight = 0, Padding = new Thickness(8, 5), FontSize = Tokens.FontSizeBody };
+        new() { Watermark = watermark, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = height, MinHeight = 0, Padding = new Thickness(6, 1), FontSize = Tokens.FontSizeBody };
 
     public static Control Field(string label, Control control)
     {
@@ -173,28 +176,12 @@ public sealed class GmKit
         };
     }
 
-    public static Control Tab(string description, params (string Heading, Control[] Sections)[] groups)
-    {
-        var page = new StackPanel { Spacing = 10 };
-        page.Children.Add(new TextBlock { Text = description, Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap });
-        foreach (var (heading, sections) in groups)
-        {
-            page.Children.Add(new TextBlock { Text = heading.ToUpperInvariant(), FontSize = Tokens.FontSizeCaption, FontWeight = FontWeight.SemiBold, Foreground = Tokens.Accent, Margin = new Thickness(2, 8, 0, -2) });
-            foreach (var section in sections)
-            {
-                page.Children.Add(section);
-            }
-        }
-
-        return page;
-    }
-
     public static ComboBox Choice(IEnumerable<string> items, double width = double.NaN) =>
-        new() { ItemsSource = items.ToList(), SelectedIndex = 0, Height = 28, MinHeight = 0, Width = width, FontSize = Tokens.FontSizeBody, VerticalContentAlignment = VerticalAlignment.Center };
+        new() { ItemsSource = items.ToList(), SelectedIndex = 0, Height = 22, MinHeight = 0, Width = width, FontSize = Tokens.FontSizeBody, VerticalContentAlignment = VerticalAlignment.Center };
 
     public static Button Plain(string text, bool primary = false)
     {
-        var button = new Button { Content = text, Height = 28, MinHeight = 0, Padding = new Thickness(12, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var button = new Button { Content = text, Height = 22, MinHeight = 0, Padding = new Thickness(12, 0), VerticalContentAlignment = VerticalAlignment.Center };
         button.Classes.Add(primary ? "primary" : "secondary");
         if (!primary)
         {
@@ -313,7 +300,7 @@ public sealed class GmKit
             var arguments = build(checks);
             if (!checks.Ok)
             {
-                await Model.Fail(label, "Check the marked fields. " + string.Join(" ", checks.Problems)).ConfigureAwait(true);
+                await Model.Fail(label, Loc.F(Str.GmKitCheckTheMarkedFields, string.Join(" ", checks.Problems))).ConfigureAwait(true);
                 return;
             }
 
@@ -356,12 +343,12 @@ public sealed class GmPicker : StackPanel
     private readonly Border _details = new() { Width = DetailsWidth, Margin = new Thickness(8, 0, 0, 0), Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), IsVisible = false };
     private GameCatalog? _catalog;
 
-    public GmPicker(GmModel model, string what, string idLabel, Func<GameCatalog, string, IEnumerable<GmPick>> query, bool pictures, params Control[] filters)
+    public GmPicker(GmModel model, string placeholder, string idLabel, Func<GameCatalog, string, IEnumerable<GmPick>> query, bool pictures, params Control[] filters)
     {
         _model = model;
         _query = query;
         Spacing = 4;
-        Search = GmKit.Box($"Search {what} by name or id", 240);
+        Search = GmKit.Box(placeholder, 240);
         Id = GmKit.Box(idLabel, 110);
         _list.ItemTemplate = new FuncDataTemplate<GmPick>((pick, _) => pick is null ? new Avalonia.Controls.Panel() : Row(pick), false);
         Search.TextChanged += (_, _) => Restart();
@@ -383,7 +370,7 @@ public sealed class GmPicker : StackPanel
                 Picked?.Invoke(pick);
             }
         };
-        var line = new List<Control> { GmKit.Field("Search", Search) };
+        var line = new List<Control> { GmKit.Field(Loc.T(Str.GmKitSearch), Search) };
         line.AddRange(filters);
         line.Add(GmKit.Field(idLabel, Id));
         Children.Add(GmKit.Line([.. line]));
@@ -413,7 +400,7 @@ public sealed class GmPicker : StackPanel
                 return;
             }
 
-            _count.Text = "Reading the game data...";
+            _count.Text = Loc.T(Str.GmKitReadingTheGameData);
             _catalog = await _model.CatalogAsync().ConfigureAwait(true);
             Show();
         };
@@ -446,7 +433,7 @@ public sealed class GmPicker : StackPanel
 
         if (pick?.Describe is not { } describe)
         {
-            _details.Child = new TextBlock { Text = "Hover over or pick an item to see its details.", Foreground = Tokens.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10), FontSize = Tokens.FontSizeCaption };
+            _details.Child = new TextBlock { Text = Loc.T(Str.GmKitHoverOverOrPickAn), Foreground = Tokens.TextMuted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10), FontSize = Tokens.FontSizeCaption };
             return;
         }
 
@@ -510,7 +497,7 @@ public sealed class GmPicker : StackPanel
         _details.IsVisible = _preview is not null && matches.Count > 0 && matches[0].Describe is not null;
         ShowDetails(_list.SelectedItem as GmPick);
         _count.Text = _catalog.Problem
-            ?? (matches.Count == 0 ? "Nothing matches. You can still type an id."
-            : string.Create(CultureInfo.InvariantCulture, $"{matches.Count} match(es)."));
+            ?? (matches.Count == 0 ? Loc.T(Str.GmKitNothingMatchesYouCanStill)
+            : Loc.F(Str.GmKitMatchEs, matches.Count));
     }
 }

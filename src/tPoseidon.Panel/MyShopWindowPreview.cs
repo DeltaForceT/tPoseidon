@@ -31,8 +31,8 @@ public sealed class MyShopWindowPreview : Border
     private readonly Canvas _subs = new();
     private readonly Canvas _cards = new();
     private readonly Canvas _pager = new();
-    private readonly TextBlock _empty = new() { Text = "No goods in this tab. Drop a goods here to place it.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, Width = 400 };
-    private readonly TextBlock _noClient = new() { Text = "Set the client folder to see the game window.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Width = 400, FontSize = 16 };
+    private readonly TextBlock _empty = new() { Text = Loc.T(Str.MyShopWindowPreviewNoGoodsInThisTab), Foreground = Dim, TextWrapping = TextWrapping.Wrap, Width = 400 };
+    private readonly TextBlock _noClient = new() { Text = Loc.T(Str.MyShopWindowPreviewSetTheClientFolderTo), Foreground = Dim, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Width = 400, FontSize = 16 };
     private (byte Group, int Tab, int Sub) _seen = (255, -1, -1);
     private int _page;
 
@@ -176,7 +176,7 @@ public sealed class MyShopWindowPreview : Border
         if (_model.ViewTabInfo is { } info)
         {
             var slot = 0;
-            var all = SubButton("All", slot++, _model.ViewSub == 0);
+            var all = SubButton(Loc.T(Str.LogWindowAll), slot++, _model.ViewSub == 0);
             all.PointerPressed += (_, _) => _model.ShowSubTab(0);
             _subs.Children.Add(all);
             foreach (var sub in info.SubTabs)
@@ -380,10 +380,10 @@ public sealed class MyShopWindowPreview : Border
         {
             var days = option.UseHours >= ShopPreviewSpec.MyShopHoursPerDay;
             host.Children.Add(CardText((days ? option.UseHours / ShopPreviewSpec.MyShopHoursPerDay : (int)option.UseHours).ToString(CultureInfo.InvariantCulture), ShopPreviewSpec.MyShopCardPeriodNumberX, ShopPreviewSpec.MyShopCardPeriodY, 20, ShopPreviewSpec.MyShopCardPeriodColor, TextAlignment.Right));
-            host.Children.Add(CardText(days ? "Day" : "Time", ShopPreviewSpec.MyShopCardPeriodUnitX, ShopPreviewSpec.MyShopCardPeriodY, 20, ShopPreviewSpec.MyShopCardPeriodColor));
+            host.Children.Add(CardText(days ? Loc.T(Str.MyShopWindowPreviewDay) : Loc.T(Str.MyShopWindowPreviewTime), ShopPreviewSpec.MyShopCardPeriodUnitX, ShopPreviewSpec.MyShopCardPeriodY, 20, ShopPreviewSpec.MyShopCardPeriodColor));
         }
 
-        host.Children.Add(CardText(row.Goods.OnSale ? (option?.Price ?? 0).ToString("N0", CultureInfo.InvariantCulture) : "off sale", ShopPreviewSpec.MyShopCardPriceX, ShopPreviewSpec.MyShopCardPeriodY, ShopPreviewSpec.MyShopCardPriceWidth, ShopPreviewSpec.MyShopCardPriceColor, TextAlignment.Right, trim: false));
+        host.Children.Add(CardText(row.Goods.OnSale ? (option?.Price ?? 0).ToString("N0", CultureInfo.InvariantCulture) : Loc.T(Str.MyShopWindowPreviewOffSale), ShopPreviewSpec.MyShopCardPriceX, ShopPreviewSpec.MyShopCardPeriodY, ShopPreviewSpec.MyShopCardPriceWidth, ShopPreviewSpec.MyShopCardPriceColor, TextAlignment.Right, trim: false));
         var card = new Border
         {
             Width = ShopPreviewSpec.MyShopCardWidth,

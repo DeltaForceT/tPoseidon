@@ -4,7 +4,7 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Hosting;
 
-public sealed record ClientCheck(bool Ok, string Executable, IReadOnlyList<string> Problems);
+public sealed record ClientCheck(bool Ok, string Executable, IReadOnlyList<string> Problems, IReadOnlyList<string>? MissingData = null);
 
 public sealed record ClientFileCopy(string Source, string Target);
 
@@ -77,11 +77,11 @@ public static class ClientFolder
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not create {copy.Target} from {Path.GetFileName(copy.Source)}: {ex.Message}", "Close the game client and any program using the client folder, then try again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientFolderCouldNotCreateFrom, copy.Target, Path.GetFileName(copy.Source), ex.Message), Loc.T(HostStr.HostClientFolderCloseTheGameClientAnd), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not create {copy.Target}: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientFolderCouldNotCreate, copy.Target, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
     }
 
@@ -120,12 +120,12 @@ public static class ClientFolder
 
     private static string Explain(bool automatic, bool englishMode, string? english, string? korean, string libconfig)
     {
-        var mode = englishMode ? "English" : "Korean";
+        var mode = englishMode ? Loc.T(HostStr.HostClientFolderEnglish) : Loc.T(HostStr.HostClientFolderKorean);
         var file = Path.GetFileName(libconfig);
-        var chosen = automatic ? "chosen from the game data" : "set in the panel";
+        var chosen = automatic ? Loc.T(HostStr.HostClientFolderChosenFromTheGameData) : Loc.T(HostStr.HostClientFolderSetInThePanel);
         var origin = englishMode ? english : korean;
-        var copied = origin is null ? $", made as a copy of {file}" : "";
-        return $"Client mode: {mode} ({chosen}); the client and the servers read {(englishMode ? "libconfig_eng.dat" : "libconfig.dat")}{copied}.";
+        var copied = origin is null ? Loc.F(HostStr.HostClientFolderMadeAsACopyOf, file) : "";
+        return Loc.F(HostStr.HostClientFolderClientModeTheClientAnd, mode, chosen, (englishMode ? "libconfig_eng.dat" : "libconfig.dat"), copied);
     }
 
     public static string DataFolder(string clientFolder) =>
@@ -173,9 +173,10 @@ public static class ClientFolder
     public static ClientCheck Check(string clientFolder)
     {
         var problems = new List<string>();
+        var missing = new List<string>();
         if (!Directory.Exists(clientFolder))
         {
-            return new ClientCheck(false, "", new[] { $"{clientFolder} does not exist." });
+            return new ClientCheck(false, "", new[] { Loc.F(HostStr.HostClientFolderDoesNotExist, clientFolder) });
         }
 
         var executable = ExecutableCandidates
@@ -183,13 +184,13 @@ public static class ClientFolder
             .FirstOrDefault(found => found is not null);
         if (executable is null)
         {
-            problems.Add("no Trickster.bin or Trickster.exe in the folder");
+            problems.Add(Loc.T(HostStr.HostClientFolderNoTricksterBinOrTrickster));
         }
 
         var data = LocateDirectory(clientFolder, DataFolderName);
         if (data is null)
         {
-            problems.Add("no data folder");
+            problems.Add(Loc.T(HostStr.HostClientFolderNoDataFolder));
         }
         else
         {
@@ -197,17 +198,18 @@ public static class ClientFolder
             {
                 if (ClientFiles.Locate(Path.Combine(data, target)) is null && ClientFiles.Locate(Path.Combine(data, source)) is null)
                 {
-                    problems.Add($"no data/{target} or data/{source}");
+                    problems.Add(Loc.F(HostStr.HostClientFolderNoDataOrData, target, source));
+                    missing.Add(Loc.F(HostStr.HostClientFolderDataOrData, target, source));
                 }
             }
 
             if (LocateDirectory(data, "map") is null)
             {
-                problems.Add("no data/map folder");
+                problems.Add(Loc.T(HostStr.HostClientFolderNoDataMapFolder));
             }
         }
 
-        return new ClientCheck(problems.Count == 0, executable is null ? "" : Path.GetFileName(executable), problems);
+        return new ClientCheck(problems.Count == 0, executable is null ? "" : Path.GetFileName(executable), problems, missing);
     }
 
     public static void EnsureUsable(HostSettings settings)
@@ -216,7 +218,7 @@ public static class ClientFolder
         var check = Check(settings.ClientFolder);
         if (!check.Ok)
         {
-            throw new HostingException($"The client folder {settings.ClientFolder} is not usable ({string.Join("; ", check.Problems)}). Run tposeidon setup again.");
+            throw new HostingException(Loc.F(HostStr.HostClientFolderTheClientFolderIsNot, settings.ClientFolder, string.Join("; ", check.Problems)));
         }
     }
 

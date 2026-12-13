@@ -64,6 +64,8 @@ public sealed record ItemParamEntry
 
     public float MpRecoveryRate { get; init; }
 
+    public float UseDelay { get; init; }
+
     public int RefineType { get; init; }
 
     public int RefineIndex { get; init; }

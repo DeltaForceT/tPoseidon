@@ -28,7 +28,7 @@ public static class KeyBoxRules
     public const int RollLow = 1;
     public const int RollHigh = 100;
 
-    private static readonly int[] SafeZoneTypes = [1, 2, 5];
+    public static readonly IReadOnlyList<int> SafeZoneTypes = [1, 2, 5];
 
     public static bool CanOpen(KeyBoxItem? box, int options, int zoneType) =>
         box is { Effect: BoxEffect, Stack: >= 1 } && ((options & SafeZoneOption) == 0 || SafeZoneTypes.Contains(zoneType));

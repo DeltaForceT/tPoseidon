@@ -108,7 +108,7 @@ public sealed class GuildDepotService
         }
 
         var outcome = _depot.Deposit(new GuildDepotDeposit(
-            gate.Access!.GuildCode, character.CharacterId, character.Name, uid, (ushort)Math.Min(count, ushort.MaxValue), tab, definition.IsStackable));
+            gate.Access!.GuildCode, character.CharacterId, character.Name, uid, GuildDepotRules.QuantityOf(definition.IsStackable, held.Stack, count), tab, definition.IsStackable));
         if (outcome.Error != GuildDepotErrors.None)
         {
             await RefuseAsync(outcome.Error, $"deposit of {count} of 0x{uid:X} refused", ct).ConfigureAwait(false);
@@ -152,7 +152,7 @@ public sealed class GuildDepotService
         }
 
         var outcome = _depot.Withdraw(new GuildDepotWithdrawal(
-            gate.Access.GuildCode, character.CharacterId, character.Name, uid, (ushort)Math.Min(count, ushort.MaxValue), tab,
+            gate.Access.GuildCode, character.CharacterId, character.Name, uid, GuildDepotRules.QuantityOf(definition.IsStackable, stored.Stack, count), tab,
             definition.IsStackable, definition.Weight, WeightRoom(character.CharacterId, definition.Weight)));
         if (outcome.Error != GuildDepotErrors.None)
         {

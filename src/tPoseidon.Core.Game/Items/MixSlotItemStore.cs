@@ -18,7 +18,13 @@ public sealed class MixSlotItemStore : IItemStore
 
     public Item GrantToCharacter(ulong characterId, int itemIndex, byte itemClass, byte slotKind, byte slotPosition, ushort stack = 1)
     {
-        var item = _roll.Apply(_inner.GrantToCharacter(characterId, itemIndex, itemClass, slotKind, slotPosition, stack));
+        return Complete(_inner.GrantToCharacter(characterId, itemIndex, itemClass, slotKind, slotPosition, stack));
+    }
+
+    public Item Complete(Item created)
+    {
+        ArgumentNullException.ThrowIfNull(created);
+        var item = _roll.Apply(created);
         return _stats is null || _stats.Apply(item) is not { Count: > 0 } rolled ? item : item with { Rolled = rolled };
     }
 

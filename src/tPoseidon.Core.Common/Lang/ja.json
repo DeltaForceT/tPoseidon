@@ -1,0 +1,11 @@
+{
+  "ChangeSeparator": "、",
+  "ChangeNewsPostOne": "ニュース 1 件",
+  "ChangeNewsPostMany": "ニュース {0} 件",
+  "ChangeBannerChanged": "バナー変更あり",
+  "ChangeBannerUnchanged": "バナー変更なし",
+  "ChangeFileAddedOne": "ファイル 1 個追加",
+  "ChangeFileAddedMany": "ファイル {0} 個追加",
+  "ChangeChanged": "{0} 個変更",
+  "ChangeRemoved": "{0} 個削除"
+}

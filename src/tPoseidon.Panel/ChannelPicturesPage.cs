@@ -16,15 +16,15 @@ public sealed class ChannelPicturesPage : StackPanel
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
     private readonly Border _frame = new() { Width = RecommendedWidth, Height = RecommendedHeight, CornerRadius = new CornerRadius(8), ClipToBounds = true, Background = Tokens.Surface2, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
     private readonly TextBlock _info = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _choose = ChannelContext.Small("Choose or replace banner...");
-    private readonly Button _remove = ChannelContext.Small("Remove banner");
+    private readonly Button _choose = ChannelContext.Small(Loc.T(Str.ChannelPicturesPageChooseOrReplaceBanner));
+    private readonly Button _remove = ChannelContext.Small(Loc.T(Str.ChannelPicturesPageRemoveBanner));
 
     public ChannelPicturesPage(ChannelContext context)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Spacing = 12;
         _frame.Child = _image;
-        Children.Add(Tokens.Caption($"The banner is the picture at the top of the launcher. A PNG or JPG of at most 2 MB, at least {RecommendedWidth} x {RecommendedHeight} pixels. News pictures are added to each post on the News page."));
+        Children.Add(Tokens.Caption(Loc.F(Str.ChannelPicturesPageTheBannerIsThePicture, RecommendedWidth, RecommendedHeight)));
         Children.Add(_frame);
         Children.Add(_info);
         Children.Add(ChannelContext.RowOf(_choose, _remove));
@@ -46,7 +46,7 @@ public sealed class ChannelPicturesPage : StackPanel
         if (path is null)
         {
             _image.Source = null;
-            _info.Text = "No banner: the launcher shows the server's accent colour.";
+            _info.Text = Loc.T(Str.ChannelPicturesPageNoBannerTheLauncherShows);
             return;
         }
 
@@ -70,11 +70,11 @@ public sealed class ChannelPicturesPage : StackPanel
             Describe(picture);
             if (info.Width < RecommendedWidth || info.Height < RecommendedHeight)
             {
-                _context.Notice.Show(BannerKind.Warning, "Banner saved, but it is small", $"The launcher shows it at {RecommendedWidth} x {RecommendedHeight}, so a {info.Width} x {info.Height} picture looks blurry.");
+                _context.Notice.Show(BannerKind.Warning, Loc.T(Str.ChannelPicturesPageBannerSavedButItIs), Loc.F(Str.ChannelPicturesPageTheLauncherShowsItAt, RecommendedWidth, RecommendedHeight, info.Width, info.Height));
             }
             else
             {
-                _context.Notice.Show(BannerKind.Success, "Banner saved", "Players see it after you publish.");
+                _context.Notice.Show(BannerKind.Success, Loc.T(Str.ChannelPicturesPageBannerSaved), Loc.T(Str.ChannelNewsPagePlayersSeeItAfterYou));
             }
 
             _remove.IsEnabled = true;
@@ -122,9 +122,9 @@ public sealed class ChannelPicturesPage : StackPanel
     {
         var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose the banner",
+            Title = Loc.T(Str.ChannelPicturesPageChooseTheBanner),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Pictures") { Patterns = ["*.png", "*.jpg", "*.jpeg"] }],
+            FileTypeFilter = [new FilePickerFileType(Loc.T(Str.ChannelNewsPagePictures)) { Patterns = ["*.png", "*.jpg", "*.jpeg"] }],
         }).ConfigureAwait(true);
         if (files.Count > 0)
         {

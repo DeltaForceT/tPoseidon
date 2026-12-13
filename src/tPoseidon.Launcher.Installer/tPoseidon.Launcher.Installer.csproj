@@ -20,7 +20,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\tPoseidon.LauncherKit\tPoseidon.LauncherKit.csproj" />
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
     <ProjectReference Include="..\tPoseidon.Ui\tPoseidon.Ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="tPoseidon.Localization" />
+    <EmbeddedResource Include="..\tPoseidon.Panel\Assets\tposeidon.ico" LogicalName="server.ico" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
   </ItemGroup>
 
   <ItemGroup>

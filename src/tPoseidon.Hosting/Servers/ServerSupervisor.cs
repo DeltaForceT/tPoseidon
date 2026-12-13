@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 
 namespace tPoseidon.Hosting.Servers;
 
@@ -21,7 +22,8 @@ public sealed record ServerStartReport(ServerDefinition Server, ServerStartStage
 public sealed class ServerSupervisor
 {
     private static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan ConnectInterval = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(30);
     private const int LogTailLines = 20;
 
@@ -34,15 +36,35 @@ public sealed class ServerSupervisor
         _settings = settings;
     }
 
-    public ServerState State(ServerDefinition server)
+    public ServerState State(ServerDefinition server) => States([server])[0];
+
+    public IReadOnlyList<ServerState> States(IReadOnlyList<ServerDefinition> servers)
     {
-        ArgumentNullException.ThrowIfNull(server);
-        using var process = RunningProcess(server, out var startedUtc);
-        var processId = process?.Id;
-        return new ServerState(server, processId, startedUtc, processId is not null && PortProbe.IsListening(server.Port(_settings.Ports), _settings.Network.BindAddress));
+        ArgumentNullException.ThrowIfNull(servers);
+        var listeners = new Lazy<IReadOnlyList<IPEndPoint>?>(PortProbe.ListenerTable);
+        return servers.Select(server =>
+        {
+            using var process = RunningProcess(server, out var startedUtc);
+            var port = server.Port(_settings.Ports);
+            var bind = _settings.Network.BindAddress;
+            var listening = process is not null && (PortProbe.Listed(listeners.Value, port, bind) == true || PortProbe.IsListening(port, bind));
+            return new ServerState(server, process?.Id, startedUtc, listening);
+        }).ToList();
     }
 
-    public bool AnyRunning() => ServerCatalog.All.Any(server => State(server).Running);
+    public bool AnyRunning()
+    {
+        foreach (var server in ServerCatalog.All)
+        {
+            using var process = RunningProcess(server, out _);
+            if (process is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public async Task StartAsync(ServerDefinition server, IProgress<ServerStartReport>? progress, CancellationToken ct)
     {
@@ -57,15 +79,15 @@ public sealed class ServerSupervisor
             }
         }
 
-        if (PortProbe.IsListening(port, _settings.Network.BindAddress))
+        if (PortProbe.Listed(port, _settings.Network.BindAddress) ?? PortProbe.IsListening(port, _settings.Network.BindAddress))
         {
-            throw new HostingException($"Port {port} for the {server.Title.ToLowerInvariant()} is already in use by another program.");
+            throw new HostingException(Loc.F(HostStr.HostServerSupervisorPortForTheIsAlready, port, server.Title.ToLowerInvariant()));
         }
 
         var executable = _paths.AppExecutable(server.Assembly);
         if (!File.Exists(executable))
         {
-            throw new HostingException($"{executable} is missing. Unpack the full release package again.");
+            throw new HostingException(Loc.F(HostStr.HostServerDataStepIsMissingUnpackTheFull, executable));
         }
 
         Directory.CreateDirectory(_paths.Run);
@@ -81,13 +103,14 @@ public sealed class ServerSupervisor
         WritePidFile(server, process);
 
         var deadline = DateTime.UtcNow + server.ReadyTimeout;
-        while (!PortProbe.IsListening(port, _settings.Network.BindAddress))
+        var connectAt = DateTime.UtcNow + ConnectInterval;
+        while (!IsUp(port, ref connectAt))
         {
             if (process.HasExited)
             {
                 File.Delete(_paths.PidFile(server.Name));
                 throw new HostingException(
-                    $"The {server.Title.ToLowerInvariant()} stopped while starting (exit {process.ExitCode}).",
+                    Loc.F(HostStr.HostServerSupervisorTheStoppedWhileStartingExit, server.Title.ToLowerInvariant(), process.ExitCode),
                     LogTail(server),
                     null);
             }
@@ -95,7 +118,7 @@ public sealed class ServerSupervisor
             if (DateTime.UtcNow > deadline)
             {
                 throw new HostingException(
-                    $"The {server.Title.ToLowerInvariant()} did not open port {port} within {server.ReadyTimeout.TotalSeconds:0} seconds.",
+                    Loc.F(HostStr.HostServerSupervisorTheDidNotOpenPort, server.Title.ToLowerInvariant(), port, server.ReadyTimeout.TotalSeconds),
                     LogTail(server),
                     null);
             }
@@ -104,6 +127,22 @@ public sealed class ServerSupervisor
         }
 
         progress?.Report(new ServerStartReport(server, ServerStartStage.Up, port, process.Id));
+    }
+
+    private bool IsUp(int port, ref DateTime connectAt)
+    {
+        if (PortProbe.Listed(port, _settings.Network.BindAddress) == true)
+        {
+            return true;
+        }
+
+        if (DateTime.UtcNow < connectAt)
+        {
+            return false;
+        }
+
+        connectAt = DateTime.UtcNow + ConnectInterval;
+        return PortProbe.IsListening(port, _settings.Network.BindAddress);
     }
 
     public bool Stop(ServerDefinition server)
@@ -132,7 +171,7 @@ public sealed class ServerSupervisor
         var log = _paths.LogFile(server.Name);
         if (!File.Exists(log))
         {
-            return $"No log was written to {log}.";
+            return Loc.F(HostStr.HostServerSupervisorNoLogWasWrittenTo, log);
         }
 
         using var stream = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -147,7 +186,7 @@ public sealed class ServerSupervisor
             }
         }
 
-        return $"Last lines of {log}:{Environment.NewLine}{string.Join(Environment.NewLine, lines)}";
+        return Loc.F(HostStr.HostServerSupervisorLastLinesOf, log, Environment.NewLine, string.Join(Environment.NewLine, lines));
     }
 
     private Process? RunningProcess(ServerDefinition server, out DateTime? startedUtc)

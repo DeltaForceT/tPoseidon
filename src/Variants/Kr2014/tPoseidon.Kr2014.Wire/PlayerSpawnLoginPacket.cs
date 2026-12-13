@@ -2,6 +2,7 @@ using System.Text;
 using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Game.Characters;
+using tPoseidon.Core.Net.World;
 
 namespace tPoseidon.Kr2014.Wire;
 
@@ -23,6 +24,7 @@ public sealed class PlayerSpawnLoginPacket
     public const uint EntityFlagObserver = 0x400;
     public const uint DefaultEntityFlags = EntityFlagBlock;
     public const uint ObserverEntityFlags = EntityFlagBlock | EntityStateFastMove | EntityFlagInvisible | EntityFlagObserver;
+    public const int ListOffset = 7;
     public const int GmFlagsOffset = 20;
     public const int SignFlagsOffset = 25;
     public const byte SignFlagShop = 0x04;
@@ -64,7 +66,7 @@ public sealed class PlayerSpawnLoginPacket
     public GuildTag Guild { get; init; } = new(string.Empty, string.Empty, default);
     public byte EncodedYaw { get; init; }
     public byte SpeedQuarter { get; init; }
-    public uint UnknownB { get; init; } = 1;
+    public IReadOnlyList<EffectListEntry> HeldEffects { get; init; } = Array.Empty<EffectListEntry>();
     public uint ClassChainMirror { get; init; }
     public byte GmFlags { get; init; }
     public byte PostureCode { get; init; }
@@ -94,7 +96,8 @@ public sealed class PlayerSpawnLoginPacket
         uint entityFlags = DefaultEntityFlags,
         bool angelWing = false,
         Func<Item, IReadOnlyList<ItemProperty>>? itemProperties = null,
-        PlayerSpawnShopSign? shopSign = null)
+        PlayerSpawnShopSign? shopSign = null,
+        IReadOnlyList<EffectListEntry>? heldEffects = null)
     {
         ArgumentNullException.ThrowIfNull(character);
         var makeUp = LookChangeRules.MakeUpOf(character, OccupationRules.LookStateOf(character))
@@ -139,6 +142,7 @@ public sealed class PlayerSpawnLoginPacket
             PostureCode = postureCode,
             AngelWing = angelWing,
             ShopSign = shopSign,
+            HeldEffects = heldEffects ?? Array.Empty<EffectListEntry>(),
             EntityFlags = entityFlags,
             Guild = guild ?? new GuildTag(string.Empty, string.Empty, default),
             LookItems = looks,
@@ -182,7 +186,9 @@ public sealed class PlayerSpawnLoginPacket
         var aliasBytes = ClientText.Encoding.GetBytes(Guild.Alias);
         var signBytes = ShopSign is null ? Array.Empty<byte>() : ClientText.Encoding.GetBytes(ShopSign.Title);
         var signLen = ShopSign is null ? 0 : signBytes.Length + 1;
-        var footerLen = signLen + LookMaskOffset + 4 + 4 * CountBits(lookMask) + 4 + 4 * CountBits(overrideMask) + LookRestBytes + guildBytes.Length + aliasBytes.Length;
+        var effectList = EffectList.Write(HeldEffects);
+        var listExtra = effectList.Length - EffectList.EmptySize;
+        var footerLen = listExtra + signLen + LookMaskOffset + 4 + 4 * CountBits(lookMask) + 4 + 4 * CountBits(overrideMask) + LookRestBytes + guildBytes.Length + aliasBytes.Length;
         var buf = new byte[HeaderBytes + nameBytes.Length + 1 + footerLen];
 
         WriteUInt16Le(buf, 0x00, EntityId);
@@ -203,17 +209,18 @@ public sealed class PlayerSpawnLoginPacket
         buf[f] = PostureCode;
         buf[f + 1] = EncodedYaw;
         buf[f + 2] = SpeedQuarter;
-        WriteUInt32Le(buf, f + 7, UnknownB);
-        buf[f + GmFlagsOffset] = GmFlags;
-        WriteUInt32Le(buf, f + 21, ClassChainMirror);
+        Array.Copy(effectList, 0, buf, f + ListOffset, effectList.Length);
+        var g = f + listExtra;
+        buf[g + GmFlagsOffset] = GmFlags;
+        WriteUInt32Le(buf, g + 21, ClassChainMirror);
         if (ShopSign is not null)
         {
-            buf[f + SignFlagsOffset] = SignFlagShop;
-            Array.Copy(signBytes, 0, buf, f + LookMaskOffset, signBytes.Length);
+            buf[g + SignFlagsOffset] = SignFlagShop;
+            Array.Copy(signBytes, 0, buf, g + LookMaskOffset, signBytes.Length);
             buf[buf.Length - 1] = ShopSign.Style;
         }
 
-        var at = f + LookMaskOffset + signLen;
+        var at = g + LookMaskOffset + signLen;
         at = WriteLooks(buf, at, LookBits, lookMask, LookItems);
         at = WriteLooks(buf, at, LookOverrideBits, overrideMask, LookOverrides);
         buf[at++] = Hair;
@@ -243,9 +250,19 @@ public sealed class PlayerSpawnLoginPacket
         }
         var name = nul == 0 ? string.Empty : ClientText.Encoding.GetString(payload.Slice(HeaderBytes, nul));
         var f = HeaderBytes + nul + 1;
-        var at = f + LookMaskOffset;
+        if (payload.Length < f + ListOffset + EffectList.EmptySize)
+        {
+            throw new InvalidPacketException($"Kr2014 PlayerSpawnLogin payload {payload.Length}B ends inside the effect list.");
+        }
+        var heldEffects = EffectList.Read(payload[(f + ListOffset)..], out var listLength);
+        var g = f + listLength - EffectList.EmptySize;
+        if (payload.Length < g + LookMaskOffset + 4)
+        {
+            throw new InvalidPacketException($"Kr2014 PlayerSpawnLogin payload {payload.Length}B too short after the effect list.");
+        }
+        var at = g + LookMaskOffset;
         PlayerSpawnShopSign? shopSign = null;
-        var signFlags = payload[f + SignFlagsOffset];
+        var signFlags = payload[g + SignFlagsOffset];
         if ((signFlags & ~SignFlagShop) != 0)
         {
             throw new InvalidPacketException($"Kr2014 PlayerSpawnLogin sign flags 0x{signFlags:X2} carry texts this reader does not decode.");
@@ -286,9 +303,9 @@ public sealed class PlayerSpawnLoginPacket
             PostureCode = payload[f],
             EncodedYaw = payload[f + 1],
             SpeedQuarter = payload[f + 2],
-            UnknownB = ReadUInt32Le(payload, f + 7),
-            ClassChainMirror = ReadUInt32Le(payload, f + 21),
-            GmFlags = payload[f + GmFlagsOffset],
+            HeldEffects = heldEffects,
+            ClassChainMirror = ReadUInt32Le(payload, g + 21),
+            GmFlags = payload[g + GmFlagsOffset],
             AngelWing = payload[^(1 + AngelWingTailBytes)] != 0,
             ShopSign = shopSign,
             Guild = guild,

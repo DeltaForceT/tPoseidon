@@ -628,14 +628,13 @@ public sealed class PartyService
         return outbox;
     }
 
-    public PartyOutbox SetMemberFlag(ulong characterId, ulong subjectCharacterId, bool raised, bool second = false)
+    public PartyOutbox SetMemberFlag(ulong characterId, bool raised, bool second = false)
     {
         var outbox = new PartyOutbox();
         lock (_gate)
         {
-            if (subjectCharacterId == 0) return outbox;
             if (!_online.TryGetValue(characterId, out var member) || member.Party is not { } party) return outbox;
-            var subject = party.Online.Find(m => m.CharacterId == subjectCharacterId);
+            var subject = member;
             var opcode = (raised, second) switch
             {
                 (true, false) => PartyFrames.MemberFlagRaised,
@@ -643,8 +642,8 @@ public sealed class PartyService
                 (true, true) => PartyFrames.MemberSecondFlagRaised,
                 (false, true) => PartyFrames.MemberSecondFlagCleared,
             };
-            Broadcast(outbox, party, opcode, PartyFrames.MemberFlagFor(raised, subjectCharacterId), except: subject);
-            if (!raised && subject is not null) EnterZone(outbox, subject, subject.Zone);
+            Broadcast(outbox, party, opcode, PartyFrames.MemberFlagFor(raised, characterId), except: subject);
+            if (!raised) EnterZone(outbox, subject, subject.Zone);
         }
         return outbox;
     }
@@ -1045,7 +1044,7 @@ public sealed class PartyService
             member.Zone = 0;
             if (member.Party is not { } party) return outbox;
             Broadcast(outbox, party, PartyFrames.MemberZoneCleared, PartyFrames.ZoneFor(member.MemberId, 0), except: null);
-            RecomputeShare(outbox, party);
+            RecomputeShare(outbox, party, withTypeBonus: false);
         }
         return outbox;
     }
@@ -1195,9 +1194,9 @@ public sealed class PartyService
         }
     }
 
-    private static void RecomputeShare(PartyOutbox outbox, Party party)
+    private static void RecomputeShare(PartyOutbox outbox, Party party, bool withTypeBonus = true)
     {
-        RecomputeTypeBonus(outbox, party);
+        if (withTypeBonus) RecomputeTypeBonus(outbox, party);
         foreach (var owner in party.ShareOwners) outbox.Order(new PartyOrder(owner, SystemLinkFrames.OrderShareExp, 0, null));
         party.ShareOwners.Clear();
         var type = TypeOf(party);

@@ -12,6 +12,7 @@ internal sealed class PlayerShopController
     private readonly MasterTrade _master;
     public Func<Item, IReadOnlyList<ItemProperty>>? FullProperties { get; init; }
     public Func<InGameSessionState, int, Task>? SeedEvent { get; init; }
+    public Func<InGameSessionState, byte, bool>? ShopTypeAllowed { get; init; }
 
     private readonly IItemStore _items;
     private readonly IItemParamLookup _catalog;
@@ -95,6 +96,11 @@ internal sealed class PlayerShopController
         if (!PlayerShopFrames.TryReadRegister(payload.Span, _text, out var request) || !PlayerShopRules.SlotCountAllowed(request.Slots.Count))
         {
             await RefuseRegisterAsync(keeper, $"{payload.Length} bytes or slot count not allowed").ConfigureAwait(false);
+            return;
+        }
+        if (ShopTypeAllowed is { } shopTypeAllowed && !shopTypeAllowed(keeper, request.ShopType))
+        {
+            await RefuseRegisterAsync(keeper, $"shop type {request.ShopType} is above the honor title grade").ConfigureAwait(false);
             return;
         }
         var bag = _items.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Inventory);
@@ -227,10 +233,11 @@ internal sealed class PlayerShopController
             }
             var total = (uint)(purchase.UnitPrice * purchase.Count);
             var result = await _master.TradeAsync(
-                new TradeOffer(buyerCharacter.CharacterId, total, Array.Empty<TradeSlot>()),
-                new TradeOffer(keeperCharacter.CharacterId, 0, [new TradeSlot(BagItemIds.Stored(purchase.WireUid), (int)purchase.ItemId, purchase.Count)]),
+                new TradeOffer(buyerCharacter.CharacterId, total, Array.Empty<TradeSlot>(), buyerStats.Money),
+                new TradeOffer(keeperCharacter.CharacterId, 0, [new TradeSlot(BagItemIds.Stored(purchase.WireUid), (int)purchase.ItemId, purchase.Count)], keeperStats.Money),
                 PickupRules.BagCapacity,
-                default).ConfigureAwait(false);
+                default,
+                TradeRules.PlayerShopLog).ConfigureAwait(false);
             if (!result.Succeeded || result.First is not { } bought || result.Second is not { } paid
                 || bought.Changes.Count == 0 || paid.Changes.Count == 0)
             {
@@ -415,10 +422,11 @@ internal sealed class PlayerShopController
         try
         {
             var result = await _master.TradeAsync(
-                new TradeOffer(buyerCharacter.CharacterId, buy.TotalPrice, Array.Empty<TradeSlot>()),
-                new TradeOffer(keeperCharacter.CharacterId, 0, [new TradeSlot(BagItemIds.Stored(buy.WireUid), (int)listed.ItemId, buy.Count)]),
+                new TradeOffer(buyerCharacter.CharacterId, buy.TotalPrice, Array.Empty<TradeSlot>(), buyerStats.Money),
+                new TradeOffer(keeperCharacter.CharacterId, 0, [new TradeSlot(BagItemIds.Stored(buy.WireUid), (int)listed.ItemId, buy.Count)], keeperStats.Money),
                 PickupRules.BagCapacity,
-                default).ConfigureAwait(false);
+                default,
+                TradeRules.PlayerShopLog).ConfigureAwait(false);
             if (!result.Succeeded || result.First is not { } bought || result.Second is not { } paid || bought.Changes.Count == 0 || paid.Changes.Count == 0)
             {
                 await RefuseSearchBuyAsync(buyer, PlayerShopSearchRules.EtcError, $"store refused with code {result.Error}").ConfigureAwait(false);

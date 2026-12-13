@@ -51,8 +51,8 @@ public sealed class UpdateRunner
 
     public static string NoticeText(int minutes) =>
         minutes == 1
-            ? "The server restarts in 1 minute for an update. Please finish what you are doing."
-            : $"The server restarts in {minutes} minutes for an update. Please finish what you are doing.";
+            ? Loc.T(HostStr.HostUpdateRunnerTheServerRestartsInMinute)
+            : Loc.F(HostStr.HostUpdateRunnerTheServerRestartsInMinutes, minutes);
 
     public async Task HandOffAsync(StagedUpdate staged, string fromVersion, UpdateOptions options, int processId, CancellationToken ct)
     {
@@ -61,14 +61,14 @@ public sealed class UpdateRunner
         var work = new UpdateWork(_paths);
         if (UpdateWork.Read<PendingUpdate>(work.PendingFile) is { Phase: UpdatePhase.Swapping })
         {
-            throw new HostingException("An earlier update was interrupted.", "Run 'tposeidon update recover' to put the earlier version back first.", null);
+            throw new HostingException(Loc.T(HostStr.HostUpdateRunnerAnEarlierUpdateWasInterrupted), Loc.T(HostStr.HostUpdateRunnerRunTposeidonUpdateRecoverTo), null);
         }
 
         var running = _host.ServersRunning();
         if (running)
         {
             await CountdownAsync(options.CountdownMinutes, work, ct).ConfigureAwait(false);
-            _report("Stopping the servers.");
+            _report(Loc.T(HostStr.HostUpdateRunnerStoppingTheServers));
             await _host.StopServersAsync(ct).ConfigureAwait(false);
         }
 
@@ -77,14 +77,14 @@ public sealed class UpdateRunner
         if (running && options.Backup && !staged.MigrationsChanged)
         {
             snapshot = SnapshotSettings(work);
-            _report("This update changes no database tables, so the full backup is skipped; the settings are saved.");
+            _report(Loc.T(HostStr.HostUpdateRunnerThisUpdateChangesNoDatabase));
             work.Log($"No database migration in this update; the full backup was skipped and the settings were saved to {snapshot ?? "(no settings file)"}.");
         }
         else if (running && options.Backup)
         {
             try
             {
-                _report("Backing up the database.");
+                _report(Loc.T(HostStr.HostUpdateRunnerBackingUpTheDatabase));
                 backup = await _host.BackupAsync(ct).ConfigureAwait(false);
                 work.Log($"Backup written to {backup}.");
             }
@@ -92,14 +92,14 @@ public sealed class UpdateRunner
             {
                 work.Log($"The backup failed: {ex.Message}");
                 await _host.StartServersAsync(ct).ConfigureAwait(false);
-                throw new HostingException("The update was not installed because the database could not be backed up first: " + ex.Summary, ex.Hint ?? "The servers were started again. Fix the backup, or run 'tposeidon update install --no-backup'.", ex);
+                throw new HostingException(Loc.F(HostStr.HostUpdateRunnerTheUpdateWasNotInstalled, ex.Summary), ex.Hint ?? Loc.T(HostStr.HostUpdateRunnerTheServersWereStartedAgain), ex);
             }
         }
 
         var pending = new PendingUpdate(fromVersion, staged.Version, UpdatePhase.Staged, running, backup, options.Relaunch, [], snapshot);
         UpdateWork.Write(work.PendingFile, pending);
         work.Log($"Handing over to the update program ({fromVersion} to {staged.Version}).");
-        _report("Replacing the program files; this continues in the background.");
+        _report(Loc.T(HostStr.HostUpdateRunnerReplacingTheProgramFilesThis));
         _host.StartHelper(processId);
     }
 

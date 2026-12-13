@@ -17,7 +17,7 @@ public sealed class Md3PointsFix : IClientFix
 
     public string Id => FixId;
 
-    public string Title => "Add the missing map points";
+    public string Title => Loc.T(HostStr.HostMd3PointsFixAddTheMissingMapPoints);
 
     public bool CanRestore(ClientScanContext context)
     {
@@ -39,7 +39,7 @@ public sealed class Md3PointsFix : IClientFix
 
             var original = File.ReadAllBytes(path);
             var document = Md3Document.Parse(original)
-                ?? throw new HostingException($"{Path.GetFileName(path)} is not a map file tPoseidon can read.");
+                ?? throw new HostingException(Loc.F(HostStr.HostMd3PointsFixIsNotAMapFile, Path.GetFileName(path)));
             var added = 0;
             foreach (var patch in group)
             {
@@ -71,8 +71,8 @@ public sealed class Md3PointsFix : IClientFix
         }
 
         return changed.Count == 0
-            ? new FixOutcome(false, "The map points are already in place.")
-            : new FixOutcome(true, $"Added map points to {string.Join(", ", changed)}. The originals are kept with {BackupSuffix} added to their names.");
+            ? new FixOutcome(false, Loc.T(HostStr.HostMd3PointsFixTheMapPointsAreAlready))
+            : new FixOutcome(true, Loc.F(HostStr.HostMd3PointsFixAddedMapPointsToThe, string.Join(", ", changed), BackupSuffix));
     }
 
     public FixOutcome Restore(ClientScanContext context)
@@ -92,19 +92,19 @@ public sealed class Md3PointsFix : IClientFix
             }
             catch (IOException ex)
             {
-                throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not restore {path}: {ex.Message}", "Close the game client, then try again.", ex);
+                throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, path, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
             }
             catch (UnauthorizedAccessException ex)
             {
-                throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not restore {path}: {ex.Message}", "Give your account write access to the client folder.", ex);
+                throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, path, ex.Message), Loc.T(HostStr.HostAddressPatchFixGiveYourAccountWriteAccess), ex);
             }
 
             restored.Add(Path.GetFileName(path));
         }
 
         return restored.Count == 0
-            ? new FixOutcome(false, "No map files were changed by the scanner.")
-            : new FixOutcome(true, $"Restored {string.Join(", ", restored)}.");
+            ? new FixOutcome(false, Loc.T(HostStr.HostMd3PointsFixNoMapFilesWereChanged))
+            : new FixOutcome(true, Loc.F(HostStr.HostMd3PointsFixRestored, string.Join(", ", restored)));
     }
 
     private static string? Locate(ClientScanContext context, string file) =>
@@ -124,11 +124,11 @@ public sealed class Md3PointsFix : IClientFix
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {path}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, path, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update {path}: {ex.Message}", "Give your account write access to the client folder.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, path, ex.Message), Loc.T(HostStr.HostAddressPatchFixGiveYourAccountWriteAccess), ex);
         }
     }
 }

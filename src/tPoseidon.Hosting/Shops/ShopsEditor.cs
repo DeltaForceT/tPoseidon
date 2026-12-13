@@ -68,7 +68,7 @@ public sealed class ShopsEditor
     public void SetPriceRate(ShopMap map, float rate)
     {
         ArgumentNullException.ThrowIfNull(map);
-        if (rate < 0f || float.IsNaN(rate) || float.IsInfinity(rate)) throw new HostingException("The price rate must be 0 or more. A rate of 0 means the default of 1.");
+        if (rate < 0f || float.IsNaN(rate) || float.IsInfinity(rate)) throw new HostingException(Loc.T(HostStr.HostShopsEditorThePriceRateMustBe));
         _overrides.PriceRates.RemoveAll(entry => entry.MapId == map.Id);
         if (rate != map.BaseRate) _overrides.PriceRates.Add(new ShopPriceRateOverride { MapId = map.Id, Rate = rate });
     }
@@ -115,13 +115,13 @@ public sealed class ShopsEditor
         }).ToList();
     }
 
-    public string NameOf(int itemId) => _source.Catalog.Items.Find(itemId)?.Name ?? "item " + itemId.ToString(CultureInfo.InvariantCulture);
+    public string NameOf(int itemId) => _source.Catalog.Items.Find(itemId)?.Name ?? Loc.F(HostStr.HostShopsEditorItem, itemId.ToString(CultureInfo.InvariantCulture));
 
     public void SetGoods(string itemTable, int itemId, float purchaseRate, float sellingRate, bool outOfStock)
     {
         ArgumentException.ThrowIfNullOrEmpty(itemTable);
-        if (itemId <= 0) throw new HostingException("Pick an item first.");
-        if (purchaseRate < 0f || sellingRate < 0f) throw new HostingException("Rates cannot be negative. A rate of 0 means the seller's own rate.");
+        if (itemId <= 0) throw new HostingException(Loc.T(HostStr.HostShopsEditorPickAnItemFirst));
+        if (purchaseRate < 0f || sellingRate < 0f) throw new HostingException(Loc.T(HostStr.HostShopsEditorRatesCannotBeNegativeA));
         _overrides.Goods.RemoveAll(entry => entry.Table == itemTable && entry.ItemId == itemId);
         var original = BaseGoods(itemTable).FirstOrDefault(candidate => candidate.ItemId == itemId);
         if (original is not null && original.PurchaseRate == purchaseRate && original.SellingRate == sellingRate && original.OutOfStock == outOfStock) return;
@@ -148,7 +148,7 @@ public sealed class ShopsEditor
         ArgumentException.ThrowIfNullOrEmpty(itemTable);
         var ids = Goods(itemTable).Select(row => row.ItemId).ToList();
         var from = ids.IndexOf(itemId);
-        if (from < 0) throw new HostingException($"The item {itemId} is not in the goods of {itemTable}.");
+        if (from < 0) throw new HostingException(Loc.F(HostStr.HostShopsEditorTheItemIsNotIn, itemId, itemTable));
         ids.RemoveAt(from);
         ids.Insert(Math.Clamp(toIndex, 0, ids.Count), itemId);
         SetGoodsOrder(itemTable, ids);
@@ -160,7 +160,7 @@ public sealed class ShopsEditor
         var ids = Goods(itemTable).Select(row => row.ItemId).ToList();
         var first = ids.IndexOf(itemId);
         var second = ids.IndexOf(otherItemId);
-        if (first < 0 || second < 0) throw new HostingException($"Both items must be in the goods of {itemTable}.");
+        if (first < 0 || second < 0) throw new HostingException(Loc.F(HostStr.HostShopsEditorBothItemsMustBeIn, itemTable));
         (ids[first], ids[second]) = (ids[second], ids[first]);
         SetGoodsOrder(itemTable, ids);
     }
@@ -187,17 +187,17 @@ public sealed class ShopsEditor
         ArgumentNullException.ThrowIfNull(map);
         var table = kind == SellerKind.Shop ? map.ShopTable : map.SkillShopTable;
         var prefix = kind == SellerKind.Shop ? "Shop_" : "SkillShopTalk_";
-        var label = kind == SellerKind.Shop ? "shop" : "skill shop";
+        var label = kind == SellerKind.Shop ? Loc.T(HostStr.HostShopsEditorShop) : Loc.T(HostStr.HostShopsEditorSkillShop);
         var type = kind == SellerKind.Shop ? MapPointTypes.Shop : MapPointTypes.SkillShop;
         if (TableSuffix(table, prefix) is null)
         {
-            return new NewSellerCheck(false, $"{map.Name} has no {label} table, so a new {label} seller cannot be added there.", Array.Empty<ushort>());
+            return new NewSellerCheck(false, Loc.F(HostStr.HostShopsEditorHasNoTableSoA, map.Name, label, label), Array.Empty<ushort>());
         }
 
         var used = Sellers(map).Where(seller => seller.Kind == kind).Select(seller => (ushort)seller.PosId).ToHashSet();
         var free = _source.PointIds(map.Id, type).Where(id => !used.Contains(id)).ToList();
         return free.Count == 0
-            ? new NewSellerCheck(false, $"The map file of {map.Name} has no free {label} point left, so a new {label} seller cannot be placed there. The client only shows a seller at a point stored in its own map file. Sellers that already exist can still be edited.", free)
+            ? new NewSellerCheck(false, Loc.F(HostStr.HostShopsEditorTheMapFileOfHas, map.Name, label, label), free)
             : new NewSellerCheck(true, string.Empty, free);
     }
 
@@ -208,11 +208,11 @@ public sealed class ShopsEditor
         if (!check.Allowed) throw new HostingException(check.Reason);
         if (!check.FreePoints.Contains((ushort)posId))
         {
-            throw new HostingException($"Point {posId} is not a free point of {map.Name}. Free points: {string.Join(", ", check.FreePoints)}.");
+            throw new HostingException(Loc.F(HostStr.HostShopsEditorPointIsNotAFree, posId, map.Name, string.Join(", ", check.FreePoints)));
         }
 
-        if (npcType <= 0) throw new HostingException("Give the seller a character type (the NPC picture).");
-        if (string.IsNullOrWhiteSpace(itemTable)) throw new HostingException("Give the seller a goods table name.");
+        if (npcType <= 0) throw new HostingException(Loc.T(HostStr.HostShopsEditorGiveTheSellerACharacter));
+        if (string.IsNullOrWhiteSpace(itemTable)) throw new HostingException(Loc.T(HostStr.HostShopsEditorGiveTheSellerAGoods));
         var name = kind == SellerKind.Shop ? TableSuffix(map.ShopTable, "Shop_")! : TableSuffix(map.SkillShopTable, "SkillShopTalk_")!;
         if (kind == SellerKind.Shop)
         {

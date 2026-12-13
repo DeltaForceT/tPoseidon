@@ -26,14 +26,14 @@ public sealed class ClientAddressCheck : IClientCheck
         var findings = new List<ScanFinding>();
         if (context.LobbyPort != 0 && context.LobbyPort != ClientAddressPatch.ClientLobbyPort)
         {
-            findings.Add(ScanFinding.Problem(Id, $"The KR 2014 client always connects to lobby port {ClientAddressPatch.ClientLobbyPort}, but this server has its lobby port on {context.LobbyPort}."));
+            findings.Add(ScanFinding.Problem(Id, Loc.F(HostStr.HostClientAddressCheckTheKrClientAlwaysConnects, ClientAddressPatch.ClientLobbyPort, context.LobbyPort)));
         }
 
         var current = offsets.Select(offset => ClientAddressPatch.ReadAddress(bytes, offset)).Distinct(StringComparer.Ordinal).ToList();
         var shown = string.Join(" and ", current);
         if (context.ServerAddress is null)
         {
-            findings.Add(ScanFinding.Pass(Id, $"The client connects to {shown}; Play points it at your server."));
+            findings.Add(ScanFinding.Pass(Id, Loc.F(HostStr.HostClientAddressCheckTheClientConnectsToPlay, shown)));
             return findings;
         }
 
@@ -52,13 +52,13 @@ public sealed class ClientAddressCheck : IClientCheck
         var shopCurrent = KrShopAddressPatch.PatchedBaseUrl(bytes);
         if (current.Count == 1 && string.Equals(current[0], target, StringComparison.Ordinal) && shopUrl is not null && !string.Equals(shopCurrent, shopUrl, StringComparison.Ordinal))
         {
-            findings.Add(ScanFinding.Warning(Id, $"The client connects to {target}, but its My Shop pages do not open from {shopUrl}. Play fixes this on its own; Fix does it now and keeps the original.", AddressPatchFix.FixId));
+            findings.Add(ScanFinding.Warning(Id, Loc.F(HostStr.HostClientAddressCheckTheClientConnectsToBut, target, shopUrl), AddressPatchFix.FixId));
             return findings;
         }
 
         findings.Add(current.Count == 1 && string.Equals(current[0], target, StringComparison.Ordinal)
-            ? ScanFinding.Pass(Id, $"The client already connects to {target}.")
-            : ScanFinding.Warning(Id, $"The client connects to {shown}, but this server is {target}. Play fixes this on its own; Fix does it now and keeps the original.", AddressPatchFix.FixId));
+            ? ScanFinding.Pass(Id, Loc.F(HostStr.HostAddressPatchFixTheClientAlreadyConnectsTo, target))
+            : ScanFinding.Warning(Id, Loc.F(HostStr.HostClientAddressCheckTheClientConnectsToBut2, shown, target), AddressPatchFix.FixId));
         return findings;
     }
 }

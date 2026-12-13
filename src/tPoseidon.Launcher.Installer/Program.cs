@@ -18,11 +18,29 @@ public static class Program
     public static int Main(string[] args)
     {
         Arguments = args;
+        Loc.SetLanguage(Loc.Resolve(Environment.GetEnvironmentVariable("TPOSEIDON_LANG")));
+        IsServer = ForServer(args);
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;
     }
 
     public static string[] Arguments { get; private set; } = [];
+
+    public static bool IsServer { get; private set; }
+
+    private static bool ForServer(string[] args)
+    {
+        try
+        {
+            return args.Length == 2 && args[0] == RemoveArgument
+                ? InstallPlan.Read(Path.Combine(args[1], InstallPlan.RecordFileName)).IsServer
+                : Environment.ProcessPath is { } executable && InstallerPayload.TryRead(executable) is { Header.IsServer: true };
+        }
+        catch (Exception ex) when (ex is HostingException or IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();
@@ -32,9 +50,17 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
-        RequestedThemeVariant = ThemeVariant.Dark;
+        var server = Program.IsServer;
+        RequestedThemeVariant = server ? ThemeVariant.Light : ThemeVariant.Dark;
         Styles.Add(new FluentTheme());
-        Skins.Register(Styles);
+        if (server)
+        {
+            GameSkin.Register(Styles);
+        }
+        else
+        {
+            Skins.Register(Styles);
+        }
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -54,15 +80,15 @@ public sealed class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static SetupWindow? Open(string[] args)
+    private static Window? Open(string[] args)
     {
         try
         {
-            var executable = Environment.ProcessPath ?? throw new InstallerException("The installer cannot find itself.");
+            var executable = Environment.ProcessPath ?? throw new InstallerException(Loc.T(InstallerStr.InstallerProgramTheInstallerCannotFindItself));
             var payload = InstallerPayload.TryRead(executable);
             if (payload is not null)
             {
-                return InstallMode(payload);
+                return payload.Header.IsServer ? ServerMode(payload) : InstallMode(payload);
             }
 
             if (args.Length == 1 && args[0] == InstallPlan.UninstallArgument)
@@ -76,7 +102,7 @@ public sealed class App : Application
                 return RemoveMode(args[1]);
             }
 
-            throw new InstallerException("This program has no launcher to install. Build the launcher again in the control panel.");
+            throw new InstallerException(Loc.T(InstallerStr.InstallerProgramThisProgramHasNoLauncher));
         }
         catch (Exception ex) when (ex is InstallerException or HostingException or IOException or InvalidDataException)
         {
@@ -92,38 +118,93 @@ public sealed class App : Application
         var icon = ReadEntry(payload, header.Icon);
         var services = Services(payload);
         return new SetupWindow(
-            $"{header.ServerName} Setup",
+            Loc.F(InstallerStr.InstallerProgramSetup, header.ServerName),
             logo,
             icon,
             header.AccentColor,
-            $"Install {header.ServerName} for your Windows account.",
+            Loc.F(InstallerStr.InstallerProgramInstallForYourWindowsAccount, header.ServerName),
             plan.Folder,
-            "Install",
+            Loc.T(InstallerStr.InstallerProgramInstall),
             progress =>
             {
                 using var zip = payload.OpenZip();
                 Installer.Install(plan, zip, services, progress);
-                return $"{header.ServerName} is installed. Use the shortcut on your desktop.";
+                return Loc.F(InstallerStr.InstallerProgramIsInstalledUseTheShortcut, header.ServerName);
             },
-            ("Start now", () => Process.Start(new ProcessStartInfo(plan.ExecutablePath) { UseShellExecute = true, WorkingDirectory = plan.Folder })?.Dispose()));
+            (Loc.T(InstallerStr.InstallerProgramStartNow), () => Process.Start(new ProcessStartInfo(plan.ExecutablePath) { UseShellExecute = true, WorkingDirectory = plan.Folder })?.Dispose()));
     }
 
-    private static SetupWindow RemoveMode(string folder)
+    private static ServerSetupWindow ServerMode(InstallerPayload payload)
+    {
+        var header = payload.Header;
+        var locations = InstallLocations.ForCurrentUser();
+        var services = Services(payload);
+        var bytes = ServerSetup.PackageBytes(payload);
+        return new ServerSetupWindow(header.Version, ServerSetup.DefaultFolder(locations, services.Registry), ServerIcon(), new ServerSetupActions(
+            folder => ServerSetup.Check(folder, bytes, services.Running),
+            (choice, progress) =>
+            {
+                using var zip = payload.OpenZip();
+                Installer.Install(InstallPlan.CreateServer(header, choice.Folder, locations, choice.StartMenu, choice.Desktop), zip, services, progress);
+            },
+            LaunchPanel));
+    }
+
+    private static void LaunchPanel(string folder, bool fresh)
+    {
+        var info = new ProcessStartInfo(Path.Combine(folder, InstallPlan.ServerExecutable)) { UseShellExecute = false, WorkingDirectory = folder };
+        info.ArgumentList.Add("--language");
+        info.ArgumentList.Add(Loc.Language);
+        if (fresh)
+        {
+            info.ArgumentList.Add("--first-setup");
+        }
+
+        Process.Start(info)?.Dispose();
+    }
+
+    private static byte[]? ServerIcon()
+    {
+        using var stream = typeof(App).Assembly.GetManifestResourceStream("server.ico");
+        if (stream is null)
+        {
+            return null;
+        }
+
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+
+    private static ServerRemoveWindow ServerRemoveMode(InstallPlan plan)
+    {
+        var services = Services(null);
+        var window = new ServerRemoveWindow(plan.Folder, ServerIcon(), withData => Task.Run(() => Installer.Uninstall(plan, services, withData)));
+        window.Closed += (_, _) => RemoveWorkFolder();
+        return window;
+    }
+
+    private static Window RemoveMode(string folder)
     {
         var plan = InstallPlan.Read(Path.Combine(folder, InstallPlan.RecordFileName));
+        if (plan.IsServer)
+        {
+            return ServerRemoveMode(plan);
+        }
+
         var services = Services(null);
         var window = new SetupWindow(
-            $"Remove {plan.Uninstall.DisplayName}",
+            Loc.F(InstallerStr.InstallerProgramRemove, plan.Uninstall.DisplayName),
             null,
             null,
             "#5B9DFF",
-            $"Remove {plan.Uninstall.DisplayName} from this computer. Your settings and your game client are not touched.",
+            Loc.F(InstallerStr.InstallerProgramRemoveFromThisComputerYour, plan.Uninstall.DisplayName),
             plan.Folder,
-            "Remove",
+            Loc.T(InstallerStr.InstallerProgramRemove2),
             _ =>
             {
                 Installer.Uninstall(plan, services);
-                return $"{plan.Uninstall.DisplayName} was removed.";
+                return Loc.F(InstallerStr.InstallerProgramWasRemoved, plan.Uninstall.DisplayName);
             },
             null);
         window.Closed += (_, _) => RemoveWorkFolder();
@@ -133,11 +214,16 @@ public sealed class App : Application
     private static void RemoveWorkFolder()
     {
         var work = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-        var info = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
-        info.ArgumentList.Add("/c");
-        info.ArgumentList.Add($"ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{work}\"");
-        Process.Start(info)?.Dispose();
+        Process.Start(CleanUp(work))?.Dispose();
     }
+
+    public static ProcessStartInfo CleanUp(string work) =>
+        new("cmd.exe", $"/s /c \"ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{work}\"\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath(),
+        };
 
     private static void Relaunch(string executable)
     {
@@ -156,7 +242,7 @@ public sealed class App : Application
     {
         if (!OperatingSystem.IsWindows())
         {
-            throw new InstallerException("This installer is for Windows.");
+            throw new InstallerException(Loc.T(InstallerStr.InstallerProgramThisInstallerIsForWindows));
         }
 
         return new InstallerServices(new DiskInstallFiles(payload), new ProcessRunningCheck(), new WindowsShortcutWriter(), new WindowsUninstallRegistry());

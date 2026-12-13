@@ -25,14 +25,14 @@ public static class GameClientLauncher
         ArgumentNullException.ThrowIfNull(settings);
         RequireAccount(settings);
         DatabaseAdmin.IssueLaunchTicket(settings.Database, settings.Launch.Account, NetworkAddresses.OfThisComputer());
-        return Start(settings, paths, runner ?? new SystemClientProcessRunner());
+        return Start(settings, paths, runner ?? new SystemClientProcessRunner(), true);
     }
 
     public static ClientLaunch LaunchWithTicket(HostSettings settings, InstallPaths? paths = null, IClientProcessRunner? runner = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         RequireAccount(settings);
-        return Start(settings, paths, runner ?? new SystemClientProcessRunner());
+        return Start(settings, paths, runner ?? new SystemClientProcessRunner(), false);
     }
 
     public static ClientStartCommand Command(string? wine, string executable, string launchArgument, string workingDirectory, string? logFile) =>
@@ -49,15 +49,15 @@ public static class GameClientLauncher
             return null;
         }
 
-        var where = logFile is null ? "" : $" See {new PersonalPaths().Hide(logFile)}.";
-        return $"The game client closed right after starting.{where}";
+        var where = logFile is null ? "" : Loc.F(HostStr.HostGameClientLauncherSee, new PersonalPaths().Hide(logFile));
+        return Loc.F(HostStr.HostGameClientLauncherTheGameClientClosedRight, where);
     }
 
     private static void RequireAccount(HostSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.Launch.Account))
         {
-            throw new HostingException("No game account is set for Play yet. Run tposeidon setup (or the panel's setup) to create your account.");
+            throw new HostingException(Loc.T(HostStr.HostGameClientLauncherNoGameAccountIsSet));
         }
     }
 
@@ -70,7 +70,7 @@ public static class GameClientLauncher
         }
 
         var company = ClientSetupProfile.CompanyIn(File.ReadAllBytes(executable))
-            ?? throw new HostingException("This client does not say where it keeps its settings, so the game window cannot be set.", "Use the KR 2014 client.", null);
+            ?? throw new HostingException(Loc.T(HostStr.HostGameClientLauncherThisClientDoesNotSay), Loc.T(HostStr.HostGameClientLauncherUseTheKrClient), null);
         var profile = new ClientSetupProfile(company, ClientSetupProfile.NameFor(service));
         if (OperatingSystem.IsWindows())
         {
@@ -86,28 +86,32 @@ public static class GameClientLauncher
 
     private static string FindWine() =>
         ToolRunner.FindOnPath("wine")
-            ?? throw new HostingException("The game client is a Windows program. Install Wine (or CrossOver) to run it here, or play from a Windows PC.");
+            ?? throw new HostingException(Loc.T(HostStr.HostGameClientLauncherTheGameClientIsA));
 
-    private static ClientLaunch Start(HostSettings settings, InstallPaths? paths, IClientProcessRunner runner)
+    private static ClientLaunch Start(HostSettings settings, InstallPaths? paths, IClientProcessRunner runner, bool ownServer)
     {
         var check = ClientFolder.Check(settings.ClientFolder);
         if (!check.Ok)
         {
-            throw new HostingException($"The client folder {settings.ClientFolder} is not usable ({string.Join("; ", check.Problems)}). Run tposeidon setup again.");
+            throw new HostingException(Loc.F(HostStr.HostClientFolderTheClientFolderIsNot, settings.ClientFolder, string.Join("; ", check.Problems)));
         }
 
-        var plan = ClientFolder.Prepare(settings);
         var executable = Path.Combine(settings.ClientFolder, check.Executable);
-        ShadowSanctuaryClientData.Apply(plan.LibConfig, executable);
-        ReferencedTablesClientData.Apply(plan.LibConfig, executable);
-        ReferencedItemRows.Data.Apply(plan.LibConfig, executable);
+        var plan = Content.ContentPlayStep.PrepareClient(settings, executable);
+        IReadOnlyList<string> notes = [];
         ClientAddressPatch.Apply(executable, settings.Network.PublicAddress, settings.Ports.Lobby, settings.ShopEnabled ? settings.Ports.Shop : 0, settings.StorageWeightLimit);
+        if (ownServer && paths is not null)
+        {
+            notes = Content.ContentPlayStep.Describe(Content.ContentPlayStep.Apply(paths, settings, () => RunningClient.IsRunning(executable)));
+            ClientGoodsStep.ApplyToClient(paths, settings);
+        }
+
         var wine = OperatingSystem.IsWindows() ? null : FindWine();
         ApplyDisplay(settings, executable, plan.Service, runner, wine);
         var logFile = wine is null || paths is null ? null : paths.LogFile(WineLogName);
         var command = Command(wine, executable, LaunchArgument(settings), settings.ClientFolder, logFile);
         var process = runner.Start(command);
         var closed = WatchAsync(process, logFile, QuickExitWindow);
-        return new ClientLaunch($"{settings.Network.PublicAddress}:{settings.Ports.Lobby}", closed);
+        return new ClientLaunch($"{settings.Network.PublicAddress}:{settings.Ports.Lobby}", closed) { Notes = notes };
     }
 }

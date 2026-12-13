@@ -22,16 +22,16 @@ public static class DatabaseErrors
             {
                 SocketError.ConnectionRefused => new DatabaseException(
                     DatabaseProblem.Unreachable,
-                    $"Nothing answered on {where}. Either PostgreSQL is not installed, its service is not running, or it listens on another port.",
+                    Loc.F(HostStr.HostDatabaseErrorsNothingAnsweredOnEitherPostgresql, where),
                     StartHint(),
                     error),
                 SocketError.HostNotFound or SocketError.NoData => new DatabaseException(
                     DatabaseProblem.UnknownHost,
-                    $"The database host '{target.Host}' could not be found. Check the name, or use localhost if PostgreSQL runs on this computer.",
+                    Loc.F(HostStr.HostDatabaseErrorsTheDatabaseHostCouldNot, target.Host),
                     null,
                     error),
                 SocketError.TimedOut => TimedOut(where, error),
-                _ => new DatabaseException(DatabaseProblem.Unreachable, $"Could not reach PostgreSQL on {where}: {socket.Message}", null, error),
+                _ => new DatabaseException(DatabaseProblem.Unreachable, Loc.F(HostStr.HostDatabaseErrorsCouldNotReachPostgresqlOn, where, socket.Message), null, error),
             };
         }
 
@@ -41,25 +41,25 @@ public static class DatabaseErrors
             {
                 InvalidPassword => new DatabaseException(
                     DatabaseProblem.WrongPassword,
-                    $"PostgreSQL rejected the password for login '{target.Username}'.",
+                    Loc.F(HostStr.HostDatabaseErrorsPostgresqlRejectedThePasswordFor, target.Username),
                     PasswordHint(),
                     error),
                 InvalidAuthorization => new DatabaseException(
                     DatabaseProblem.LoginRefused,
-                    $"PostgreSQL refused login '{target.Username}' from this computer ({postgres.MessageText}).",
+                    Loc.F(HostStr.HostDatabaseErrorsPostgresqlRefusedLoginFromThis, target.Username, postgres.MessageText),
                     AuthenticationHint(),
                     error),
                 UnknownDatabase => new DatabaseException(
                     DatabaseProblem.UnknownDatabase,
-                    $"The database '{target.Database}' does not exist on {where}.",
+                    Loc.F(HostStr.HostDatabaseErrorsTheDatabaseDoesNotExist, target.Database, where),
                     null,
                     error),
                 InsufficientPrivilege => new DatabaseException(
                     DatabaseProblem.NotAllowed,
-                    $"Login '{target.Username}' is not allowed to do this: {postgres.MessageText}. Use an admin login such as 'postgres'.",
+                    Loc.F(HostStr.HostDatabaseErrorsLoginIsNotAllowedTo, target.Username, postgres.MessageText),
                     null,
                     error),
-                _ => new DatabaseException(DatabaseProblem.Other, $"PostgreSQL error {postgres.SqlState}: {postgres.MessageText}", null, error),
+                _ => new DatabaseException(DatabaseProblem.Other, Loc.F(HostStr.HostDatabaseErrorsPostgresqlError, postgres.SqlState, postgres.MessageText), null, error),
             };
         }
 
@@ -68,7 +68,7 @@ public static class DatabaseErrors
             return TimedOut(where, error);
         }
 
-        return new DatabaseException(DatabaseProblem.Other, $"Could not connect to PostgreSQL on {where}: {error.Message}", null, error);
+        return new DatabaseException(DatabaseProblem.Other, Loc.F(HostStr.HostDatabaseErrorsCouldNotConnectToPostgresql, where, error.Message), null, error);
     }
 
     public static DatabaseException TooOld(Version version, NpgsqlConnectionStringBuilder target, int minimum, int tested)
@@ -77,7 +77,7 @@ public static class DatabaseErrors
         ArgumentNullException.ThrowIfNull(target);
         return new DatabaseException(
             DatabaseProblem.TooOld,
-            $"PostgreSQL {version.Major}.{version.Minor} on {target.Host}:{target.Port} is too old. tPoseidon needs PostgreSQL {minimum} or newer (we test on {tested}).",
+            Loc.F(HostStr.HostDatabaseErrorsPostgresqlOnIsTooOld, version.Major, version.Minor, target.Host, target.Port, minimum, tested),
             UpgradeHint(),
             null);
     }
@@ -86,54 +86,54 @@ public static class DatabaseErrors
     {
         if (OperatingSystem.IsWindows())
         {
-            return "On Windows: open Services (services.msc) and start the 'postgresql-x64-<version>' service, or install PostgreSQL from postgresql.org.";
+            return Loc.T(HostStr.HostDatabaseErrorsOnWindowsOpenServicesServices);
         }
 
         if (OperatingSystem.IsMacOS())
         {
-            return "On macOS: start Postgres.app, or run 'brew services start postgresql@16' if you installed it with Homebrew.";
+            return Loc.T(HostStr.HostDatabaseErrorsOnMacosStartPostgresApp);
         }
 
-        return "On Linux: run 'sudo systemctl start postgresql' (and 'sudo systemctl enable postgresql' to start it at boot), or install it with your package manager.";
+        return Loc.T(HostStr.HostDatabaseErrorsOnLinuxRunSudoSystemctl);
     }
 
     public static string UpgradeHint()
     {
         if (OperatingSystem.IsWindows())
         {
-            return "Install a newer PostgreSQL from postgresql.org. It can run next to the old one on another port.";
+            return Loc.T(HostStr.HostDatabaseErrorsInstallANewerPostgresqlFrom);
         }
 
         if (OperatingSystem.IsMacOS())
         {
-            return "Run 'brew install postgresql@16', then use its port.";
+            return Loc.T(HostStr.HostDatabaseErrorsRunBrewInstallPostgresqlThen);
         }
 
-        return "Install a newer package, for example 'sudo apt install postgresql-16', then use its port.";
+        return Loc.T(HostStr.HostDatabaseErrorsInstallANewerPackageFor);
     }
 
     private static DatabaseException TimedOut(string where, Exception error) =>
-        new(DatabaseProblem.TimedOut, $"Connecting to {where} timed out. A firewall may be blocking the port, or the host is down.", null, error);
+        new(DatabaseProblem.TimedOut, Loc.F(HostStr.HostDatabaseErrorsConnectingToTimedOutA, where), null, error);
 
     private static string PasswordHint()
     {
         if (OperatingSystem.IsWindows())
         {
-            return "For the 'postgres' login this is the password you chose in the PostgreSQL installer.";
+            return Loc.T(HostStr.HostDatabaseErrorsForThePostgresLoginThis);
         }
 
         if (OperatingSystem.IsMacOS())
         {
-            return "Try 'psql -U postgres' to check the login. Homebrew installs often have no password: leave the field empty.";
+            return Loc.T(HostStr.HostDatabaseErrorsTryPsqlUPostgresTo);
         }
 
-        return "Check that you can log in with 'sudo -u postgres psql', then set a password there with \\password postgres.";
+        return Loc.T(HostStr.HostDatabaseErrorsCheckThatYouCanLog);
     }
 
     private static string AuthenticationHint() =>
         OperatingSystem.IsLinux()
-            ? "On Linux the 'postgres' login often only works through 'sudo -u postgres'. Give it a password with: sudo -u postgres psql -c \"ALTER USER postgres PASSWORD 'choose-one'\""
-            : "Check the login name, and that pg_hba.conf allows password logins from this computer.";
+            ? Loc.T(HostStr.HostDatabaseErrorsOnLinuxThePostgresLogin)
+            : Loc.T(HostStr.HostDatabaseErrorsCheckTheLoginNameAnd);
 
     private static SocketException? FindSocketError(Exception error)
     {

@@ -8,6 +8,7 @@ public sealed class GuardianActor
 
     public bool InScene(ushort mapId, ushort instanceKey) => Scenes.SceneAudience.Shares(MapId, InstanceKey, mapId, instanceKey);
     public required ulong GuardianUid { get; init; }
+    public int CharacterType { get; init; }
     public GuardianTargetMarks Marks { get; } = new();
     public GuardianCastClock Clock { get; } = new();
     public GuardianAutoDefense Defense { get; } = new();

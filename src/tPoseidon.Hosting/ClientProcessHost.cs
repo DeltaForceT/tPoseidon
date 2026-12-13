@@ -29,7 +29,7 @@ public sealed class SystemClientProcessRunner : IClientProcessRunner
         }
         catch (Win32Exception ex)
         {
-            throw new HostingException($"{executable} could not be started: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientProcessHostCouldNotBeStarted, executable, ex.Message), ex);
         }
     }
 
@@ -51,12 +51,12 @@ public sealed class SystemClientProcessRunner : IClientProcessRunner
         info.RedirectStandardError = logged;
         try
         {
-            var process = Process.Start(info) ?? throw new HostingException("The game client did not start.");
+            var process = Process.Start(info) ?? throw new HostingException(Loc.T(HostStr.HostClientProcessHostTheGameClientDidNot));
             return new SystemClientProcess(process, command.LogFile);
         }
         catch (Win32Exception ex)
         {
-            throw new HostingException($"The game client could not be started: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientProcessHostTheGameClientCouldNot, ex.Message), ex);
         }
     }
 
@@ -104,4 +104,7 @@ public sealed class SystemClientProcessRunner : IClientProcessRunner
     }
 }
 
-public sealed record ClientLaunch(string Target, Task<string?> Closed);
+public sealed record ClientLaunch(string Target, Task<string?> Closed)
+{
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}

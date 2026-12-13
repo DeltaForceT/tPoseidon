@@ -35,7 +35,9 @@ public static class LibConfigDatDecryptor
         return DecryptBody(file[1..], key);
     }
 
-    public static byte[] DecryptBody(ReadOnlySpan<byte> ciphertext, string key)
+    public static byte[] DecryptBody(ReadOnlySpan<byte> ciphertext, string key) => StripNulBytes(DecryptBlocks(ciphertext, key));
+
+    public static byte[] DecryptBlocks(ReadOnlySpan<byte> ciphertext, string key)
     {
         ArgumentException.ThrowIfNullOrEmpty(key);
         var keyBytes = Encoding.ASCII.GetBytes(key);
@@ -63,7 +65,7 @@ public static class LibConfigDatDecryptor
             DecryptBlock(input.AsSpan(off, 8), output.AsSpan(off, 8), keyWords);
         }
 
-        return StripNulBytes(output);
+        return output;
     }
 
     private static bool LooksLikePlaintextXml(ReadOnlySpan<byte> file)

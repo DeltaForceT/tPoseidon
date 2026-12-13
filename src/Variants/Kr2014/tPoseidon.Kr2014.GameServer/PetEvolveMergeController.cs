@@ -108,8 +108,8 @@ internal sealed class PetEvolveMergeController
             EquipUpgradeOperations.Take(material, (ushort)row.CatalystCount),
             EquipUpgradeOperations.Delete(pet),
         };
-        if (await ApplyAsync(player, character.CharacterId, rows, Opcode.S2C_PET_EVOLVE_REFUSED, PetEvolveRules.Failed).ConfigureAwait(false) is not { } applied) return;
-        Store(player, applied, evolved, pet.ItemUid);
+        if (await ApplyAsync(player, character.CharacterId, rows, evolved, Opcode.S2C_PET_EVOLVE_REFUSED, PetEvolveRules.Failed).ConfigureAwait(false) is not { } applied) return;
+        Forget(player, applied);
         await SendAsync(player, Opcode.S2C_PET_EVOLVE_RESULT, PetLevelUpFrames.Result(EquipUpgradeOperations.ToBagWithProperties(applied.Items, evolved))).ConfigureAwait(false);
         Log(player, $"pet {pet.ItemIndex} evolved into {row.ResultId} with {row.CatalystCount} x {row.CatalystItemId}");
     }
@@ -168,8 +168,8 @@ internal sealed class PetEvolveMergeController
             EquipUpgradeOperations.Delete(first),
             EquipUpgradeOperations.Delete(second),
         };
-        if (await ApplyAsync(player, character.CharacterId, rows, Opcode.S2C_PET_MERGE_REFUSED, PetMergeRules.Failed).ConfigureAwait(false) is not { } applied) return;
-        Store(player, applied, merged, first.ItemUid, second.ItemUid);
+        if (await ApplyAsync(player, character.CharacterId, rows, merged, Opcode.S2C_PET_MERGE_REFUSED, PetMergeRules.Failed).ConfigureAwait(false) is not { } applied) return;
+        Forget(player, applied);
         await _timedGrants.AnnounceAsync(player, applied).ConfigureAwait(false);
         await SendAsync(player, Opcode.S2C_PET_MERGE_RESULT, PetLevelUpFrames.Result(EquipUpgradeOperations.ToBagWithProperties(applied.Items, merged))).ConfigureAwait(false);
         Log(player, $"pets 0x{first.ItemUid:X} and 0x{second.ItemUid:X} merged (grade {grade})");
@@ -191,13 +191,13 @@ internal sealed class PetEvolveMergeController
         return bagWeight + created.Weight <= player.PlayerMaxWt;
     }
 
-    private async Task<EquipStatusUpgradeResult?> ApplyAsync(InGameSessionState player, ulong characterId, List<EquipUpgradeItem> rows, Opcode refusal, ushort code)
+    private async Task<EquipStatusUpgradeResult?> ApplyAsync(InGameSessionState player, ulong characterId, List<EquipUpgradeItem> rows, IReadOnlyList<ItemProperty> properties, Opcode refusal, ushort code)
     {
         player.UpgradeBusy = true;
         EquipStatusUpgradeResult applied;
         try
         {
-            applied = await _master.ApplyAsync(new EquipStatusUpgrade(characterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            applied = await _master.ApplyAsync(new EquipStatusUpgrade(characterId, 0, _bagCapacity, rows, [ItemPropertyWrite.ForInserted(rows.FindIndex(row => row.Action == EquipUpgradeAction.Insert), properties.Take(ItemPropertyTypes.MaxStored).ToList())]), default).ConfigureAwait(false);
         }
         finally
         {
@@ -208,11 +208,8 @@ internal sealed class PetEvolveMergeController
         return null;
     }
 
-    private void Store(InGameSessionState player, EquipStatusUpgradeResult applied, IReadOnlyList<ItemProperty> properties, params ulong[] removed)
+    private static void Forget(InGameSessionState player, EquipStatusUpgradeResult applied)
     {
-        var created = applied.Items.First(item => item.Action == EquipUpgradeAction.Insert);
-        _properties.Replace(created.ItemUid, properties.Take(ItemPropertyTypes.MaxStored).ToList());
-        foreach (var uid in removed) _properties.Delete(uid);
         foreach (var gone in applied.Items.Where(item => item.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(gone.ItemUid);
     }
 

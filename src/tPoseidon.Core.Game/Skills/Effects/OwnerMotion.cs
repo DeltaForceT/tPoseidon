@@ -10,4 +10,10 @@ public static class OwnerMotion
         }
         return false;
     }
+
+    public static bool IsCarried(IEnumerable<SkillEffect> effects)
+    {
+        ArgumentNullException.ThrowIfNull(effects);
+        return effects.Any(effect => effect.IsApplied && effect.Kind.Periodic is SkillPeriodicHit.DashArrival or SkillPeriodicHit.FlashArrival);
+    }
 }

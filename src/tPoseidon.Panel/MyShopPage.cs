@@ -11,21 +11,26 @@ public sealed class MyShopPage : StackPanel
 {
     private readonly MyShopModel _model;
     private readonly ListBox _list = new() { MinHeight = 120, MaxHeight = 260, Background = Tokens.Surface0 };
-    private readonly TextBox _code = GmKit.Box("Number", 90);
-    private readonly TextBox _name = GmKit.Box("Name players see", 240);
-    private readonly TextBox _description = GmKit.Box("Description", 360);
-    private readonly TextBox _items = GmKit.Box("38001, 64321x2", 300);
-    private readonly TextBox _price = GmKit.Box("Cash", 90);
-    private readonly TextBox _hours = GmKit.Box("0 for permanent", 120, "0");
-    private readonly CheckBox _camp = new() { Content = "My Camp item", VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _save = GmKit.Plain("Save goods", primary: true);
-    private readonly Button _remove = GmKit.Plain("Remove the goods");
-    private readonly Button _toggle = GmKit.Plain("Put on or take off sale");
-    private readonly Button _refresh = GmKit.Plain("Load again");
-    private readonly Button _build = GmKit.Plain("Build the client file", primary: true);
+    private readonly TextBox _code = GmKit.Box(Loc.T(Str.MyShopPageNumber), 90);
+    private readonly TextBox _name = GmKit.Box(Loc.T(Str.LauncherWizardWindowNamePlayersSee), 240);
+    private readonly TextBox _description = GmKit.Box(Loc.T(Str.MyShopPageDescription), 360);
+    private readonly TextBox _items = GmKit.Box(Loc.T(Str.MyShopPageX2), 300);
+    private readonly TextBox _price = GmKit.Box(Loc.T(Str.MyShopPageCash), 90);
+    private readonly TextBox _hours = GmKit.Box(Loc.T(Str.MyShopPageForPermanent), 120, "0");
+    private readonly CheckBox _camp = new() { Content = Loc.T(Str.MyShopPageMyCampItem), VerticalAlignment = VerticalAlignment.Center };
+    private readonly CheckBox _onSale = new() { Content = Loc.T(Str.MyShopPageOnSale), IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _save = GmKit.Plain(Loc.T(Str.MyShopPageSaveGoods));
+    private readonly Button _saveSell = GmKit.Plain(Loc.T(Str.MyShopPageSaveAndPutOnSale), primary: true);
+    private readonly TextBlock _emptyHint = new() { Text = Loc.T(Str.MyShopPageNothingIsOnSaleYet), Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
+    private readonly MyShopCatalogView _catalog;
+    private readonly MyShopItemPicker _itemPicker;
+    private readonly Button _remove = GmKit.Plain(Loc.T(Str.MyShopPageRemoveTheGoods));
+    private readonly Button _toggle = GmKit.Plain(Loc.T(Str.MyShopPagePutOnOrTakeOff));
+    private readonly Button _refresh = GmKit.Plain(Loc.T(Str.MyShopPageLoadAgain));
+    private readonly Button _build = GmKit.Plain(Loc.T(Str.MyShopPageBuildTheClientFile), primary: true);
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Foreground = Tokens.TextSecondary };
-    private readonly Button _saveLayout = GmKit.Plain("Save the layout");
-    private readonly Button _resetLayout = GmKit.Plain("Back to the database order");
+    private readonly Button _saveLayout = GmKit.Plain(Loc.T(Str.MyShopPageSaveTheLayout));
+    private readonly Button _resetLayout = GmKit.Plain(Loc.T(Str.MyShopPageBackToTheDatabaseOrder));
     private readonly MyShopWindowPreview _preview;
     private readonly Func<ClientArtLibrary?> _library;
     private bool _refreshing;
@@ -37,28 +42,33 @@ public sealed class MyShopPage : StackPanel
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _library = library ?? (() => null);
         _preview = new MyShopWindowPreview(_model, _library);
+        _catalog = new MyShopCatalogView(_model, _library);
+        _itemPicker = new MyShopItemPicker(_model, _library);
         _list.ItemTemplate = new FuncDataTemplate<MyShopRow>((row, _) => row is null ? new Avalonia.Controls.Panel() : GoodsLine(row), false);
         Spacing = 10;
-        Children.Add(new TextBlock { Text = "The goods players buy with cash in the My Shop window. They live in the database, so the database must run. After a change, build the client file and publish the launcher update so players see it.", Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap });
+        Children.Add(new TextBlock { Text = Loc.T(Str.MyShopPageTheGoodsPlayersBuyWith), Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap });
+        Children.Add(GmKit.Section(Loc.T(Str.MyShopPickerTitle), Loc.T(Str.MyShopPickerHint), _catalog));
         Children.Add(GmKit.Section(
-            "Goods in the My Shop",
+            Loc.T(Str.MyShopPageGoodsInTheMyShop),
             null,
+            _emptyHint,
             new Border { Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = _list },
             GmKit.Line(_toggle, _remove, _refresh)));
         Children.Add(GmKit.Section(
-            "The My Shop window",
-            "How the goods sit in the game's My Shop window: the group, the tab and the sub-tab, and the order inside them. Drag a goods onto another goods to put it there, hold Ctrl to swap the two, or drop it on a tab or sub-tab button to move it there. Save the layout, then build the client file so players see it. The layout is kept in the server data folder, not in the database. Only the goods in this list can be moved; the goods of the client's own file keep their places. Where the client sorts a tab by itself, its own sort wins.",
+            Loc.T(Str.MyShopPageTheMyShopWindow),
+            Loc.T(Str.MyShopPageHowTheGoodsSitIn),
             _preview,
             GmKit.Line(_saveLayout, _resetLayout)));
         Children.Add(GmKit.Section(
-            "Add or change goods",
-            "A goods code that already exists is changed. Items are item numbers, with an optional count (x2) and class (@1 normal, @2 shop item).",
-            GmKit.Line(GmKit.Field("Goods code", _code), GmKit.Field("Name", _name), GmKit.Field("Description", _description)),
-            GmKit.Line(GmKit.Field("Items", _items), GmKit.Field("Price in cash", _price), GmKit.Field("Hours (0 permanent)", _hours), _camp),
-            GmKit.Line(_save)));
+            Loc.T(Str.MyShopPageAddOrChangeGoods),
+            Loc.T(Str.MyShopPageAGoodsCodeThatAlready),
+            GmKit.Line(GmKit.Field(Loc.T(Str.MyShopPageGoodsCode), _code), GmKit.Field(Loc.T(Str.GmBlocksPageName), _name), GmKit.Field(Loc.T(Str.MyShopPageDescription), _description)),
+            GmKit.Line(GmKit.Field(Loc.T(Str.MyShopPageItems), _items), GmKit.Field(Loc.T(Str.MyShopPagePriceInCash), _price), GmKit.Field(Loc.T(Str.MyShopPageHoursPermanent), _hours), _camp, _onSale),
+            GmKit.Line(_saveSell, _save)));
+        Children.Add(GmKit.Section(Loc.T(Str.MyShopItemPickerTitle), Loc.T(Str.MyShopItemPickerHint), _itemPicker));
         Children.Add(GmKit.Section(
-            "Client file",
-            "Builds data\\libcmgds.dat from the client's own file and the goods on sale, into the updates folder.",
+            Loc.T(Str.MyShopPageClientFile),
+            Loc.T(Str.MyShopPageBuildsDataLibcmgdsDatFrom),
             GmKit.Line(_build)));
         Children.Add(_status);
         Wire();
@@ -92,6 +102,16 @@ public sealed class MyShopPage : StackPanel
 
     public Button SaveButton => _save;
 
+    public Button SaveSellButton => _saveSell;
+
+    public CheckBox OnSaleBox => _onSale;
+
+    public TextBlock EmptyHint => _emptyHint;
+
+    public MyShopCatalogView Catalog => _catalog;
+
+    public MyShopItemPicker ItemPicker => _itemPicker;
+
     public Button RemoveButton => _remove;
 
     public Button ToggleButton => _toggle;
@@ -112,6 +132,11 @@ public sealed class MyShopPage : StackPanel
             }
         };
         _save.Click += (_, _) => Act(_model.SaveGoods);
+        _saveSell.Click += (_, _) =>
+        {
+            _onSale.IsChecked = true;
+            Act(_model.SaveGoodsAndBuild);
+        };
         _remove.Click += (_, _) => _model.RemoveGoods();
         _toggle.Click += (_, _) => _model.ToggleSale();
         _refresh.Click += (_, _) => _model.Refresh();
@@ -137,6 +162,7 @@ public sealed class MyShopPage : StackPanel
         _model.PriceText = _price.Text ?? string.Empty;
         _model.HoursText = _hours.Text ?? string.Empty;
         _model.CampCategory = _camp.IsChecked == true;
+        _model.OnSaleChecked = _onSale.IsChecked == true;
         action();
     }
 
@@ -162,7 +188,10 @@ public sealed class MyShopPage : StackPanel
                 _price.Text = _model.PriceText;
                 _hours.Text = _model.HoursText;
                 _camp.IsChecked = _model.CampCategory;
+                _onSale.IsChecked = _model.OnSaleChecked;
             }
+
+            _emptyHint.IsVisible = _model.Goods.Count == 0;
 
             _status.Text = _model.Status;
             _saveLayout.IsEnabled = _model.CanArrange && _model.LayoutDirty;

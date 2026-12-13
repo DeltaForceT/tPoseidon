@@ -30,6 +30,7 @@ public static class SupportSkills
     public const string HpRestoreColumn = "fHPRestoreRatio";
     public const string MpRestoreColumn = "fMpRestoreRatio";
     public const string ExpRestoreColumn = "fExpRestoreRatio";
+    public const string TmRestoreColumn = "fTmxpRestoreRatio";
     public const string CleansedColumnPrefix = "ESAction";
 
     private const double FirstAidShare = 0.5;

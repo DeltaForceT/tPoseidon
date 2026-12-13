@@ -11,7 +11,8 @@ public sealed class TranslationOverrides
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly TranslationOverrides Empty = new(
-        new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal));
+        new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.Ordinal),
+        useFallback: false);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -19,15 +20,30 @@ public sealed class TranslationOverrides
         AllowTrailingCommas = true,
     };
 
+    private static readonly (string Table, string Row, string Field, string Value)[] ShippedCells =
+    [
+        ("WordStrings", "Word_Answer", "String", "Correct Answer"),
+    ];
+
+    private const string FallbackResourceName = "FallbackTranslations.json";
+
+    private static readonly Lazy<Dictionary<string, Dictionary<string, Dictionary<string, string>>>> Fallback =
+        new(LoadFallback);
+
     private readonly IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> _byTable;
+    private readonly bool _useFallback;
 
     private TranslationOverrides(
-        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> byTable)
+        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> byTable,
+        bool useFallback = true)
     {
         _byTable = byTable;
+        _useFallback = useFallback;
     }
 
     public static TranslationOverrides None => Empty;
+
+    public static int ShippedCellCount => ShippedCells.Length;
 
     public int OverriddenCellCount
     {
@@ -61,61 +77,101 @@ public sealed class TranslationOverrides
 
     private static TranslationOverrides Load(string jsonPath)
     {
-        if (!File.Exists(jsonPath))
-        {
-            return Empty;
-        }
-
-        using var stream = File.OpenRead(jsonPath);
-
-        var parsed = JsonSerializer.Deserialize<
-            Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(stream, JsonOptions);
-
-        if (parsed is null || parsed.Count == 0)
-        {
-            return Empty;
-        }
-
         var byTable = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(
             StringComparer.Ordinal);
 
+        foreach (var (table, row, field, value) in ShippedCells)
+        {
+            Put(byTable, table, row, field, value);
+        }
+
+        if (File.Exists(jsonPath))
+        {
+            using var stream = File.OpenRead(jsonPath);
+
+            var parsed = JsonSerializer.Deserialize<
+                Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(stream, JsonOptions);
+
+            if (parsed is not null)
+            {
+                MergeFile(byTable, parsed);
+            }
+        }
+
+        return new TranslationOverrides(byTable);
+    }
+
+    private static Dictionary<string, Dictionary<string, Dictionary<string, string>>> LoadFallback()
+    {
+        using var stream = typeof(TranslationOverrides).Assembly.GetManifestResourceStream(FallbackResourceName)
+            ?? throw new InvalidOperationException($"Embedded resource {FallbackResourceName} is missing.");
+
+        return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, string>>>>(stream, JsonOptions)
+            ?? throw new InvalidOperationException($"Embedded resource {FallbackResourceName} is empty.");
+    }
+
+    private static bool HasHangul(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c is >= '\uAC00' and <= '\uD7A3' or >= '\u3130' and <= '\u318F')
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Put(
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>> byTable,
+        string table,
+        string row,
+        string field,
+        string value)
+    {
+        if (!byTable.TryGetValue(table, out var rows))
+        {
+            rows = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            byTable[table] = rows;
+        }
+
+        if (!rows.TryGetValue(row, out var fields))
+        {
+            fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            rows[row] = fields;
+        }
+
+        fields[field] = value;
+    }
+
+    private static void MergeFile(
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>> byTable,
+        Dictionary<string, Dictionary<string, Dictionary<string, string>>> parsed)
+    {
         foreach (var (table, rows) in parsed)
         {
-            if (rows is null || rows.Count == 0)
+            if (rows is null)
             {
                 continue;
             }
 
-            var rowMap = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
             foreach (var (rowKey, fields) in rows)
             {
-                if (fields is null || fields.Count == 0)
+                if (fields is null)
                 {
                     continue;
                 }
 
-                var fieldMap = new Dictionary<string, string>(fields.Count, StringComparer.Ordinal);
                 foreach (var (field, value) in fields)
                 {
                     if (value is not null)
                     {
-                        fieldMap[field] = value;
+                        Put(byTable, table, rowKey, field, value);
                     }
                 }
-
-                if (fieldMap.Count > 0)
-                {
-                    rowMap[rowKey] = fieldMap;
-                }
-            }
-
-            if (rowMap.Count > 0)
-            {
-                byTable[table] = rowMap;
             }
         }
-
-        return byTable.Count == 0 ? Empty : new TranslationOverrides(byTable);
     }
 
     public string Apply(string tableName, string rowKey, string fieldName, string sourceValue)
@@ -125,14 +181,32 @@ public sealed class TranslationOverrides
             return sourceValue;
         }
 
-        if (_byTable.TryGetValue(tableName, out var rows)
-            && rows.TryGetValue(rowKey, out var fields)
-            && fields.TryGetValue(fieldName, out var translated))
+        if (TryFind(_byTable, tableName, rowKey, fieldName, out var translated))
         {
             return translated;
         }
 
+        if (_useFallback
+            && HasHangul(sourceValue)
+            && TryFind(Fallback.Value, tableName, rowKey, fieldName, out var fallback))
+        {
+            return fallback;
+        }
+
         return sourceValue;
+    }
+
+    private static bool TryFind(
+        IReadOnlyDictionary<string, Dictionary<string, Dictionary<string, string>>> byTable,
+        string tableName,
+        string rowKey,
+        string fieldName,
+        out string value)
+    {
+        value = string.Empty;
+        return byTable.TryGetValue(tableName, out var rows)
+            && rows.TryGetValue(rowKey, out var fields)
+            && fields.TryGetValue(fieldName, out value!);
     }
 
     public string Apply(string tableName, int rowId, string fieldName, string sourceValue)

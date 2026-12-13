@@ -22,8 +22,10 @@ public sealed record ChatCommandHelp(string Name, string Keyword, string Argumen
 
 public sealed class GameCatalog
 {
-    private GameCatalog(string? source, string? problem, ItemNames items, IReadOnlyList<CatalogMonster> monsters, IReadOnlyList<CatalogNpc> npcs, IReadOnlyList<CatalogMap> maps, IReadOnlyList<CatalogSkill> skills, IReadOnlyList<MyCampItemEntry> campItems, Func<IReadOnlyDictionary<string, string>>? words = null, Func<IReadOnlyDictionary<int, DrillParamEntry>>? drills = null, Func<CharacterTypeNames>? characterTypes = null, Func<IReadOnlyDictionary<int, int>>? timerMinutes = null)
+    private GameCatalog(string? source, string? problem, ItemNames items, IReadOnlyList<CatalogMonster> monsters, IReadOnlyList<CatalogNpc> npcs, IReadOnlyList<CatalogMap> maps, IReadOnlyList<CatalogSkill> skills, IReadOnlyList<MyCampItemEntry> campItems, Func<IReadOnlyDictionary<string, string>>? words = null, Func<IReadOnlyDictionary<int, DrillParamEntry>>? drills = null, Func<CharacterTypeNames>? characterTypes = null, Func<IReadOnlyDictionary<int, int>>? timerMinutes = null, IReadOnlyDictionary<int, string>? characterFiles = null, IReadOnlyDictionary<int, string>? characterNames = null)
     {
+        CharacterNames = characterNames ?? new Dictionary<int, string>();
+        _characterFiles = characterFiles ?? new Dictionary<int, string>();
         _words = new Lazy<IReadOnlyDictionary<string, string>>(words ?? (() => new Dictionary<string, string>()));
         _characterTypes = new Lazy<CharacterTypeNames>(characterTypes ?? (() => CharacterTypeNames.Empty));
         _timerMinutes = new Lazy<IReadOnlyDictionary<int, int>>(timerMinutes ?? (() => new Dictionary<int, int>()));
@@ -41,7 +43,9 @@ public sealed class GameCatalog
         ChatCommands = GameMasterChat.Commands.Select(command => new ChatCommandHelp(command.Name, command.Keyword, command.Arguments, command.Description)).ToList();
     }
 
+    private const string NpcPictures = @"data\npc\";
     private readonly Dictionary<int, CatalogMap> _mapsById;
+    private readonly IReadOnlyDictionary<int, string> _characterFiles;
     private readonly Lazy<IReadOnlyDictionary<string, string>> _words;
     private readonly Lazy<IReadOnlyDictionary<int, DrillParamEntry>> _drills;
     private readonly Lazy<CharacterTypeNames> _characterTypes;
@@ -56,6 +60,10 @@ public sealed class GameCatalog
     public IReadOnlyList<CatalogMonster> Monsters { get; }
 
     public IReadOnlyList<CatalogNpc> Npcs { get; }
+
+    public IReadOnlyDictionary<int, string> CharacterNames { get; }
+
+    public bool IsNpcPicture(int type) => _characterFiles.GetValueOrDefault(type, string.Empty).Replace('/', '\\').StartsWith(NpcPictures, StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyList<CatalogMap> Maps { get; }
 
@@ -73,18 +81,21 @@ public sealed class GameCatalog
         ArgumentNullException.ThrowIfNull(settings);
         var libconfig = ServerClientData.LibConfigOrClient(settings);
         return File.Exists(libconfig)
-            ? Load(libconfig)
-            : Empty($"The game data file {libconfig} was not found, so the pickers show ids only. Check the client folder in the setup.");
+            ? Load(libconfig, null, settings)
+            : Empty(Loc.F(HostStr.HostGameCatalogTheGameDataFileWas, libconfig));
     }
 
-    public static GameCatalog Load(string libconfigPath)
+    public static GameCatalog Load(string libconfigPath, InstallPaths? paths = null, HostSettings? settings = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(libconfigPath);
-        var catalog = tPoseidon.Core.DataCatalog.SharedCatalog.For(libconfigPath);
+        var catalog = tPoseidon.Hosting.Content.HostingContent.Catalog(libconfigPath, paths, settings);
         var characters = catalog.Npcs.CharacterInfo;
         var pictures = characters
             .GroupBy(entry => entry.Id)
             .ToDictionary(group => group.Key, group => group.First().FileName.Trim());
+        var names = characters
+            .GroupBy(entry => entry.Id)
+            .ToDictionary(group => group.Key, group => group.First().DisplayName.Trim());
         var monsters = catalog.Monsters.MonsterParamEx2
             .Where(entry => entry.Id >= 0 && GameMasterFrames.IsSummonableMonster((uint)entry.Id) && !string.IsNullOrWhiteSpace(entry.Name))
             .GroupBy(entry => entry.Id)
@@ -120,11 +131,13 @@ public sealed class GameCatalog
             .Select(group => group.First())
             .OrderBy(entry => entry.Id)
             .ToList();
-        return new GameCatalog(libconfigPath, null, catalog.Items.ToItemNames(), monsters, npcs, maps, skills, campItems, () => catalog.Texts.WordStrings, () => catalog.WorldSystems.DrillTables.Drills, () => catalog.Texts.CharacterTypes, () => catalog.ItemSystems.GeneralTimerItems);
+        return new GameCatalog(libconfigPath, null, catalog.Items.ToItemNames(), monsters, npcs, maps, skills, campItems, () => catalog.Texts.WordStrings, () => catalog.WorldSystems.DrillTables.Drills, () => catalog.Texts.CharacterTypes, () => catalog.ItemSystems.GeneralTimerItems, pictures, names);
     }
 
     public ItemDetails DescribeItem(ItemName item) =>
         ItemDetailBuilder.Build(item, new ItemDetailData(_words.Value, _drills.Value, _characterTypes.Value, _timerMinutes.Value));
+
+    public string CharacterFile(int characterType) => _characterFiles.GetValueOrDefault(characterType, string.Empty);
 
     public string? MapName(int id) => _mapsById.GetValueOrDefault(id)?.Name;
 

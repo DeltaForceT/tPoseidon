@@ -19,6 +19,7 @@ public static class Program
             return swapped == SwapResult.Failed ? 1 : 0;
         }
 
+        Loc.SetLanguage(Loc.Resolve(Environment.GetEnvironmentVariable("TPOSEIDON_LANG")));
         AppDomain.CurrentDomain.UnhandledException += (_, e) => WriteCrash(e.ExceptionObject);
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return 0;

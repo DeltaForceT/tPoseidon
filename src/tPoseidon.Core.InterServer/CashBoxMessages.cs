@@ -14,10 +14,18 @@ public static class CashBoxMessages
 
     public static uint DecodeList(ReadOnlySpan<byte> body) => new PacketReader(body).ReadUInt32();
 
-    public static byte[] EncodeRows(IReadOnlyList<ChargedItem> rows)
+    public static byte[] EncodeRefused(ulong characterId)
+    {
+        var w = new PacketWriter(sizeof(ulong));
+        w.WriteUInt64(characterId);
+        return w.ToArray();
+    }
+
+    public static byte[] EncodeRows(ulong characterId, IReadOnlyList<ChargedItem> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        var w = new PacketWriter(2 + rows.Count * 18);
+        var w = new PacketWriter(10 + rows.Count * 18);
+        w.WriteUInt64(characterId);
         w.WriteUInt16((ushort)Math.Min(rows.Count, ushort.MaxValue));
         foreach (var row in rows.Take(ushort.MaxValue))
         {
@@ -31,9 +39,14 @@ public static class CashBoxMessages
         return w.ToArray();
     }
 
-    public static IReadOnlyList<ChargedItem> DecodeRows(ReadOnlySpan<byte> body)
+    public static IReadOnlyList<ChargedItem> DecodeRows(ulong characterId, ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
+        var answered = r.ReadUInt64();
+        if (answered != characterId)
+        {
+            throw new InvalidDataException($"cash box list answers character 0x{answered:X}, asked for 0x{characterId:X}");
+        }
         var count = r.ReadUInt16();
         var rows = new List<ChargedItem>(count);
         for (var i = 0; i < count; i++)

@@ -1,5 +1,6 @@
 using System.Text;
 using tPoseidon.Core.Common;
+using tPoseidon.Core.Data;
 
 namespace tPoseidon.Core.Net.Packets;
 
@@ -59,6 +60,39 @@ public sealed class LoginResultPacket
         return new LoginResultPacket { Bytes = bytes };
     }
 
+    public const int HeaderBytes = 13;
+    public const int RowBytes = 0x4B;
+    public const int RowCountOffset = 12;
+    public const int RowWorldCodeOffset = 1;
+    public const int RowIslandCodeOffset = 3;
+    public const int RowWorldNameOffset = 5;
+    public const int RowIslandNameOffset = 0x26;
+    public const int RowUserMaxOffset = 0x47;
+    public const int RowUserCurOffset = 0x49;
+
+    public static LoginResultPacket Create(uint accountCode, long authcode, IReadOnlyList<LobbyWorldRow> worlds, bool privileged)
+    {
+        ArgumentNullException.ThrowIfNull(worlds);
+        var visible = worlds.Where(world => world.WorldCode != 0 && (privileged || world.Visible)).ToArray();
+        var bytes = new byte[HeaderBytes + visible.Length * RowBytes];
+        BitConverter.TryWriteBytes(bytes.AsSpan(AccountCodeOffset), accountCode);
+        BitConverter.TryWriteBytes(bytes.AsSpan(AuthcodeOffset), authcode);
+        bytes[RowCountOffset] = (byte)visible.Length;
+        for (var i = 0; i < visible.Length; i++)
+        {
+            var row = bytes.AsSpan(HeaderBytes + i * RowBytes, RowBytes);
+            var world = visible[i];
+            row[0] = (byte)(world.Active ? 1 : 0);
+            BitConverter.TryWriteBytes(row[RowWorldCodeOffset..], world.WorldCode);
+            BitConverter.TryWriteBytes(row[RowIslandCodeOffset..], world.IslandCode);
+            WriteFixedAscii(bytes, HeaderBytes + i * RowBytes + RowWorldNameOffset, NameFieldBytes, world.WorldName);
+            WriteFixedAscii(bytes, HeaderBytes + i * RowBytes + RowIslandNameOffset, NameFieldBytes, world.IslandName);
+            BitConverter.TryWriteBytes(row[RowUserMaxOffset..], world.UserMax);
+            BitConverter.TryWriteBytes(row[RowUserCurOffset..], world.UserCur);
+        }
+        return new LoginResultPacket { Bytes = bytes };
+    }
+
     private static void WriteFixedAscii(byte[] dest, int offset, int fieldBytes, string value)
     {
         var encoded = Encoding.ASCII.GetBytes(value);
@@ -73,22 +107,20 @@ public sealed class LoginResultPacket
 
     public byte[] EncodePayload()
     {
-        if (Bytes.Length != PayloadSize)
+        if (Bytes.Length < HeaderBytes || (Bytes.Length - HeaderBytes) % RowBytes != 0 || Bytes[RowCountOffset] != (Bytes.Length - HeaderBytes) / RowBytes)
         {
             throw new InvalidOperationException(
-                $"LoginResult.Bytes must be exactly {PayloadSize} bytes, got {Bytes.Length}.");
+                $"LoginResult.Bytes must be {HeaderBytes} header bytes and a row count of {RowBytes}-byte rows, got {Bytes.Length}.");
         }
-        var copy = new byte[PayloadSize];
-        Array.Copy(Bytes, copy, PayloadSize);
-        return copy;
+        return (byte[])Bytes.Clone();
     }
 
     public static LoginResultPacket DecodePayload(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length != PayloadSize)
+        if (payload.Length < HeaderBytes || (payload.Length - HeaderBytes) % RowBytes != 0 || payload[RowCountOffset] != (payload.Length - HeaderBytes) / RowBytes)
         {
             throw new InvalidPacketException(
-                $"LoginResult payload must be exactly {PayloadSize} bytes, got {payload.Length}.");
+                $"LoginResult payload must be {HeaderBytes} header bytes and a row count of {RowBytes}-byte rows, got {payload.Length}.");
         }
         return new LoginResultPacket { Bytes = payload.ToArray() };
     }

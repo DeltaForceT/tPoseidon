@@ -15,6 +15,8 @@ public sealed record CharacterInfoEntry
     public int MinAtkRange { get; init; }
     public int MaxAtkRange { get; init; }
     public int ChaseRange { get; init; }
+    public int SizeOnStop { get; init; }
+    public int SizeOnMove { get; init; }
 
         public string DisplayName
     {

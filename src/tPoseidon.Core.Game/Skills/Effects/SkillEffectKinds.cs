@@ -96,6 +96,7 @@ public enum SkillEffectTail
     ModeRadiusPoint,
     ModeRadiusPointDuration,
     RadiusOnly,
+    RadiusThenSeconds,
     ModeThenDuration,
     ModeThenPoint,
     ModeThenStrings,
@@ -132,6 +133,8 @@ public sealed record SkillEffectKind(
 
     public IReadOnlyList<int> BareBaseStats { get; init; } = Array.Empty<int>();
 
+    public bool BaseIsTotal { get; init; }
+
     public string? SetsSpeedColumn { get; init; }
 
     public string? TickColumn { get; init; }
@@ -164,6 +167,8 @@ public sealed record SkillEffectKind(
 
     public bool SilentStart { get; init; }
 
+    public int StatDelayMs { get; init; }
+
     public float SlowScale { get; init; } = 1f;
 
     public bool HalvesHits { get; init; }
@@ -176,6 +181,8 @@ public sealed record SkillEffectKind(
     public int AuraLimit { get; init; } = int.MaxValue;
 
     public bool AuraSkipsCaster { get; init; }
+
+    public bool AuraOwnerOnlyWhileMoving { get; init; }
 
     public int AuraBolsterSkill { get; init; }
 
@@ -333,6 +340,18 @@ public sealed record SkillEffectKind(
 
     public int? RequiresWornSlot { get; init; }
 
+    public bool EndsWhenSlotEmpty { get; init; }
+
+    public bool StopsOwnerAtStart { get; init; }
+
+    public bool ProvokesThenStrikes { get; init; }
+
+    public bool EndsInPkZone { get; init; }
+
+    public bool StopsOwnerWalk => StopsOwnerAtStart || MonsterSkills.StopsWalk(PlayerCondition);
+
+    public bool RefusesWithoutSlot { get; init; }
+
     public bool GmStats { get; init; }
 
     public bool EndsWithOwner { get; init; }
@@ -455,6 +474,7 @@ public static class SkillEffectKinds
     public const string IntervalColumn = "Interval";
     public const string TimeColumn = "Time";
     public const int SkunkBagDelayMs = 1100;
+    public const int FirstAnniversaryStatDelayMs = 1000;
     public const int BindMonsters = 7;
     public const int AdhesiveVictims = 4;
     public const int PrisonMagicLoss = 0x31;
@@ -601,9 +621,9 @@ public static class SkillEffectKinds
         new(1274, StatAp, SkillEffectRule.RatioOfBase, SkillEffectTail.Mode, RatioColumn, OnTarget: false),
         new(1096, StatMa, SkillEffectRule.CasterAvoid, SkillEffectTail.TargetThenMode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true },
         new(1106, StatDx, SkillEffectRule.CasterMagicHundredthAdded, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true },
-        new(1107, StatAp, SkillEffectRule.CasterMagicOverFortyNineSixteenfold, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true },
+        new(1107, StatAp, SkillEffectRule.CasterMagicOverFortyNineSixteenfold, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true, EndsWithCaster = true },
         new(1109, StatHv, SkillEffectRule.CasterDig, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true },
-        new(1110, StatDp, SkillEffectRule.OwnerDefence, SkillEffectTail.Mode, RatioColumn, OnTarget: true),
+        new(1110, StatDp, SkillEffectRule.OwnerDefence, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true, BaseIsTotal = true },
         new(1363, StatHv, SkillEffectRule.CasterAccuracy, SkillEffectTail.Mode, RatioColumn, OnTarget: true) { AggroesOnStart = true, AggroesOnEnd = true },
         new(NpcBuffer, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false),
         new(1524, StatAp, SkillEffectRule.RatioOfBase, SkillEffectTail.Duration, RatioColumn, OnTarget: false),
@@ -648,7 +668,7 @@ public static class SkillEffectKinds
         Aura(HeartBeat, HeartBeatOnMember, grantsTm: false),
         Aura(ManaFastRecover, ManaFastRecoverOnMember, grantsTm: false),
         Aura(BigShield, BigShieldOnMember, grantsTm: false) with { AuraLimit = BigShieldMembers, AuraBolsterSkill = TeamBolster },
-        Aura(CheerUp, CheerUpOnMember, grantsTm: true),
+        Aura(CheerUp, CheerUpOnMember, grantsTm: true) with { AuraOwnerOnlyWhileMoving = true },
         Aura(WhiteKnight, WhiteKnightOnMember, grantsTm: true) with { AuraSkipsCaster = true },
         Aura(GoodLuck, GoodLuckOnMember, grantsTm: true),
         Aura(HawkEye, HawkEyeOnMember, grantsTm: true),
@@ -713,7 +733,7 @@ public static class SkillEffectKinds
         },
         new(BindOnMonster, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: true)
         {
-            Holds = true, GrantsTm = false, PlayerCondition = MonsterSkills.StunnedCondition, HeldDebuff = true, AggroesOnEnd = true, FreeMotionImmune = true,
+            Holds = true, GrantsTm = false, PlayerCondition = MonsterSkills.StunnedCondition, HeldDebuff = true, FreeMotionImmune = true,
         },
         new(WinkOfCharm, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: true, SecondColumn)
         {
@@ -724,7 +744,7 @@ public static class SkillEffectKinds
             Holds = true, StrikesOnStart = true, StrikeGatesMode = true, ChanceColumn = PrisonChanceColumn,
             StrikeElement = SkillActions.WaterElement, StrikeMagicLoss = PrisonMagicLoss, StrikeAddsElement = true,
             PlayerCondition = MonsterSkills.StunnedCondition, HeldDebuff = true, Untouchable = true,
-            AggroesOnStart = true, AggroesOnStartWhenApplied = true, AggroesOnEnd = true,
+            AggroesOnStart = true, AggroesOnStartWhenApplied = true, AggroesOnEnd = true, EndsWithCaster = true, ProvokesThenStrikes = true,
         },
         new(Adhesive, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
@@ -747,7 +767,7 @@ public static class SkillEffectKinds
         new(SupportSkills.SelfCureDo, NoStat, SkillEffectRule.NoChange, SkillEffectTail.IntervalThenHeal, HealAmountColumn, OnTarget: false, TimeColumn)
         {
             Periodic = SkillPeriodicHit.HealOverTime, TickColumn = IntervalColumn, TickScale = SecondsToMs, HealColumn = HealAmountColumn,
-            CleansesFromRow = SelfCureDoCleansed,
+            CleansesFromRow = SelfCureDoCleansed, EndsWhenOwnerHit = true,
         },
         GroundHit(GroundSkills.ManaStormHit, ManaStormDelayMs, SkillActions.NoPropertyElement, 0),
         GroundHit(GroundSkills.EarthDivideHit, EarthDivideDelayMs, SkillActions.EarthElement, EarthMagicLoss),
@@ -794,11 +814,11 @@ public static class SkillEffectKinds
         },
         new(SkillRiders.PowerStun, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, SecondsColumn, OnTarget: true)
         {
-            Holds = true, HeaderClass = 1, AggroesOnStart = true, AggroesOnEnd = true, PlayerCondition = MonsterSkills.StunnedCondition, FreeMotionImmune = true,
+            Holds = true, HeaderClass = 1, AggroesOnStart = true, PlayerCondition = MonsterSkills.StunnedCondition, FreeMotionImmune = true,
         },
         new(SkillRiders.DefenseParalysis, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, SecondsColumn, OnTarget: true)
         {
-            PreventsEvade = true, HoldsInAnyMode = true, HeaderClass = 1, AggroesOnStart = true, AggroesOnEnd = true, PlayerCondition = MonsterSkills.ParalysedCondition,
+            PreventsEvade = true, HoldsInAnyMode = true, HeaderClass = 1, AggroesOnStart = true, PlayerCondition = MonsterSkills.ParalysedCondition,
         },
         new(SkillRiders.WaterNet, StatDx, SkillEffectRule.CasterMagicHundredthAdded, SkillEffectTail.Mode, RatioColumn, OnTarget: true)
         {
@@ -811,7 +831,7 @@ public static class SkillEffectKinds
         new(ObjectEffects.SharpClaw, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, ObjectEffects.ConRatioColumn, OnTarget: true)
         {
             Periodic = SkillPeriodicHit.StoredBurn, PeriodMs = ObjectEffects.SharpClawBleedMs, HeaderClass = 1, GrantsTm = false,
-            StrikeType = SkillDamage.PhysicalType,
+            StrikeType = SkillDamage.PhysicalType, AggroesOnStart = true,
         },
         new(ObjectEffects.IceCrystal, NoStat, SkillEffectRule.NoChange, SkillEffectTail.ModeThenTarget, RatioColumn, OnTarget: true)
         {
@@ -922,7 +942,7 @@ public static class SkillEffectKinds
         },
         new(FormSkills.SummonGuardian, NoStat, SkillEffectRule.NoChange, SkillEffectTail.ModeThenDuration, RatioColumn, OnTarget: false, FormSkills.SecondColumn)
         {
-            GrantsTm = false,
+            GrantsTm = false, EndsInPkZone = true,
         },
         new(KnockSkills.ChargingHit, NoStat, SkillEffectRule.NoChange, SkillEffectTail.ModeThenPoint, RatioColumn, OnTarget: true)
         {
@@ -956,7 +976,7 @@ public static class SkillEffectKinds
         },
         new(EventSkills.FirstAnniversary, StatLk, SkillEffectRule.RatioOfBase, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
-            GrantsTm = false, RequiresWornSlot = tPoseidon.Core.Data.EquipmentSlot.Drill,
+            GrantsTm = false, RequiresWornSlot = tPoseidon.Core.Data.EquipmentSlot.Drill, SilentStart = true, StatDelayMs = FirstAnniversaryStatDelayMs,
         },
         new(EventSkills.SecondAnniversary, StatLk, SkillEffectRule.RatioOfBase, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
@@ -1009,7 +1029,7 @@ public static class SkillEffectKinds
         },
         new(MonsterSkills.FluentWaist, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false, MonsterSkills.SecondsColumn)
         {
-            HeaderClass = 0, GrantsTm = false, PlayerCondition = Combat.CriticalShield.Condition,
+            HeaderClass = 0, GrantsTm = false, PlayerCondition = Combat.CriticalShield.Condition, StopsOwnerAtStart = true,
         },
         new(Combat.CriticalShield.WaistAction, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
@@ -1053,7 +1073,7 @@ public static class SkillEffectKinds
         },
         new(SkillRiders.ElectricSwordStun, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, StunTimeColumn, OnTarget: true, StunTimeColumn)
         {
-            Holds = true, HeaderClass = 1, GrantsTm = false,
+            Holds = true, HeaderClass = 1, GrantsTm = false, PlayerCondition = MonsterSkills.StunnedCondition, FreeMotionImmune = true, AggroesOnStart = true,
         },
         new(ThrowSkills.FourCardDo, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false)
         {
@@ -1067,7 +1087,7 @@ public static class SkillEffectKinds
         new(1397, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, ResistValueColumn, OnTarget: false),
         new(1398, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, ResistValueColumn, OnTarget: false),
         new(1399, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, ResistValueColumn, OnTarget: false),
-        new(1423, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false),
+        new(1423, NoStat, SkillEffectRule.NoChange, SkillEffectTail.RadiusThenSeconds, RadiusColumn, OnTarget: false),
         new(GunSkills.BreakBarrier, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: true)
         {
             BreaksBarrier = true, StripsActions = BarrierStripped,
@@ -1078,7 +1098,7 @@ public static class SkillEffectKinds
         },
         new(DarkSlow, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, DownValueColumn, OnTarget: true)
         {
-            SlowColumn = DownValueColumn, SlowScale = PercentScale, ChangesSpeed = true, LowersMoveSpeeds = true,
+            SlowColumn = DownValueColumn, SlowScale = PercentScale, ChangesSpeed = true, LowersMoveSpeeds = true, EndsWithCaster = true,
         },
         new(Berserk, StatAp, SkillEffectRule.AttackRatioMinusOne, SkillEffectTail.Empty, AttackRatioColumn, OnTarget: false)
         {
@@ -1103,7 +1123,7 @@ public static class SkillEffectKinds
         new(PowerThrow, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RatioColumn, OnTarget: false),
         new(GasMask, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false, SecondColumn)
         {
-            ResistsSkills = new[] { 4010 },
+            ResistsSkills = new[] { 4010 }, SpreadsToParty = true, SpreadRadiusColumn = RadiusColumn,
         },
         new(InsulateArmor, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false, SecondColumn)
         {
@@ -1119,7 +1139,7 @@ public static class SkillEffectKinds
         new(BloodyOath, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, MagicRatioColumn, OnTarget: false),
         new(EnergySword, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Empty, RangeAmountColumn, OnTarget: false)
         {
-            RangeColumn = RangeAmountColumn,
+            RangeColumn = RangeAmountColumn, RequiresWornSlot = tPoseidon.Core.Data.EquipmentSlot.Weapon, EndsWhenSlotEmpty = true, RefusesWithoutSlot = true,
         },
         new(Boiling, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, StressColumn, OnTarget: false, SecondColumn),
         new(ThirdEye, NoStat, SkillEffectRule.NoChange, SkillEffectTail.Mode, RatioColumn, OnTarget: false, SecondColumn),
@@ -1208,4 +1228,10 @@ public static class SkillEffectKinds
     private static readonly HashSet<int> FieldChildren = Kinds.Values.Where(kind => kind.FieldChild != 0).Select(kind => kind.FieldChild).ToHashSet();
 
     public static bool IsFieldChild(int actionId) => FieldChildren.Contains(actionId);
+
+    public static bool EngagesCasterOnStart(SkillEffectKind kind, bool applied)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        return kind.ActionId == BindOnMonster && applied || kind.AggroesOnStart && (!kind.AggroesOnStartWhenApplied || applied);
+    }
 }

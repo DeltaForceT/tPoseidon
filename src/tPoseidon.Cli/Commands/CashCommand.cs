@@ -15,31 +15,31 @@ internal static class CashCommand
         var name = commandLine.Option("account")?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            throw new CliException("Say which account: tposeidon cash --account <name> [--grant <amount>]");
+            throw new CliException(Loc.T(CliStr.CliCashCommandSayWhichAccountTposeidonCash));
         }
 
         if (settings.ShopCash != "balance")
         {
-            Console.WriteLine($"The item shop is set to '{settings.ShopCash}', so cash balances are not used. Run 'tposeidon setup --cash balance' to switch.");
+            Console.WriteLine(Loc.F(CliStr.CliCashCommandTheItemShopIsSet, settings.ShopCash));
         }
 
         using var dataSource = NpgsqlDataSource.Create(settings.Database.Connection);
         ActiveSchemaProvider.Set(settings.Database.Schema);
         var account = new PostgresAccountStore(dataSource).GetAccountByUsername(name)
-            ?? throw new CliException($"There is no account named '{name}'.");
+            ?? throw new CliException(Loc.F(CliStr.CliCashCommandThereIsNoAccountNamed, name));
         var store = new PostgresCashShopStore(dataSource);
         var grant = commandLine.Option("grant");
         if (grant is null)
         {
-            Console.WriteLine($"{account.Username}: {store.Balance(account.AccountId, settings.ShopStartingCash).ToString("N0", CultureInfo.InvariantCulture)} cash");
+            Console.WriteLine(Loc.F(CliStr.CliCashCommandCash, account.Username, store.Balance(account.AccountId, settings.ShopStartingCash).ToString("N0", CultureInfo.InvariantCulture)));
             return 0;
         }
 
         var amount = long.TryParse(grant, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
-            : throw new CliException($"'{grant}' is not an amount.");
+            : throw new CliException(Loc.F(CliStr.CliCashCommandIsNotAnAmount, grant));
         var balance = store.Grant(account.AccountId, amount, settings.ShopStartingCash, "console");
-        Console.WriteLine($"{account.Username}: now {balance.ToString("N0", CultureInfo.InvariantCulture)} cash");
+        Console.WriteLine(Loc.F(CliStr.CliCashCommandNowCash, account.Username, balance.ToString("N0", CultureInfo.InvariantCulture)));
         return 0;
     }
 }

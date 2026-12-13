@@ -10,7 +10,8 @@ public sealed class MasterContext
         DateTimeOffset bootTime,
         Action<string> log,
         IReadOnlyDictionary<string, string> expectedSiblingPasswords,
-        ZoneRoutingTable? zoneTable = null)
+        ZoneRoutingTable? zoneTable = null,
+        MasterCharacterRegistry? characters = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(resolveGameServer);
@@ -22,6 +23,7 @@ public sealed class MasterContext
         Log = log;
         ExpectedSiblingPasswords = expectedSiblingPasswords;
         ZoneTable = zoneTable;
+        Characters = characters ?? new MasterCharacterRegistry();
     }
 
     public MasterServerHost Host { get; }
@@ -30,4 +32,5 @@ public sealed class MasterContext
     public Action<string> Log { get; }
     public IReadOnlyDictionary<string, string> ExpectedSiblingPasswords { get; }
     public ZoneRoutingTable? ZoneTable { get; }
+    public MasterCharacterRegistry Characters { get; }
 }

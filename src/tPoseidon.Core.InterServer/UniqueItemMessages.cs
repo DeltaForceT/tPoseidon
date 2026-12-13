@@ -167,12 +167,16 @@ public static class UniqueItemMessages
     public static byte[] EncodeWithdrawn(IReadOnlyList<UniqueHeldItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        var w = new PacketWriter(1 + items.Count * 12);
-        w.WriteByte((byte)items.Count);
-        foreach (var item in items)
+        if (items.Count > UniqueItemRules.MaxWithdrawnPerRequest)
         {
+            throw new ArgumentOutOfRangeException(nameof(items), items.Count, "a withdraw answer holds three item slots");
+        }
+        var w = new PacketWriter(UniqueItemRules.MaxWithdrawnPerRequest * 12);
+        for (var i = 0; i < UniqueItemRules.MaxWithdrawnPerRequest; i++)
+        {
+            var item = i < items.Count ? items[i] : default;
             w.WriteUInt64(item.ItemUid);
-            w.WriteInt32(item.ItemIndex);
+            w.WriteUInt32((uint)item.ItemIndex);
         }
         return w.ToArray();
     }
@@ -180,9 +184,71 @@ public static class UniqueItemMessages
     public static IReadOnlyList<UniqueHeldItem> DecodeWithdrawn(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        var count = r.ReadByte();
-        var items = new List<UniqueHeldItem>(count);
-        for (var i = 0; i < count; i++) items.Add(new UniqueHeldItem(r.ReadUInt64(), r.ReadInt32()));
+        var items = new List<UniqueHeldItem>(UniqueItemRules.MaxWithdrawnPerRequest);
+        for (var i = 0; i < UniqueItemRules.MaxWithdrawnPerRequest; i++)
+        {
+            var item = new UniqueHeldItem(r.ReadUInt64(), (int)r.ReadUInt32());
+            if (item.ItemUid != 0) items.Add(item);
+        }
         return items;
+    }
+
+    public const int MaxWithdrawnAll = 50;
+
+    public static byte[] EncodeDutyInfoRequest(ulong charUid)
+    {
+        var w = new PacketWriter(8);
+        w.WriteUInt64(charUid);
+        return w.ToArray();
+    }
+
+    public static ulong DecodeDutyInfoRequest(ReadOnlySpan<byte> body) => new PacketReader(body).ReadUInt64();
+
+    public static byte[] EncodeDutyInfo(ulong charUid, UniqueCharDutyInfo info, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        var w = new PacketWriter(40);
+        w.WriteUInt64(charUid);
+        w.WriteUInt32((uint)Math.Max((short)0, info.BossMonMedalCount));
+        w.WriteUInt32((uint)Math.Max((short)0, info.UniqueItemCount));
+        w.WriteInt64((info.DutyEndAt ?? DateTimeOffset.UnixEpoch).ToFileTime());
+        w.WriteInt64(now.ToFileTime());
+        return w.ToArray();
+    }
+
+    public static (ulong CharUid, uint BossCount, uint ItemCount, long ExpireFileTime, long NowFileTime) DecodeDutyInfo(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        return (r.ReadUInt64(), r.ReadUInt32(), r.ReadUInt32(), r.ReadInt64(), r.ReadInt64());
+    }
+
+    public static byte[] EncodeWithdrawAll(ulong charUid, IReadOnlyList<UniqueWithdrawnItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var shown = items.Take(MaxWithdrawnAll).ToList();
+        var w = new PacketWriter(9 + shown.Count * 17);
+        w.WriteUInt64(charUid);
+        w.WriteByte((byte)shown.Count);
+        foreach (var item in shown)
+        {
+            w.WriteUInt64(item.ItemUid);
+            w.WriteInt32(item.ItemIndex);
+            w.WriteByte(item.ItemClass);
+            w.WriteByte(item.ItemSlot);
+            w.WriteByte(item.RefineType);
+            w.WriteByte(item.RefineLevel);
+            w.WriteByte(item.RefineState);
+        }
+        return w.ToArray();
+    }
+
+    public static (ulong CharUid, IReadOnlyList<UniqueWithdrawnItem> Items) DecodeWithdrawAll(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        var charUid = r.ReadUInt64();
+        var count = r.ReadByte();
+        var items = new List<UniqueWithdrawnItem>(count);
+        for (var i = 0; i < count; i++) items.Add(new UniqueWithdrawnItem(r.ReadUInt64(), r.ReadInt32(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte()));
+        return (charUid, items);
     }
 }

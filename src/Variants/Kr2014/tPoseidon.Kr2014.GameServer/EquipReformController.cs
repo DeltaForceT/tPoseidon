@@ -19,6 +19,7 @@ internal sealed class EquipReformController
     private readonly IItemPropertyStore _properties;
     private readonly int _bagCapacity;
     private readonly string _logTag;
+    private readonly Func<InGameSessionState, bool> _stateMaskSet;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
@@ -31,7 +32,8 @@ internal sealed class EquipReformController
         IItemParamLookup catalog,
         IItemPropertyStore properties,
         int bagCapacity,
-        string logTag)
+        string logTag,
+        Func<InGameSessionState, bool> stateMaskSet)
     {
         _master = master ?? throw new ArgumentNullException(nameof(master));
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
@@ -42,6 +44,7 @@ internal sealed class EquipReformController
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _bagCapacity = bagCapacity;
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
+        _stateMaskSet = stateMaskSet ?? throw new ArgumentNullException(nameof(stateMaskSet));
     }
 
     public async Task<int> OpenAsync(InGameSessionState player, int window)
@@ -177,6 +180,11 @@ internal sealed class EquipReformController
         if (player.Upgrade != UpgradeWindow.ReformReset || player.UpgradeBusy || player.Character is not { } character || player.Stats is not { } stats)
         {
             await RefuseAsync(player, EquipReformRules.Failed, "reset window not open or busy").ConfigureAwait(false);
+            return;
+        }
+        if (_stateMaskSet(player))
+        {
+            await RefuseAsync(player, EquipReformRules.Failed, "the player state mask is set").ConfigureAwait(false);
             return;
         }
         if (!EquipReformFrames.TryReadResetRequest(payload.Span, out var request))

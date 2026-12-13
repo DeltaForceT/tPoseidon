@@ -88,6 +88,7 @@ public sealed partial class ItemUseService
         {
             foreach (var timed in timedGrants) await announce(TimedItemPeriods.Registered([timed]), ct).ConfigureAwait(false);
         }
+        _player.PresentBoxOpened?.Invoke();
         await SendAsync(Opcode.S2C_KEYBOX_CLOSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
         await SendAsync(Opcode.S2C_KEYBOX_RESULT, KeyBoxFrames.Results(operations), ct).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} {_remote()}   key box {openedBox.Item.ItemIndex} opened with present {choice.PresentId}: {string.Join(", ", grants.Select(grant => $"{grant.ItemId} x{grant.Count}"))}");

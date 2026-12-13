@@ -8,6 +8,8 @@ public interface ISafetyPasswordStore
 
     bool SetLockFlag(uint accountId, byte lockFlag);
 
+    bool SetLockLimit(uint accountId, byte lockLimitBitmask);
+
     bool Delete(uint accountId);
 
     void AppendLog(SafetyPasswordLogEntry entry);

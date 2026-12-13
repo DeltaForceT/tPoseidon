@@ -15,9 +15,9 @@ public sealed class UpdateStrip : Border
     private readonly Window _owner;
     private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _detail = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap, FontSize = Tokens.FontSizeCaption };
-    private readonly Button _now = new() { Content = "Update now", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Button _later = new() { Content = "Later", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Button _stop = new() { Content = "Cancel update", Height = 28, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _now = new() { Content = Loc.T(Str.UpdateStripUpdateNow), Height = 22, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _later = new() { Content = Loc.T(Str.UpdateStripLater), Height = 22, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _stop = new() { Content = Loc.T(Str.UpdateStripCancelUpdate), Height = 22, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
 
     public UpdateStrip(PanelUpdater updater, PanelHost host, Window owner)
     {
@@ -65,14 +65,14 @@ public sealed class UpdateStrip : Border
 
         if (running)
         {
-            _title.Text = _updater.Status ?? "Updating...";
+            _title.Text = _updater.Status ?? Loc.T(Str.UpdateStripUpdating);
             _detail.Text = "";
         }
         else if (_updater.Offer is { } offer)
         {
-            _title.Text = $"tPoseidon {offer.Version} is available";
+            _title.Text = Loc.F(Str.UpdateStripTposeidonIsAvailable, offer.Version);
             _detail.Text = Preview(offer.Release.Notes) + (_updater.Mode == UpdateMode.NotifyOnly
-                ? " Install it from the command line with 'tposeidon update install', or choose one-click updates in Updates > Update settings."
+                ? Loc.T(Str.UpdateStripInstallItFromTheCommand)
                 : "");
         }
 
@@ -97,17 +97,16 @@ public sealed class UpdateStrip : Border
 
         var running = _host.AnyServerRunning();
         var steps = running
-            ? (settings.Updates.CanSendNotice
-                ? $"Players get an in-game notice, and after {settings.Updates.CountdownMinutes} minute(s) the servers stop."
-                : "No game master character is set for notices, so the servers stop at once. You can set one in Updates > Update settings.")
-              + " The database is backed up, the program files are replaced, and the servers start again."
-            : "The program files are replaced. The servers are stopped, so they are not started.";
+            ? Loc.F(Str.UpdateStripTheDatabaseIsBackedUp, (settings.Updates.CanSendNotice
+                ? Loc.F(Str.UpdateStripPlayersGetAnInGame, settings.Updates.CountdownMinutes)
+                : Loc.T(Str.UpdateStripNoGameMasterCharacterIs)))
+            : Loc.T(Str.UpdateStripTheProgramFilesAreReplaced);
         var answer = await AskWindow.ShowAsync(
             _owner,
-            $"Update to tPoseidon {offer.Version}?",
-            steps + " The panel closes and opens again by itself. If the new version does not start, the earlier version and the backup come back.",
-            "Update now",
-            "Not now").ConfigureAwait(true);
+            Loc.F(Str.UpdateStripUpdateToTposeidon, offer.Version),
+            Loc.F(Str.UpdateStripThePanelClosesAndOpens, steps),
+            Loc.T(Str.UpdateStripUpdateNow),
+            Loc.T(Str.UpdateStripNotNow)).ConfigureAwait(true);
         if (answer == true)
         {
             await _updater.InstallAsync().ConfigureAwait(true);

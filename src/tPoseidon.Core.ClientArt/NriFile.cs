@@ -33,9 +33,8 @@ public sealed class NriFile
     private const int LayerXOffset = 4;
     private const int LayerYOffset = 8;
     private const int LayerFlagsOffset = 16;
+    private const int LayerBlendOffset = 20;
     private const int LayerAlphaOffset = 24;
-    private const int FlipHorizontal = 1;
-    private const int FlipVertical = 2;
     private const int FullAlphaSteps = 32;
     private const int MaxSide = 4096;
     private const int OffsetSize = 4;
@@ -50,6 +49,7 @@ public sealed class NriFile
     private readonly int _animationCount;
     private readonly byte[]? _palette;
     private (int[] Starts, int End)? _layout;
+    private IReadOnlyList<NriAnimation>? _animations;
 
     private NriFile(byte[] data)
     {
@@ -91,14 +91,27 @@ public sealed class NriFile
 
     public int ImageCount { get; }
 
+    public int Bits => _bits;
+
+    public ReadOnlyMemory<byte> Palette => _palette ?? ReadOnlyMemory<byte>.Empty;
+
+    public IReadOnlyList<NriAnimation> Animations => _animations ??= ReadAnimationStarts().Select(animation => new NriAnimation(animation.Name, ReadFrames(animation.Start))).ToList();
+
     public static NriFile Parse(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         return new NriFile(data);
     }
 
-    public ClientPicture ReadImage(int index)
+    public ClientPicture ReadImage(int index) => ReadImage(index, _palette);
+
+    public ClientPicture ReadImage(int index, byte[]? palette)
     {
+        if (palette is not null && palette.Length != PaletteColorBytes)
+        {
+            throw new ArgumentException("A palette has 256 colours.", nameof(palette));
+        }
+
         if (index < 0 || index >= ImageCount)
         {
             throw new InvalidDataException($"The sprite has {ImageCount} images and image {index} was asked for.");
@@ -122,7 +135,17 @@ public sealed class NriFile
 
         cursor += SubImageHeaderSize;
         Require(cursor, size);
-        return Decode(_data.AsSpan(cursor, size), width, height);
+        return Decode(_data.AsSpan(cursor, size), width, height, palette);
+    }
+
+    public byte[]? ReadIndexes(int index)
+    {
+        if (_bits != 8 || index < 0 || index >= ImageCount) return null;
+        var start = Layout().Starts[index] + OffsetSize;
+        Require(start, SubImageHeaderSize);
+        var size = Int(start);
+        Require(start + SubImageHeaderSize, size);
+        return _data.AsSpan(start + SubImageHeaderSize, size).ToArray();
     }
 
     public ClientPicture ReadBundle(int bundle)
@@ -166,47 +189,74 @@ public sealed class NriFile
 
     private ClientPicture ComposeFirstFrame(int animationStart)
     {
-        var frameCount = Int(animationStart + AnimationNameSize);
-        if (frameCount < 1)
+        var frames = ReadFrames(animationStart, 1);
+        if (frames.Count == 0)
         {
             throw new InvalidDataException("The animation has no frame.");
         }
 
-        var frameTable = animationStart + AnimationNameSize + OffsetSize;
-        var frame = frameTable + frameCount * OffsetSize + Int(frameTable);
-        var layerCount = Int(frame + OffsetSize);
-        if (layerCount is < 1 or > MaxLayersPerFrame)
+        return Compose(frames[0]);
+    }
+
+    public ClientPicture Compose(NriFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        if (frame.Layers.Count == 0)
         {
-            throw new InvalidDataException($"The animation frame holds {layerCount} layers.");
+            throw new InvalidDataException("The animation frame holds 0 layers.");
         }
 
-        var layers = new List<(ClientPicture Picture, int X, int Y, int Flags, int Alpha)>(layerCount);
-        var at = frame + AnimationFrameHeaderSize;
-        for (var i = 0; i < layerCount; i++)
-        {
-            Require(at, AnimationLayerSize);
-            var alpha = Int(at + LayerAlphaOffset);
-            var picture = ReadImage(Int(at + LayerImageOffset));
-            layers.Add((picture, Int(at + LayerXOffset), Int(at + LayerYOffset), Int(at + LayerFlagsOffset), alpha is <= 0 or > FullAlphaSteps ? FullAlphaSteps : alpha));
-            at += AnimationLayerSize;
-        }
-
-        var left = layers.Min(layer => layer.X);
-        var top = layers.Min(layer => layer.Y);
-        var width = layers.Max(layer => layer.X + layer.Picture.Width) - left;
-        var height = layers.Max(layer => layer.Y + layer.Picture.Height) - top;
+        var layers = frame.Layers.Select(layer => (Picture: ReadImage(layer.Image), Layer: layer)).ToList();
+        var left = layers.Min(item => item.Layer.X);
+        var top = layers.Min(item => item.Layer.Y);
+        var width = layers.Max(item => item.Layer.X + item.Picture.Width) - left;
+        var height = layers.Max(item => item.Layer.Y + item.Picture.Height) - top;
         if (width > MaxSide || height > MaxSide)
         {
             throw new InvalidDataException($"The composed frame size {width} x {height} is not usable.");
         }
 
         var canvas = new byte[width * height * 4];
-        foreach (var (picture, x, y, flags, alpha) in layers)
+        foreach (var (picture, layer) in layers)
         {
-            Blend(canvas, width, picture, x - left, y - top, (flags & FlipHorizontal) != 0, (flags & FlipVertical) != 0, Math.Min(255, alpha * 255 >> 5));
+            Blend(canvas, width, picture, layer.X - left, layer.Y - top, layer.FlippedHorizontally, layer.FlippedVertically, layer.Opacity);
         }
 
         return Trim(new ClientPicture(width, height, canvas));
+    }
+
+    private List<NriFrame> ReadFrames(int animationStart, int limit = int.MaxValue)
+    {
+        var frameCount = Int(animationStart + AnimationNameSize);
+        if (frameCount < 0 || frameCount > _data.Length / OffsetSize)
+        {
+            throw new InvalidDataException("The animation frame count is not usable.");
+        }
+
+        var frameTable = animationStart + AnimationNameSize + OffsetSize;
+        var frames = new List<NriFrame>(Math.Min(frameCount, limit));
+        for (var index = 0; index < Math.Min(frameCount, limit); index++)
+        {
+            var frame = frameTable + frameCount * OffsetSize + Int(frameTable + index * OffsetSize);
+            var layerCount = Int(frame + OffsetSize);
+            if (layerCount is < 0 or > MaxLayersPerFrame)
+            {
+                throw new InvalidDataException($"The animation frame holds {layerCount} layers.");
+            }
+
+            var layers = new List<NriLayer>(layerCount);
+            var at = frame + AnimationFrameHeaderSize;
+            for (var layer = 0; layer < layerCount; layer++, at += AnimationLayerSize)
+            {
+                Require(at, AnimationLayerSize);
+                var alpha = Int(at + LayerBlendOffset) == 0 ? FullAlphaSteps : Int(at + LayerAlphaOffset);
+                layers.Add(new NriLayer(Int(at + LayerImageOffset), Int(at + LayerXOffset), Int(at + LayerYOffset), Int(at + LayerFlagsOffset), Math.Clamp(alpha * 255 >> 5, 0, 255)));
+            }
+
+            frames.Add(new NriFrame(Int(frame), layers));
+        }
+
+        return frames;
     }
 
     private static void Blend(byte[] canvas, int canvasWidth, ClientPicture picture, int originX, int originY, bool flipX, bool flipY, int opacity)
@@ -219,18 +269,21 @@ public sealed class NriFile
                 var sourceColumn = flipX ? picture.Width - 1 - column : column;
                 var source = (sourceRow * picture.Width + sourceColumn) * 4;
                 var alpha = picture.Rgba[source + 3] * opacity / 255;
-                if (alpha == 0) continue;
-                var target = ((originY + row) * canvasWidth + originX + column) * 4;
-                var below = canvas[target + 3];
-                var outAlpha = alpha + below * (255 - alpha) / 255;
-                for (var channel = 0; channel < 3; channel++)
-                {
-                    canvas[target + channel] = (byte)((picture.Rgba[source + channel] * alpha + canvas[target + channel] * below * (255 - alpha) / 255) / outAlpha);
-                }
-
-                canvas[target + 3] = (byte)outAlpha;
+                if (alpha != 0) BlendPixel(canvas, ((originY + row) * canvasWidth + originX + column) * 4, picture.Rgba, source, alpha);
             }
         }
+    }
+
+    internal static void BlendPixel(byte[] canvas, int target, byte[] pixels, int source, int alpha)
+    {
+        var below = canvas[target + 3];
+        var outAlpha = alpha + below * (255 - alpha) / 255;
+        for (var channel = 0; channel < 3; channel++)
+        {
+            canvas[target + channel] = (byte)((pixels[source + channel] * alpha + canvas[target + channel] * below * (255 - alpha) / 255) / outAlpha);
+        }
+
+        canvas[target + 3] = (byte)outAlpha;
     }
 
     private static ClientPicture Trim(ClientPicture picture)
@@ -318,13 +371,13 @@ public sealed class NriFile
         return _layout.Value;
     }
 
-    private ClientPicture Decode(ReadOnlySpan<byte> pixels, int width, int height)
+    private ClientPicture Decode(ReadOnlySpan<byte> pixels, int width, int height, byte[]? palette)
     {
         var rgba = new byte[width * height * 4];
         var bytesPerPixel = _bits / 8;
         if (_compressed && _bits != 8)
         {
-            DecodeRows(pixels, width, height, bytesPerPixel, rgba);
+            DecodeRows(pixels, width, height, bytesPerPixel, rgba, palette);
         }
         else
         {
@@ -335,14 +388,14 @@ public sealed class NriFile
 
             for (var i = 0; i < width * height; i++)
             {
-                WritePixel(pixels.Slice(i * bytesPerPixel, bytesPerPixel), rgba.AsSpan(i * 4, 4));
+                WritePixel(pixels.Slice(i * bytesPerPixel, bytesPerPixel), rgba.AsSpan(i * 4, 4), palette);
             }
         }
 
         return new ClientPicture(width, height, rgba);
     }
 
-    private void DecodeRows(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, byte[] rgba)
+    private void DecodeRows(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, byte[] rgba, byte[]? palette)
     {
         var at = 0;
         for (var row = 0; row < height; row++)
@@ -379,7 +432,7 @@ public sealed class NriFile
 
                 for (var i = 0; i < count; i++)
                 {
-                    WritePixel(pixels.Slice(cursor, bytesPerPixel), rgba.AsSpan((row * width + x) * 4, 4));
+                    WritePixel(pixels.Slice(cursor, bytesPerPixel), rgba.AsSpan((row * width + x) * 4, 4), palette);
                     cursor += bytesPerPixel;
                     x++;
                 }
@@ -394,20 +447,20 @@ public sealed class NriFile
         }
     }
 
-    private void WritePixel(ReadOnlySpan<byte> source, Span<byte> target)
+    private void WritePixel(ReadOnlySpan<byte> source, Span<byte> target, byte[]? palette)
     {
         switch (_bits)
         {
             case 8:
                 if (source[0] == 0) return;
-                if (_palette is null)
+                if (palette is null)
                 {
                     throw new InvalidDataException("An 8-bit image needs a palette and the sprite has none.");
                 }
 
-                target[0] = _palette[source[0] * 3];
-                target[1] = _palette[source[0] * 3 + 1];
-                target[2] = _palette[source[0] * 3 + 2];
+                target[0] = palette[source[0] * 3];
+                target[1] = palette[source[0] * 3 + 1];
+                target[2] = palette[source[0] * 3 + 2];
                 break;
             case 16:
                 var value = BinaryPrimitives.ReadUInt16LittleEndian(source);

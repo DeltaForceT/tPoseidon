@@ -130,6 +130,24 @@ public sealed class MyCampPurchaseDesk
         else await send((Opcode)CampPurchaseFrames.LatestBought, CampPurchaseFrames.LatestBoughtList(items)).ConfigureAwait(false);
     }
 
+    public async Task NewListAsync(uint accountId, Func<Opcode, byte[], Task> send)
+    {
+        ArgumentNullException.ThrowIfNull(send);
+        IReadOnlyList<MyCampItem> items;
+        try
+        {
+            items = await Task.Run(() => _store.GetItemsForAccountByWhere(accountId, MyCampItemWhere.New)).ConfigureAwait(false);
+        }
+        catch (DbException ex)
+        {
+            _log($"[camp purchase] new item list: database read failed: {ex.Message}");
+            await send((Opcode)CampPurchaseFrames.NewListFailed, []).ConfigureAwait(false);
+            return;
+        }
+
+        await send((Opcode)CampPurchaseFrames.NewList, CampPurchaseFrames.NewItemList(items)).ConfigureAwait(false);
+    }
+
     private static bool ObjectMatches(PurchaseSeat seat, ReadOnlySpan<byte> payload) =>
         payload.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(payload) == seat.ObjectId;
 

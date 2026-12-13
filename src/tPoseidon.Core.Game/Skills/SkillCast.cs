@@ -9,12 +9,15 @@ public enum SkillCastPhase
 
 public sealed class SkillCast
 {
-    public SkillCast(SkillDefinition skill, int level)
+    public SkillCast(SkillDefinition skill, int level, CastRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(skill);
         Skill = skill;
         Level = level;
+        Rules = rules ?? CastRules.Normal;
     }
+
+    public CastRules Rules { get; }
 
     public SkillDefinition Skill { get; }
 
@@ -59,7 +62,7 @@ public sealed class SkillCast
     {
         if (Phase == SkillCastPhase.AwaitingTarget) AcceptedAt = now;
         TargetEntityId = targetEntityId;
-        DelayLeftMs = SkillChecks.DelayMsOf(Skill.ConditionsAt(Level));
+        DelayLeftMs = Rules.HasCastDelay ? SkillChecks.DelayMsOf(Skill.ConditionsAt(Level)) : 0;
         TickedAt = now;
         Phase = SkillCastPhase.Casting;
     }

@@ -17,8 +17,7 @@ public sealed partial class ItemUseService
         var outcome = await extend(item, ct).ConfigureAwait(false);
         switch (outcome.Status)
         {
-            case SlotExtendStatus.Extended when outcome.ItemChange is { } change:
-                await SendAsync(Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(change), ct).ConfigureAwait(false);
+            case SlotExtendStatus.Extended:
                 await SendAsync((Opcode)GuardianFrames.SlotMaxChanged, GuardianFrames.SlotMax(outcome.NewSlotMax), ct).ConfigureAwait(false);
                 await AnswerAsync(definition, wireUid, ct).ConfigureAwait(false);
                 Console.WriteLine($"{_logTag} {_remote()}   guardian slot item {item.ItemIndex}: guardian slots now {outcome.NewSlotMax}");

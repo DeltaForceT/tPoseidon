@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using tPoseidon.Core.Data;
 
@@ -6,7 +7,7 @@ namespace tPoseidon.WebShop;
 
 public sealed partial class ShopApp
 {
-    public const string FreePointText = "Free";
+    public const string FreePointText = "99999999";
     public const string ClosedPointText = "0";
 
     public async Task<IResult> MyPointAsync(HttpContext context)
@@ -17,9 +18,11 @@ public sealed partial class ShopApp
             ? await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false)
             : null;
         var name = form?[AccountField].ToString().Trim();
-        var account = string.IsNullOrEmpty(name) ? null : _accounts.Find(name);
-        if (ShopGate.Check(account, RemoteOf(context)) != ShopRefusal.None)
+        var remote = RemoteOf(context);
+        var account = string.IsNullOrEmpty(name) ? OnlyPlayerAt(remote) : _accounts.Find(name);
+        if (ShopGate.Check(account, remote) != ShopRefusal.None)
         {
+            Console.WriteLine($"[webshop] cash balance refused for {(string.IsNullOrEmpty(name) ? "the player at " + remote : name)}");
             return Results.Text(ClosedPointText, "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status403Forbidden);
         }
 
@@ -29,7 +32,14 @@ public sealed partial class ShopApp
             CashMode.Balance => _cash.Balance(account!.AccountId, _cashPolicy.StartingBalance).ToString(CultureInfo.InvariantCulture),
             _ => ClosedPointText,
         };
+        Console.WriteLine($"[webshop] cash balance for {account!.Username}: {text}");
         return Results.Text(text, "text/plain; charset=utf-8", Encoding.UTF8);
+    }
+
+    private ShopAccount? OnlyPlayerAt(IPAddress remote)
+    {
+        var inGame = _accounts.InGameAt(remote);
+        return inGame.Count == 1 ? inGame[0] : null;
     }
 
     public async Task<IResult> ChargePointPageAsync(HttpContext context)

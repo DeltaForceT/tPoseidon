@@ -21,6 +21,6 @@ public sealed class MasterFortune
     public Task UpdateAsync(FortuneInfo info, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(info);
-        return _channel.SendAsync(info.CharacterId, InterServerOpcode.McmdFortuneUpdate, FortuneMessages.EncodeInfo(info), ct);
+        return _channel.SendAsync(info.CharacterId, InterServerOpcode.McmdFortuneUpdate, FortuneMessages.EncodeUpdate(info), ct);
     }
 }

@@ -5,13 +5,13 @@ using Avalonia.Media;
 
 namespace tPoseidon.Panel;
 
-public sealed class AskWindow : Window
+public sealed class AskWindow : GameWindow
 {
     private bool? _answer;
 
-    private AskWindow(string question, string detail, string yes, string? no)
+    internal AskWindow(string question, string detail, string yes, string? no)
     {
-        Title = "tPoseidon";
+        Title = Loc.T(Str.AskWindowTposeidon);
         Width = 440;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -23,10 +23,10 @@ public sealed class AskWindow : Window
         Background = Tokens.Surface0;
         Icon = PanelAssets.WindowIcon();
 
-        var yesButton = new Button { Content = yes, Height = 32, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
+        var yesButton = new Button { Content = yes, Height = 22, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
         yesButton.Classes.Add("primary");
         yesButton.Click += (_, _) => Answer(true);
-        var cancel = new Button { Content = "Cancel", Height = 32, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var cancel = new Button { Content = Loc.T(Str.AskWindowCancel), Height = 22, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
         cancel.Classes.Add("flat");
         cancel.Click += (_, _) => Answer(null);
 
@@ -34,7 +34,7 @@ public sealed class AskWindow : Window
         buttons.Children.Add(cancel);
         if (no is not null)
         {
-            var noButton = new Button { Content = no, Height = 32, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            var noButton = new Button { Content = no, Height = 22, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
             noButton.Classes.Add("secondary");
             noButton.Click += (_, _) => Answer(false);
             buttons.Children.Add(noButton);

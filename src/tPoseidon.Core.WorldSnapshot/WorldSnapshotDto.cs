@@ -2,7 +2,7 @@ namespace tPoseidon.Core.WorldSnapshot;
 
 public sealed record WorldSnapshotDto
 {
-        public const int CurrentFormatVersion = 2;
+        public const int CurrentFormatVersion = 3;
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
 
@@ -30,6 +30,8 @@ public sealed record CharacterCombatInfoDto
     public required int MinAttackRange { get; init; }
     public required int MaxAttackRange { get; init; }
     public required int ChaseRange { get; init; }
+    public int SizeOnStop { get; init; }
+    public int SizeOnMove { get; init; }
     public required float WalkSpeed { get; init; }
     public required float RunSpeed { get; init; }
     public required int AttackMs { get; init; }

@@ -34,6 +34,7 @@ public sealed record SkillShopPlayer
     public Func<int>? WornCount { get; init; }
     public Func<int>? FreeBagSlots { get; init; }
     public Func<byte, ushort, byte, CancellationToken, Task<bool>>? ChangeJob { get; init; }
+    public Func<bool>? StateMaskSet { get; init; }
     public IJobQuests? JobQuests { get; init; }
 }
 
@@ -346,31 +347,16 @@ public sealed class SkillShopService
             return;
         }
         var currentJob = OccupationRules.CurrentJobOf(character);
-        if (shop.LimitJobType != 0 && shop.LimitJobType != currentJob)
+        if (_player.WornCount is not { } wornCount || _player.FreeBagSlots is not { } freeSlots)
         {
-            await RefuseJobChangeAsync(closes: false, $"job {currentJob} is not {shop.LimitJobType}", ct).ConfigureAwait(false);
+            await RefuseJobChangeAsync(closes: true, "no bag figures", ct).ConfigureAwait(false);
             return;
         }
-        if (character.ChangeJobQuestState != 0 && character.ChangeJobQuestState != shop.ChangeJob)
+        if (OccupationRules.JobChangeRefusalOf(currentJob, shop.LimitJobType, character.ChangeJobQuestState, shop.ChangeJob, wornCount(), freeSlots(), _player.StateMaskSet?.Invoke() == true) is { } refusal)
         {
-            await RefuseJobChangeAsync(closes: false, $"pending job {character.ChangeJobQuestState} is not {shop.ChangeJob}", ct).ConfigureAwait(false);
-            return;
-        }
-        if (shop.JobQuestId != 0 && character.ChangeJobQuestState != shop.ChangeJob)
-        {
-            await RefuseJobChangeAsync(closes: false, $"job quest {shop.JobQuestId} is not finished", ct).ConfigureAwait(false);
-            return;
-        }
-        if (_player.WornCount is not { } wornCount || _player.FreeBagSlots is not { } freeSlots || wornCount() > freeSlots())
-        {
-            await RefuseJobChangeAsync(closes: true, "no room in the bag for the equipment", ct).ConfigureAwait(false);
-            return;
-        }
-        if (!OccupationRules.MayChangeJob(currentJob))
-        {
-            for (var frame = 0; frame < OccupationRules.JobChangeRefusalFrames; frame++)
+            for (var frame = 0; frame < refusal.Frames; frame++)
             {
-                await RefuseJobChangeAsync(closes: true, $"job {currentJob} is at or above {OccupationRules.JobLimit}", ct).ConfigureAwait(false);
+                await RefuseJobChangeAsync(refusal.Closes, refusal.Reason, ct).ConfigureAwait(false);
             }
             return;
         }

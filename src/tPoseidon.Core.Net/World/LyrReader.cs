@@ -8,7 +8,7 @@ public sealed class LyrReader
 
     public static GroundAttributeMap? TryLoad(string lyrPath)
     {
-        if (tPoseidon.Core.Common.ClientFiles.Locate(lyrPath) is not { } found) return null;
+        if (tPoseidon.Core.Common.PatchedClient.Locate(lyrPath) is not { } found) return null;
         try
         {
             var bytes = File.ReadAllBytes(found);

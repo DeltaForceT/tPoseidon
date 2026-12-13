@@ -30,14 +30,14 @@ public static class UpdateApplier
         var pending = UpdateWork.Read<PendingUpdate>(work.PendingFile);
         if (pending is null || !Directory.Exists(work.Staging))
         {
-            return Finish(work, new UpdateResult(UpdateOutcome.NotStarted, "", "", "There was no staged update to install.", now()), null, host);
+            return Finish(work, new UpdateResult(UpdateOutcome.NotStarted, "", "", Loc.T(HostStr.HostUpdateApplierThereWasNoStagedUpdate), now()), null, host);
         }
 
         work.Log($"Installing {pending.ToVersion} over {pending.FromVersion}.");
         if (!host.WaitForExit(processId, CloseTimeout))
         {
             work.Log("The program that started the update did not close in time.");
-            return Finish(work, new UpdateResult(UpdateOutcome.NotStarted, pending.FromVersion, pending.ToVersion, "The panel did not close in time, so nothing was changed.", now()), pending, host, clean: true);
+            return Finish(work, new UpdateResult(UpdateOutcome.NotStarted, pending.FromVersion, pending.ToVersion, Loc.T(HostStr.HostUpdateApplierThePanelDidNotClose), now()), pending, host, clean: true);
         }
 
         var plan = PackageSwap.Plan(paths.Root, work.Staging);
@@ -50,7 +50,7 @@ public static class UpdateApplier
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             work.Log($"The files could not be replaced: {ex.Message}");
-            return await RollBackAsync(paths, work, pending, host, $"The files could not be replaced ({ex.Message}).", swapped: false, now, ct).ConfigureAwait(false);
+            return await RollBackAsync(paths, work, pending, host, Loc.F(HostStr.HostUpdateApplierTheFilesCouldNotBe, ex.Message), swapped: false, now, ct).ConfigureAwait(false);
         }
 
         work.Log("The new files are in place; starting them.");
@@ -75,7 +75,7 @@ public static class UpdateApplier
         UpdateWork.DeleteFolder(work.Staging);
         UpdateWork.DeleteFolder(work.Download);
         DeleteSnapshot(work);
-        return Finish(work, new UpdateResult(UpdateOutcome.Updated, pending.FromVersion, pending.ToVersion, $"Updated from {pending.FromVersion} to {pending.ToVersion}.", now()), pending, host);
+        return Finish(work, new UpdateResult(UpdateOutcome.Updated, pending.FromVersion, pending.ToVersion, Loc.F(HostStr.HostUpdateApplierUpdatedFromTo, pending.FromVersion, pending.ToVersion), now()), pending, host);
     }
 
     public static async Task<UpdateResult> RecoverAsync(InstallPaths paths, IApplyHost host, Func<DateTimeOffset>? clock = null, CancellationToken ct = default)
@@ -87,10 +87,10 @@ public static class UpdateApplier
         var pending = UpdateWork.Read<PendingUpdate>(work.PendingFile);
         if (pending is not { Phase: UpdatePhase.Swapping })
         {
-            return new UpdateResult(UpdateOutcome.NotStarted, "", "", "There is no interrupted update to roll back.", now());
+            return new UpdateResult(UpdateOutcome.NotStarted, "", "", Loc.T(HostStr.HostUpdateApplierThereIsNoInterruptedUpdate), now());
         }
 
-        return await RollBackAsync(paths, work, pending, host, "The update was interrupted.", swapped: true, now, ct).ConfigureAwait(false);
+        return await RollBackAsync(paths, work, pending, host, Loc.T(HostStr.HostUpdateApplierTheUpdateWasInterrupted), swapped: true, now, ct).ConfigureAwait(false);
     }
 
     private static async Task<UpdateResult> RollBackAsync(InstallPaths paths, UpdateWork work, PendingUpdate pending, IApplyHost host, string reason, bool swapped, Func<DateTimeOffset> now, CancellationToken ct)
@@ -98,7 +98,7 @@ public static class UpdateApplier
         var problems = new List<string>();
         if (swapped && pending.ServersWereRunning)
         {
-            await Attempt(() => host.StopServersAsync(paths, ct), "stop the new servers", problems).ConfigureAwait(false);
+            await Attempt(() => host.StopServersAsync(paths, ct), Loc.T(HostStr.HostUpdateApplierStopTheNewServers), problems).ConfigureAwait(false);
         }
 
         try
@@ -108,12 +108,12 @@ public static class UpdateApplier
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            problems.Add($"put the earlier files back ({ex.Message})");
+            problems.Add(Loc.F(HostStr.HostUpdateApplierPutTheEarlierFilesBack, ex.Message));
         }
 
         if (swapped && pending.BackupFile is { } backup)
         {
-            await Attempt(() => host.RestoreBackupAsync(paths, backup, ct), "restore the database backup", problems).ConfigureAwait(false);
+            await Attempt(() => host.RestoreBackupAsync(paths, backup, ct), Loc.T(HostStr.HostUpdateApplierRestoreTheDatabaseBackup), problems).ConfigureAwait(false);
             ResetLastStartedVersion(paths, pending.FromVersion);
         }
         else if (swapped && pending.SettingsSnapshot is { } snapshot && File.Exists(snapshot))
@@ -124,19 +124,19 @@ public static class UpdateApplier
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                problems.Add($"restore the saved settings ({ex.Message})");
+                problems.Add(Loc.F(HostStr.HostUpdateApplierRestoreTheSavedSettings, ex.Message));
             }
         }
 
         if (pending.ServersWereRunning && problems.Count == 0)
         {
-            await Attempt(() => host.StartServersAsync(paths, ct), "start the earlier version", problems).ConfigureAwait(false);
+            await Attempt(() => host.StartServersAsync(paths, ct), Loc.T(HostStr.HostUpdateApplierStartTheEarlierVersion), problems).ConfigureAwait(false);
         }
 
         var outcome = problems.Count == 0 ? UpdateOutcome.RolledBack : UpdateOutcome.RollbackFailed;
         var message = problems.Count == 0
-            ? $"The update to {pending.ToVersion} failed and tPoseidon {pending.FromVersion} is back. Reason: {reason}"
-            : $"The update to {pending.ToVersion} failed ({reason}) and going back did not finish: could not {string.Join(", could not ", problems)}. Your backup is {pending.BackupFile ?? "not available"}.";
+            ? Loc.F(HostStr.HostUpdateApplierTheUpdateToFailedAnd, pending.ToVersion, pending.FromVersion, reason)
+            : Loc.F(HostStr.HostUpdateApplierTheUpdateToFailedAnd2, pending.ToVersion, reason, string.Join(Loc.T(HostStr.HostListSeparator), problems.Select(problem => Loc.F(HostStr.HostUpdateApplierCouldNot, problem))), pending.BackupFile ?? Loc.T(HostStr.HostUpdateApplierNotAvailable));
         work.Log(message);
         if (problems.Count == 0)
         {

@@ -126,13 +126,13 @@ public sealed class InMemoryAccountStore : IAccountStore
         if (account is null) return Array.Empty<Character>();
 
         return _charactersById.Values
-            .Where(c => c.OwnerAccountId == accountId)
+            .Where(c => c.OwnerAccountId == accountId && c.CharAuthority != CharacterAuthorities.Sleeping)
             .OrderBy(c => c.Slot)
             .ToList();
     }
 
     public Character? GetCharacterById(ulong characterId) =>
-        _charactersById.TryGetValue(characterId, out var character) ? character : null;
+        _charactersById.TryGetValue(characterId, out var character) && character.CharAuthority != CharacterAuthorities.Sleeping ? character : null;
 
         public void UpsertAccount(Account account)
     {
@@ -178,6 +178,16 @@ public sealed class InMemoryAccountStore : IAccountStore
         while (_charactersById.TryGetValue(characterId, out var existing))
         {
             var replacement = InMemoryCharStore.CloneWith(existing, home: homeMapId);
+            if (_charactersById.TryUpdate(characterId, replacement, existing)) return true;
+        }
+        return false;
+    }
+
+    public bool SetTutorialStep(ulong characterId, byte counter)
+    {
+        while (_charactersById.TryGetValue(characterId, out var existing))
+        {
+            var replacement = InMemoryCharStore.CloneWith(existing, tutorialStep: counter);
             if (_charactersById.TryUpdate(characterId, replacement, existing)) return true;
         }
         return false;

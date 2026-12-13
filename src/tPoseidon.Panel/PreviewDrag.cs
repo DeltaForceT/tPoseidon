@@ -7,9 +7,10 @@ namespace tPoseidon.Panel;
 public static class PreviewDrag
 {
     public const string Format = "tposeidon/shop-goods";
+    public const string FashionFormat = "tposeidon/fashion";
     public const double StartDistance = 6;
 
-    public static void Source(Control control, Func<string?> payload)
+    public static void Source(Control control, Func<string?> payload, string format = Format)
     {
         ArgumentNullException.ThrowIfNull(control);
         ArgumentNullException.ThrowIfNull(payload);
@@ -37,19 +38,19 @@ public static class PreviewDrag
 
             start = null;
             var data = new DataObject();
-            data.Set(Format, text);
+            data.Set(format, text);
             await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
         };
     }
 
-    public static void Target(Control control, Action<string, bool> dropped, Action<bool>? hover = null)
+    public static void Target(Control control, Action<string, bool> dropped, Action<bool>? hover = null, string format = Format)
     {
         ArgumentNullException.ThrowIfNull(control);
         ArgumentNullException.ThrowIfNull(dropped);
         DragDrop.SetAllowDrop(control, true);
         control.AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
-            var accepts = e.Data.Contains(Format);
+            var accepts = e.Data.Contains(format);
             e.DragEffects = accepts ? DragDropEffects.Move : DragDropEffects.None;
             hover?.Invoke(accepts);
             e.Handled = true;
@@ -58,7 +59,7 @@ public static class PreviewDrag
         control.AddHandler(DragDrop.DropEvent, (_, e) =>
         {
             hover?.Invoke(false);
-            if (e.Data.Get(Format) is string text)
+            if (e.Data.Get(format) is string text)
             {
                 dropped(text, e.KeyModifiers.HasFlag(KeyModifiers.Control));
             }

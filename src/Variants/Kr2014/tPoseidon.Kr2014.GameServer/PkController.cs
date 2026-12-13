@@ -65,10 +65,7 @@ internal sealed class PkController
             foreach (var (player, record) in new[] { (victim, victimRecord), (killer, killerRecord) })
             {
                 await SendAsync(player, Opcode.GAME_UNK_3A6, RecordFrame(record)).ConfigureAwait(false);
-                var today = new tPoseidon.Core.Net.PacketWriter(4);
-                today.WriteUInt16(player.PlayerEntityId);
-                today.WriteUInt16((ushort)Math.Clamp(record.KillTodayCount, 0, ushort.MaxValue));
-                await _sendToMap(player.MapId, Opcode.ENTITY_ID_ECHO, today.ToArray()).ConfigureAwait(false);
+                await _sendToMap(player.MapId, Opcode.ENTITY_ID_ECHO, KillsTodayFrame(player.PlayerEntityId, record)).ConfigureAwait(false);
             }
             Console.WriteLine($"{_logTag} [pk] 0x{killer.PlayerEntityId:X4} killed 0x{victim.PlayerEntityId:X4}: kills today {killerRecord.KillTodayCount}, deaths today {victimRecord.DeathTodayCount}");
         }
@@ -92,6 +89,12 @@ internal sealed class PkController
         });
     }
 
+    private static byte[] KillsTodayFrame(ushort entityId, PkInfo record) => new tPoseidon.Core.Net.Packets.EntityIdEchoPacket
+    {
+        EntityId = entityId,
+        KillsToday = (ushort)Math.Clamp(record.KillTodayCount, 0, ushort.MaxValue),
+    }.EncodePayload();
+
     private static byte[] RecordFrame(PkInfo record)
     {
         var w = new tPoseidon.Core.Net.PacketWriter(12);
@@ -114,19 +117,12 @@ internal sealed class PkController
         if (st.Character is not { } character) return;
         var record = _store.GetOrCreate(character.CharacterId);
         await SendAsync(st, Opcode.GAME_UNK_3A6, RecordFrame(record)).ConfigureAwait(false);
-        var today = new tPoseidon.Core.Net.PacketWriter(4);
-        today.WriteUInt16(st.PlayerEntityId);
-        today.WriteUInt16((ushort)Math.Clamp(record.KillTodayCount, 0, ushort.MaxValue));
-        await _sendToMap(st.MapId, Opcode.ENTITY_ID_ECHO, today.ToArray()).ConfigureAwait(false);
+        await _sendToMap(st.MapId, Opcode.ENTITY_ID_ECHO, KillsTodayFrame(st.PlayerEntityId, record)).ConfigureAwait(false);
     }
 
     private async Task ApplyZoneModeAsync(InGameSessionState st, bool modeOffAlreadySent)
     {
         var kind = _mapKind(st.MapId);
-        if (kind is { Type: PkRules.DuelZoneType })
-        {
-            Console.WriteLine($"{_logTag} [pk] 0x{st.PlayerEntityId:X4} entered duel zone {st.MapId}: the duel zone path is not built");
-        }
         var entry = PkRules.ZoneEntry(kind?.Type ?? 0, kind?.Option ?? 0, _allServerPk());
         st.PvpMode = entry.PvpMode;
         st.PkRecordMode = entry.RecordMode;

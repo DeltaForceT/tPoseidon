@@ -10,18 +10,18 @@ internal static class StatusCommand
     public static int Run(InstallPaths paths, CommandLine commandLine)
     {
         commandLine.RejectUnknown();
-        Console.WriteLine($"tPoseidon {VersionCommand.Current}");
-        Console.WriteLine($"Folder:   {paths.Root}");
+        Console.WriteLine(Loc.F(CliStr.CliHelpCommandTposeidon, VersionCommand.Current));
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandFolder, paths.Root));
         var settings = HostSettings.Load(paths);
         if (settings is null)
         {
-            Console.WriteLine("Not set up yet. Run 'tposeidon setup'.");
+            Console.WriteLine(Loc.T(CliStr.CliStatusCommandNotSetUpYetRun));
             return 0;
         }
 
-        Console.WriteLine($"Client:   {settings.ClientFolder}");
-        Console.WriteLine($"Players:  {settings.Network.Audience.ToString().ToLowerInvariant()}, connecting to {settings.Network.PublicAddress}");
-        Console.WriteLine($"Database: {settings.Database.Describe()}, {DatabaseState(settings)}");
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandClient, settings.ClientFolder));
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandPlayersConnectingTo, settings.Network.Audience.ToString().ToLowerInvariant(), settings.Network.PublicAddress));
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandDatabase, settings.Database.Describe(), DatabaseState(settings)));
 
         Console.WriteLine();
         var supervisor = new ServerSupervisor(paths, settings);
@@ -32,15 +32,15 @@ internal static class StatusCommand
             var text = state.ProcessId switch
             {
                 null => "stopped",
-                { } pid when state.Listening => $"running, pid {pid}",
-                { } pid => $"starting or not answering, pid {pid}",
+                { } pid when state.Listening => Loc.F(CliStr.CliStatusCommandRunningPid, pid),
+                { } pid => Loc.F(CliStr.CliStatusCommandStartingOrNotAnsweringPid, pid),
             };
-            Console.WriteLine($"  {server.Title,-16} port {port,-6} {text}");
+            Console.WriteLine(Loc.F(CliStr.CliStatusCommandPort, server.Title, port, text));
         }
 
         Console.WriteLine();
-        Console.WriteLine($"Logs:     {paths.Logs}");
-        Console.WriteLine($"Crashes:  {paths.CrashDumps}");
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandLogs, paths.Logs));
+        Console.WriteLine(Loc.F(CliStr.CliStatusCommandCrashes, paths.CrashDumps));
         return 0;
     }
 
@@ -49,11 +49,11 @@ internal static class StatusCommand
         try
         {
             var version = DatabaseAdmin.CheckServerAsync(settings.Database.Connection, CancellationToken.None).GetAwaiter().GetResult();
-            return $"reachable (PostgreSQL {version.Major}.{version.Minor})";
+            return Loc.F(CliStr.CliStatusCommandReachablePostgresql, version.Major, version.Minor);
         }
         catch (HostingException ex)
         {
-            return "not reachable: " + ex.Message;
+            return Loc.F(CliStr.CliStatusCommandNotReachable, ex.Message);
         }
     }
 }

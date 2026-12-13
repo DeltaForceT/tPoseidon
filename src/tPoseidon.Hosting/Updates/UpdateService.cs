@@ -42,11 +42,11 @@ public sealed class UpdateService
         ArgumentNullException.ThrowIfNull(host);
         if (!File.Exists(_paths.AppExecutable("tposeidon")))
         {
-            throw new HostingException($"{_paths.Root} has no installed program (app/{InstallPaths.Executable("tposeidon")}), so it cannot be updated in place.", "Update the package you unpacked by hand, or start the panel from the installed folder.", null);
+            throw new HostingException(Loc.F(HostStr.HostUpdateServiceHasNoInstalledProgramApp, _paths.Root, InstallPaths.Executable("tposeidon")), Loc.T(HostStr.HostUpdateServiceUpdateThePackageYouUnpacked), null);
         }
 
         var work = new UpdateWork(_paths);
-        report?.Invoke($"Downloading and checking tPoseidon {offer.Version}.");
+        report?.Invoke(Loc.F(HostStr.HostUpdateServiceDownloadingAndCheckingTposeidon, offer.Version));
         var staged = await new UpdateStager(_http, work, _publicKey).StageAsync(offer, progress, ct).ConfigureAwait(false);
         await new UpdateRunner(_paths, host, delay, report).HandOffAsync(staged, InstalledVersion, options, processId, ct).ConfigureAwait(false);
     }

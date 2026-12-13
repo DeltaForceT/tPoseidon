@@ -1,4 +1,5 @@
 using System.Globalization;
+using tPoseidon.Core.Common;
 
 namespace tPoseidon.Hosting;
 
@@ -27,7 +28,8 @@ public static class ServerClientData
     {
         ArgumentNullException.ThrowIfNull(settings);
         var copy = LibConfig(paths, settings);
-        return File.Exists(copy) ? copy : ClientFolder.LibConfigFor(settings);
+        var client = ClientFolder.LibConfigFor(settings);
+        return File.Exists(copy) ? copy : PatchedClient.Original(client) ?? client;
     }
 
     public static string Ensure(InstallPaths paths, HostSettings settings)
@@ -55,7 +57,7 @@ public static class ServerClientData
 
         foreach (var file in Companions(source))
         {
-            File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), overwrite: true);
+            File.Copy(PatchedClient.Original(file) ?? file, Path.Combine(folder, Path.GetFileName(file)), overwrite: true);
         }
 
         File.WriteAllText(stampPath, Stamp(source));
@@ -70,7 +72,7 @@ public static class ServerClientData
         var executable = Path.Combine(settings.ClientFolder, settings.ClientExecutable);
         var outcomes = ChangedLibConfigs(settings).Select(libconfig => ShadowSanctuaryClientData.Restore(libconfig, executable)).ToList();
         return outcomes.Count == 0
-            ? new ClientDataOutcome(false, "The client's libconfig files are the originals.")
+            ? new ClientDataOutcome(false, Loc.T(HostStr.HostServerClientDataTheClientSLibconfigFiles))
             : new ClientDataOutcome(outcomes.Any(outcome => outcome.Changed), string.Join(" ", outcomes.Select(outcome => outcome.Message)));
     }
 
@@ -98,7 +100,7 @@ public static class ServerClientData
     private static string Stamp(string libconfig)
     {
         var backup = libconfig + ClientAddressPatch.BackupSuffix;
-        var origin = new FileInfo(File.Exists(backup) ? backup : libconfig);
+        var origin = new FileInfo(File.Exists(backup) ? backup : PatchedClient.Original(libconfig) ?? libconfig);
         return string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(libconfig)}|{origin.Length}|{origin.LastWriteTimeUtc.Ticks}");
     }
 }

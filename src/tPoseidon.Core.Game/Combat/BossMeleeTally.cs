@@ -14,7 +14,7 @@ public static class BossMeleeTally
         ArgumentNullException.ThrowIfNull(definition);
 
         var cuts = ElementalAttack.ResistCuts(
-            damage, attackSlots, element => SkillActions.ResistOf(definition, element) - boss.ResistLoss(element));
+            damage, attackSlots, element => MonsterElements.ResistTotal(definition, boss, element));
         long elemental = 0;
         for (var slot = 0; slot < cuts.Length; slot++)
         {

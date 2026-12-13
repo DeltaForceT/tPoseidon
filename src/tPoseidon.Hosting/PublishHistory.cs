@@ -12,10 +12,11 @@ public sealed record PublishRecord(
     int Changed,
     int Removed,
     int TotalFiles,
-    long TotalBytes)
+    long TotalBytes,
+    string? ContentPacks = null)
 {
     public static PublishRecord From(DateTimeOffset time, string? note, LauncherManifest manifest, ManifestChanges changes) =>
-        new(time, string.IsNullOrWhiteSpace(note) ? null : note.Trim(), changes.NewsPosts, changes.BannerChanged, changes.Added, changes.Changed, changes.Removed, manifest.Files.Count, manifest.TotalBytes);
+        new(time, string.IsNullOrWhiteSpace(note) ? null : note.Trim(), changes.NewsPosts, changes.BannerChanged, changes.Added, changes.Changed, changes.Removed, manifest.Files.Count, manifest.TotalBytes, manifest.Packs is null ? null : string.Join(", ", manifest.Packs.Packs.Select(pack => pack.Id + "@" + pack.Version.ToString(System.Globalization.CultureInfo.InvariantCulture))));
 }
 
 public static class PublishHistory
@@ -45,7 +46,7 @@ public static class PublishHistory
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not save the publish history to {paths.LauncherHistory}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostPublishHistoryCouldNotSaveThePublish, paths.LauncherHistory, ex.Message), ex);
         }
     }
 
@@ -62,11 +63,11 @@ public static class PublishHistory
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"The publish history {paths.LauncherHistory} is not valid: {ex.Message}", "Fix or delete that file.", ex);
+            throw new HostingException(Loc.F(HostStr.HostPublishHistoryThePublishHistoryIsNot, paths.LauncherHistory, ex.Message), Loc.T(HostStr.HostPublishHistoryFixOrDeleteThatFile), ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not read the publish history {paths.LauncherHistory}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostPublishHistoryCouldNotReadThePublish, paths.LauncherHistory, ex.Message), ex);
         }
     }
 }

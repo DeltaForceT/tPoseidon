@@ -1,0 +1,11 @@
+{
+  "ChangeSeparator": ", ",
+  "ChangeNewsPostOne": "1 notícia",
+  "ChangeNewsPostMany": "{0} notícias",
+  "ChangeBannerChanged": "banner alterado",
+  "ChangeBannerUnchanged": "banner inalterado",
+  "ChangeFileAddedOne": "1 arquivo adicionado",
+  "ChangeFileAddedMany": "{0} arquivos adicionados",
+  "ChangeChanged": "{0} alterados",
+  "ChangeRemoved": "{0} removidos"
+}

@@ -37,6 +37,7 @@ public static class NpcFunctionFrames
         67 => 0x025D,
         68 => 0x025E,
         70 => 0x02DB,
+        85 => 0x030D,
         174 => 0x0378,
         _ => null,
     };

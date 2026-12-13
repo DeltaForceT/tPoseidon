@@ -86,6 +86,24 @@ public sealed class ShopOverrides
         return File.Exists(path) ? Parse(File.ReadAllText(path)) : new ShopOverrides();
     }
 
+    public void TakeGoodsChanges(ShopOverrides before, ShopOverrides after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        static (string Table, int ItemId) Key(ShopGoodsOverride entry) => (entry.Table, entry.ItemId);
+        var known = before.Goods.Select(Key).ToHashSet();
+        var stored = after.Goods.Select(Key).ToHashSet();
+        var gone = known.Where(key => !stored.Contains(key)).ToHashSet();
+        Goods.RemoveAll(entry => gone.Contains(Key(entry)));
+        foreach (var order in GoodsOrder)
+        {
+            order.ItemIds.RemoveAll(id => gone.Contains((order.Table, id)));
+        }
+
+        var mine = Goods.Select(Key).ToHashSet();
+        Goods.AddRange(after.Goods.Where(entry => !known.Contains(Key(entry)) && !mine.Contains(Key(entry))));
+    }
+
     public string ToJson() => JsonSerializer.Serialize(this, WriteOptions);
 
     public void Save(string path)

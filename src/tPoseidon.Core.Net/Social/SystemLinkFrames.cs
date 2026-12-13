@@ -55,7 +55,6 @@ public static class SystemLinkFrames
     public const ushort PartyQuestBegun = 0x15B2;
     public const ushort PartyQuestNotBegun = 0x15B3;
     public const ushort PartyQuestKill = 0x15B5;
-    public const ushort GuildPointForQuest = 0x15BB;
     public const ushort CancelPartyQuest = 0x15D5;
     public const ushort RemovePartyQuest = PartyFrames.RemovePartyQuest;
 
@@ -288,6 +287,12 @@ public static class SystemLinkFrames
         var members = new List<PartyQuestMember>(count);
         for (var i = 0; i < count; i++) members.Add(new PartyQuestMember(r.ReadUInt64(), r.ReadByte()));
         return new PartyQuestBegin(partyId, zone, characterId, partyUid, questId, monsterId, targetCount, startMs, limitMs, members);
+    }
+
+    public static (ushort Zone, ulong CharacterId) ReadZoneAndCharacter(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        return (r.ReadUInt16(), r.ReadUInt64());
     }
 
     public static byte[] ZoneAndCharacter(ushort zone, ulong characterId)

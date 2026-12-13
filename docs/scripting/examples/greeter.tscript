@@ -1,4 +1,4 @@
-npc "Welcome Guide" sprite 1301 map 1 at 120, 340 face south {
+npc "Welcome Guide" sprite 1300 map 1 at 120, 340 face south {
     char.visits += 1;
 
     mes "Hello, " + name() + "!";

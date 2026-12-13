@@ -74,6 +74,34 @@ public static class PostFrames
         return true;
     }
 
+    public const int TakeTitleBytes = 0x20;
+    public const int TakeContentBytes = 0x12C;
+
+    public static bool TryReadTake(ReadOnlySpan<byte> body, Encoding encoding, out uint postUid, out string title, out string content)
+    {
+        ArgumentNullException.ThrowIfNull(encoding);
+        title = string.Empty;
+        content = string.Empty;
+        if (!TryReadPostUid(body, out postUid)) return false;
+        var rest = body[sizeof(uint)..];
+        title = TakeText(ref rest, encoding, TakeTitleBytes);
+        content = TakeText(ref rest, encoding, TakeContentBytes);
+        return true;
+    }
+
+    private static string TakeText(ref ReadOnlySpan<byte> rest, Encoding encoding, int most)
+    {
+        var end = rest.IndexOf((byte)0);
+        if (end < 0)
+        {
+            rest = default;
+            return string.Empty;
+        }
+        var text = encoding.GetString(rest[..Math.Min(end, most)]);
+        rest = rest[(end + 1)..];
+        return text;
+    }
+
     public static bool TryReadSend(ReadOnlySpan<byte> body, Encoding encoding, out PostSendForm? form)
     {
         ArgumentNullException.ThrowIfNull(encoding);

@@ -81,7 +81,7 @@ public sealed class UpdateChecker
     {
         if (_notBefore is { } wait && _clock() < wait)
         {
-            return new UpdateCheckResult(null, $"The next check is allowed at {wait.ToLocalTime():HH:mm}.", wait);
+            return new UpdateCheckResult(null, Loc.F(HostStr.HostUpdateCheckerTheNextCheckIsAllowed, wait.ToLocalTime()), wait);
         }
 
         try

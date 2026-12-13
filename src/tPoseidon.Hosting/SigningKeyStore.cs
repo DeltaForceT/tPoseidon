@@ -49,7 +49,7 @@ public static class SigningKeyStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"The launcher signing key {paths.SigningKey} could not be read: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostSigningKeyStoreTheLauncherSigningKeyCould, paths.SigningKey, ex.Message), ex);
         }
     }
 
@@ -71,10 +71,10 @@ public static class SigningKeyStore
     {
         ArgumentNullException.ThrowIfNull(paths);
         var current = Load(paths)
-            ?? throw new HostingException("There is no launcher signing key to change yet.", "Publish once or build a launcher first; that creates the key.", null);
+            ?? throw new HostingException(Loc.T(HostStr.HostSigningKeyStoreThereIsNoLauncherSigning), Loc.T(HostStr.HostSigningKeyStorePublishOnceOrBuildA), null);
         if (current.Rotations.Count >= ManifestSignature.MaxLinks)
         {
-            throw new HostingException($"The key has been changed {ManifestSignature.MaxLinks} times already, which is the most launchers can follow.", "Build and hand out new launchers, then use the new key from them.", null);
+            throw new HostingException(Loc.F(HostStr.HostSigningKeyStoreTheKeyHasBeenChanged, ManifestSignature.MaxLinks), Loc.T(HostStr.HostSigningKeyStoreBuildAndHandOutNew), null);
         }
 
         var next = CreatePair();
@@ -100,7 +100,7 @@ public static class SigningKeyStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"The launcher signing key could not be copied to {target}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostSigningKeyStoreTheLauncherSigningKeyCould2, target, ex.Message), ex);
         }
 
         return target;
@@ -114,7 +114,7 @@ public static class SigningKeyStore
         }
         catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or DllNotFoundException)
         {
-            throw CryptoUnavailable("created", ex);
+            throw CryptoUnavailable(HostStr.HostSigningKeyStoreCouldNotBeCreated, ex);
         }
     }
 
@@ -126,12 +126,12 @@ public static class SigningKeyStore
         }
         catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or DllNotFoundException)
         {
-            throw CryptoUnavailable("changed", ex);
+            throw CryptoUnavailable(HostStr.HostSigningKeyStoreCouldNotBeChanged, ex);
         }
     }
 
-    private static HostingException CryptoUnavailable(string action, Exception inner) =>
-        new($"The launcher signing key could not be {action}: the system's cryptography library reported \"{inner.Message}\".", "Report this message with your Linux distribution and .NET runtime version on the tPoseidon issue tracker.", inner);
+    private static HostingException CryptoUnavailable(HostStr action, Exception inner) =>
+        new(Loc.F(action, inner.Message), Loc.T(HostStr.HostSigningKeyStoreReportThisMessageWithYour), inner);
 
     private static void Save(InstallPaths paths, SigningKey key)
     {
@@ -144,10 +144,10 @@ public static class SigningKeyStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"The launcher signing key could not be saved to {paths.SigningKey}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostSigningKeyStoreTheLauncherSigningKeyCould4, paths.SigningKey, ex.Message), ex);
         }
     }
 
     private static HostingException Damaged(InstallPaths paths, Exception? inner) =>
-        new($"The launcher signing key {paths.SigningKey} is damaged.", "Restore it from your backup. Replacing it makes every launcher you handed out refuse your updates.", inner);
+        new(Loc.F(HostStr.HostSigningKeyStoreTheLauncherSigningKeyIs, paths.SigningKey), Loc.T(HostStr.HostSigningKeyStoreRestoreItFromYourBackup), inner);
 }

@@ -60,6 +60,13 @@ public sealed class WarehouseService
 
     public void Leave() => IsOpen = false;
 
+    public async Task CloseOnHitAsync(CancellationToken ct)
+    {
+        if (!IsOpen) return;
+        IsOpen = false;
+        await SendAsync(Opcode.WAREHOUSE_CLOSE, Array.Empty<byte>(), ct).ConfigureAwait(false);
+    }
+
     public static IReadOnlyList<WarehouseTab> Tabs(int totalSlots)
     {
         if (totalSlots < 1 || totalSlots > MaxSlots) return Array.Empty<WarehouseTab>();

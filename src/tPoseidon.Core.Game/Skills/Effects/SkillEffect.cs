@@ -43,16 +43,45 @@ public sealed class SkillEffect
     public float Slow { get; init; }
     public float SpeedFactor { get; init; } = 1f;
     public double Threshold { get; init; }
-    public long Magnitude { get; init; }
+    public long Magnitude { get; set; }
     public bool Active { get; set; }
     public double LifeRatio { get; set; }
     public int PeriodCount { get; set; }
+    public int IdleMs { get; set; }
+    public bool OwnerMoved { get; set; }
+    public int ReissueMs { get; set; }
     public bool EndRequested { get; private set; }
     public bool ConditionSuppressed { get; set; }
     public bool Pending { get; set; }
+    public bool StatsStarted { get; private set; }
+    public int StoredCost { get; set; }
+    public int LastPeriodAtMs { get; set; }
+    public KnightShare? StoredShare { get; set; }
+    public ushort StoredShareAttacker { get; set; }
+    public bool ShareArmed { get; set; }
+    public int ShareWaitMs { get; set; }
+    public int FlightX { get; set; }
+    public int FlightY { get; set; }
+    public int FlightClockMs { get; set; }
+    public bool BonusOff { get; set; }
+
+    public bool StatsDelayed => Kind.StatDelayMs > 0 && !StatsStarted;
+
+    public bool StartStatsAfterDelay()
+    {
+        if (!StatsDelayed || !IsApplied || ElapsedMs <= Kind.StatDelayMs) return false;
+        StatsStarted = true;
+        return true;
+    }
     public float StartSpeed { get; set; }
 
     public void EndNow() => EndRequested = true;
+
+    public bool OwnerStopped(bool movingNow)
+    {
+        if (movingNow) OwnerMoved = true;
+        return OwnerMoved && !movingNow;
+    }
 
     public void CasterChecked(bool casterAlive)
     {
@@ -63,6 +92,8 @@ public sealed class SkillEffect
     {
         if (Kind.EndsWhenOwnerMoves && IsApplied && ownerMoving) EndRequested = true;
     }
+
+    public bool ScalesWithBareBase => Kind.GmStats && EventSkills.IsGmPercent(SkillId);
 
     public bool EndsWithKill => !Kind.EndsWithOwner;
 

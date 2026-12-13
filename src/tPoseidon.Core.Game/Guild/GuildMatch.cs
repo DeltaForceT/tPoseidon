@@ -96,6 +96,7 @@ public sealed class GuildMatch
     }
 
     public uint RoomKey { get; }
+    public ushort SceneKey { get; init; }
     public byte GameType { get; }
     public ushort MapId { get; }
     public byte NoLadderFlag { get; }

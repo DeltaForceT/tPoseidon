@@ -13,6 +13,9 @@ public static class DropPlacement
 
     private static readonly (int X, int Y)[] Directions = { (0, -1), (-1, 0), (0, 1), (1, 0) };
 
+    public static (ushort X, ushort Y) PlaceItem(ZoneGeometry? geometry, ushort fromX, ushort fromY, Random rng) =>
+        Place(geometry, fromX, fromY, ItemFirstRing, ItemReach, new HashSet<(int X, int Y)>(), rng);
+
     public static (ushort X, ushort Y) Place(
         ZoneGeometry? geometry,
         ushort fromX,

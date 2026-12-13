@@ -13,6 +13,8 @@ public static class ServerDataGenerator
     public const string ZonePoolsFile = "zone-mob-pools.json";
     public const string MonsterSpawnsFile = "monster-spawns.json";
 
+    public const int SpawnPointType = 6;
+
     private const int PortalArrivalPointType = 1;
     private const int PortalEntranceRangeType = 0;
 
@@ -29,19 +31,19 @@ public static class ServerDataGenerator
         var md3ByMap = new Dictionary<ushort, Md3Map>();
         foreach (var map in maps)
         {
-            if (map.Md3FileName.Length == 0) continue;
-            var located = ClientFiles.Locate(ClientFiles.Combine(mapDirectory, map.Md3FileName));
-            if (located is not null && Md3MapReader.ReadMap(located) is { } md3)
-            {
-                md3ByMap[map.Id] = md3;
-            }
+            var covered = Md3MapOverlays.Effective?.Covers(map.Id) == true;
+            if (map.Md3FileName.Length == 0 && !covered) continue;
+            var located = map.Md3FileName.Length == 0 ? null : PatchedClient.Locate(ClientFiles.Combine(mapDirectory, map.Md3FileName));
+            var md3 = located is null ? null : Md3MapReader.ReadMap(located, map.Id);
+            md3 ??= covered ? Md3MapOverlays.Overlay(map.Id, null) : null;
+            if (md3 is not null) md3ByMap[map.Id] = md3;
         }
 
         Directory.CreateDirectory(outputDirectory);
         WriteMapInfo(Path.Combine(outputDirectory, MapInfoFile), maps);
         var (portalMaps, portals) = WritePortals(Path.Combine(outputDirectory, PortalsFile), maps, md3ByMap, mapDirectory);
         var (poolMaps, poolRows) = WriteZonePools(Path.Combine(outputDirectory, ZonePoolsFile), maps, pools);
-        WriteEmptyObject(Path.Combine(outputDirectory, MonsterSpawnsFile));
+        WriteMonsterSpawns(Path.Combine(outputDirectory, MonsterSpawnsFile), maps);
         return new ServerDataSummary(maps.Count, portalMaps, portals, poolMaps, poolRows);
     }
 
@@ -165,11 +167,34 @@ public static class ServerDataGenerator
         return (mapCount, rowCount);
     }
 
-    private static void WriteEmptyObject(string path)
+    private static void WriteMonsterSpawns(string path, IReadOnlyList<MapInfoEntry> maps)
     {
+        var overlay = Md3MapOverlays.Effective;
         using var stream = File.Create(path);
         using var json = new Utf8JsonWriter(stream, WriterOptions);
         json.WriteStartObject();
+        if (overlay is not null)
+        {
+            foreach (var map in maps)
+            {
+                var points = overlay.AddedPoints(map.Id).Where(point => point.Type == SpawnPointType).ToList();
+                if (points.Count == 0) continue;
+                json.WriteStartObject(Key(map.Id));
+                json.WriteStartArray("points");
+                foreach (var point in points)
+                {
+                    json.WriteStartObject();
+                    json.WriteNumber("Id", point.Id);
+                    json.WriteNumber("X", point.X);
+                    json.WriteNumber("Y", point.Y);
+                    json.WriteEndObject();
+                }
+
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+        }
+
         json.WriteEndObject();
     }
 

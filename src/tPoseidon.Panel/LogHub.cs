@@ -84,7 +84,7 @@ public static class LogHub
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     var key = follower.Path;
-                    var message = $"Cannot read {follower.Path}: {ex.Message}";
+                    var message = Loc.F(Str.LogHubCannotRead, follower.Path, ex.Message);
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (ReportedFailures.Add(key))

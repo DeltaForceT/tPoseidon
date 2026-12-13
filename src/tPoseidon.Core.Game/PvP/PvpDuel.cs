@@ -75,6 +75,19 @@ public sealed record PvpDuelOutcome(bool Cancelled, int? RevivedSeat, IReadOnlyL
     public const uint CodeWin = 1;
     public const uint CodeLose = 2;
     public const uint CodeDisconnect = 4;
+
+    public int? WinnerSeat
+    {
+        get
+        {
+            if (Cancelled) return null;
+            for (var seat = 0; seat < Seats.Count; seat++)
+            {
+                if (Seats[seat].Won) return seat;
+            }
+            return null;
+        }
+    }
 }
 
 public sealed class PvpDuel

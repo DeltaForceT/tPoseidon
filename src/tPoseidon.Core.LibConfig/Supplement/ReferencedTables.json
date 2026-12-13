@@ -21461,5 +21461,100 @@
 "0"
 ]
 ]
+},
+{
+"name": "Exchange_Event_HW_Outfit",
+"source": "English client data",
+"infoId": 550,
+"fields": [
+[
+"ExchangeID",
+1,
+"Enum"
+]
+],
+"rows": [
+[
+"2146"
+]
+]
+},
+{
+"name": "Exchange_Event_HW_Head",
+"source": "English client data",
+"infoId": 550,
+"fields": [
+[
+"ExchangeID",
+1,
+"Enum"
+]
+],
+"rows": [
+[
+"3086"
+],
+[
+"3087"
+],
+[
+"3088"
+],
+[
+"3089"
+],
+[
+"3090"
+],
+[
+"3091"
+]
+]
+},
+{
+"name": "Exchange_Event_Valentine",
+"source": "English client data",
+"infoId": 550,
+"fields": [
+[
+"ExchangeID",
+1,
+"Enum"
+]
+],
+"rows": [
+[
+"575"
+]
+]
+},
+{
+"name": "Compounder_Event_Valentine",
+"source": "English client data",
+"infoId": 438,
+"fields": [
+[
+"CompoundID",
+1,
+"Enum"
+],
+[
+"Probability",
+0,
+"INT"
+],
+[
+"Hidden",
+0,
+"INT"
+]
+],
+"rows": [
+[
+"229",
+"0",
+"0"
+]
+]
 }
 ]

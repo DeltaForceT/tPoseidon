@@ -18,12 +18,12 @@ internal static class AccountCommand
         var expected = action == List ? 1 : 2;
         if (action is not (Add or Password or List))
         {
-            throw new CliException($"Unknown account action '{action}'. {Usage}");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnknownAccountAction, action, Usage));
         }
 
         if (commandLine.Positionals.Count > expected)
         {
-            throw new CliException($"Unexpected argument '{commandLine.Positionals[expected]}'.");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[expected]));
         }
 
         var settings = CommandSupport.LoadSettings(paths);
@@ -35,7 +35,7 @@ internal static class AccountCommand
 
         if (commandLine.Positionals.Count < 2)
         {
-            throw new CliException($"Say which account: tposeidon account {action} <name>");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandSayWhichAccountTposeidonAccount, action));
         }
 
         var name = commandLine.Positionals[1].Trim();
@@ -46,7 +46,7 @@ internal static class AccountCommand
 
         if (action == Add && book.Exists(name))
         {
-            throw new CliException($"There is already an account named '{name}'. Use: tposeidon account password {name}");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandThereIsAlreadyAnAccount, name, name));
         }
 
         var password = commandLine.Option(PasswordOption) ?? AskPassword(prompt, name);
@@ -55,25 +55,25 @@ internal static class AccountCommand
 
     public static void WriteHelp()
     {
-        Console.WriteLine("account options:");
-        Console.WriteLine("  account add <name> [--password <text>]        create a player account; asks for the password twice without --password");
-        Console.WriteLine("  account password <name> [--password <text>]   set a new password for an account");
-        Console.WriteLine("  account list                                  show the accounts, when they were made, GM and membership marks");
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountOptions));
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountAddNamePasswordText));
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountPasswordNamePasswordText));
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountListShowTheAccounts));
     }
 
-    private static string Usage => "Use: tposeidon account add <name> | account password <name> | account list";
+    private static string Usage => Loc.T(CliStr.CliAccountCommandUseTposeidonAccountAddName);
 
     private static string AskPassword(Prompt prompt, string name)
     {
         while (true)
         {
-            var password = prompt.AskSecret($"Password for '{name}'");
-            if (password.Length > 0 && prompt.AskSecret("Same password again") == password)
+            var password = prompt.AskSecret(Loc.F(CliStr.CliAccountCommandPasswordFor, name));
+            if (password.Length > 0 && prompt.AskSecret(Loc.T(CliStr.CliAccountCommandSamePasswordAgain)) == password)
             {
                 return password;
             }
 
-            Console.WriteLine(password.Length == 0 ? "The password cannot be empty." : "The passwords did not match. Try again.");
+            Console.WriteLine(password.Length == 0 ? Loc.T(CliStr.CliAccountCommandThePasswordCannotBeEmpty) : Loc.T(CliStr.CliAccountCommandThePasswordsDidNotMatch));
         }
     }
 

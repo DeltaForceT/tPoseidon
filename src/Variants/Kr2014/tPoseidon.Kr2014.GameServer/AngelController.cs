@@ -80,6 +80,6 @@ internal sealed class AngelController
             return;
         }
         Console.WriteLine($"{_logTag} [angel] 0x{angelId:X} warps {where}: zone {zone} ({x},{y})");
-        await requestZoneChange(new ZoneChangeRequest(zone, TeleportArrival.ChangeZoneType, null, TimeSpan.Zero, (x, y)), ct).ConfigureAwait(false);
+        await requestZoneChange(new ZoneChangeRequest(zone, TeleportArrival.ChangeZoneType, null, AngelRules.WarpDelay, (x, y)), ct).ConfigureAwait(false);
     }
 }

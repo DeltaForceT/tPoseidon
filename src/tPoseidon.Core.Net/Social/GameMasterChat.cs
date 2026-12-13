@@ -27,6 +27,7 @@ public sealed class GameMasterChat
     public const string Fly = "Fly";
     public const string LearnSkill = "LearnSkill";
     public const string SetLevel = "Level";
+    public const string SetTmLevel = "TmLevel";
     public const string Memo = "Memo";
     public const string RemovePlayerShop = "RmvPlayerShop";
     public const string RemoveMyCamp = "RmvMyCamp";
@@ -83,6 +84,11 @@ public sealed class GameMasterChat
     public const string SetLevelLowerLine = "The level was not changed: the original has no way to lower a level, so only a higher level can be set.";
     public const string SetLevelSameLine = "The level was not changed: the character is already at that level (the highest level is 400).";
     public const string SetLevelFailedLine = "The level was not changed.";
+    public const string SetTmLevelDoneLine = "The TM level was set.";
+    public const string SetTmLevelNotOnlineLine = "The TM level was not changed: the character is not in the game.";
+    public const string SetTmLevelLowerLine = "The TM level was not changed: only a higher TM level can be set.";
+    public const string SetTmLevelSameLine = "The TM level was not changed: the character is already at that TM level, or at the highest one.";
+    public const string SetTmLevelFailedLine = "The TM level was not changed.";
     public const string NotAllowedLine = "You are not allowed to do that.";
     public const string BadArgumentsLine = "The command was not understood; type @commandhelp for the list.";
     public const string UnknownCommandLine = "Unknown command; type @commandhelp for the list.";
@@ -101,6 +107,14 @@ public sealed class GameMasterChat
 
     public static string FlyRefusedLine(byte reason) =>
         reason == GameMasterFrames.AckFlightNotInGame ? FlyNotInGameLine : FlyNoGmFlagLine;
+
+    public static string SetTmLevelRefusedLine(byte reason) => reason switch
+    {
+        (byte)GameMasterFrames.AckLevelNotOnline => SetTmLevelNotOnlineLine,
+        (byte)GameMasterFrames.AckLevelLower => SetTmLevelLowerLine,
+        (byte)GameMasterFrames.AckLevelSame => SetTmLevelSameLine,
+        _ => SetTmLevelFailedLine,
+    };
 
     public static string SetLevelRefusedLine(byte reason) => reason switch
     {
@@ -143,6 +157,7 @@ public sealed class GameMasterChat
         new GameMasterChatUsage(Color, "on|off", "GM talking (on: your chat lines show in the Admin colour to everyone near you) or normal talking (off), for this GM session."),
         new GameMasterChatUsage(LearnSkill, "<skillId> <level> [name]", "Teach yourself, or the named online character, a skill at a level (1 up to the skill's maximum); no TM points are spent. A skill already held at that level or higher is left as it is."),
         new GameMasterChatUsage(SetLevel, "<level> [name]", "Raise yourself, or the named online character, to a level (up to 400). It does what that many natural level-ups do: bonus points, stat growth, full HP and MP, the level-up gifts and the client frames, and the exp starts at the beginning of the new level. A lower level is refused; the original has no way to lower a level."),
+        new GameMasterChatUsage(SetTmLevel, "<level> [name]", "Raise yourself, or the named online character, to a TM level. The TM points of every TM level on the way are given, and the TM exp starts at the beginning of the new TM level. A lower TM level is refused."),
         new GameMasterChatUsage(Fly, "on|off", "Give your GM eagle its flying form (on) or its walking form with sword and shield (off)."),
         new GameMasterChatUsage(Memo, "<name> \"text\"", "Send a memo to a character."),
         new GameMasterChatUsage(RemovePlayerShop, "<name>", "Close the personal shop of an online character."),

@@ -2,29 +2,42 @@ namespace tPoseidon.Core.LibConfig;
 
 public sealed class InMemoryMonZoneLookup : IMonZoneLookup
 {
-    private readonly IReadOnlyList<MonZoneEntry> _all;
-    private readonly Dictionary<string, List<MonZoneEntry>> _byMap;
+    private volatile State _state;
 
     public InMemoryMonZoneLookup(IEnumerable<MonZoneEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        _state = Build(entries);
+    }
+
+    public IReadOnlyCollection<MonZoneEntry> All => _state.All;
+
+    public int Count => _state.All.Count;
+
+    public void Replace(IEnumerable<MonZoneEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        _state = Build(entries);
+    }
+
+    public IReadOnlyList<MonZoneEntry> GetByMap(string mapName)
+        => _state.ByMap.TryGetValue(mapName, out var v) ? v : (IReadOnlyList<MonZoneEntry>)Array.Empty<MonZoneEntry>();
+
+    private static State Build(IEnumerable<MonZoneEntry> entries)
+    {
         var list = entries.ToList();
-        _all = list;
-        _byMap = new Dictionary<string, List<MonZoneEntry>>(StringComparer.Ordinal);
+        var byMap = new Dictionary<string, List<MonZoneEntry>>(StringComparer.Ordinal);
         foreach (var e in list)
         {
-            if (!_byMap.TryGetValue(e.MapName, out var bucket))
+            if (!byMap.TryGetValue(e.MapName, out var bucket))
             {
                 bucket = new List<MonZoneEntry>();
-                _byMap[e.MapName] = bucket;
+                byMap[e.MapName] = bucket;
             }
             bucket.Add(e);
         }
+        return new State(list, byMap);
     }
 
-    public IReadOnlyCollection<MonZoneEntry> All => _all;
-    public int Count => _all.Count;
-
-    public IReadOnlyList<MonZoneEntry> GetByMap(string mapName)
-        => _byMap.TryGetValue(mapName, out var v) ? v : (IReadOnlyList<MonZoneEntry>)Array.Empty<MonZoneEntry>();
+    private sealed record State(IReadOnlyList<MonZoneEntry> All, Dictionary<string, List<MonZoneEntry>> ByMap);
 }

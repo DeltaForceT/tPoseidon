@@ -52,6 +52,7 @@ public static class FastItemReader
             Ap = row.AsInt(c.Ap),
             HpRecoveryRate = row.AsFloat(c.HpRecoveryRate),
             MpRecoveryRate = row.AsFloat(c.MpRecoveryRate),
+            UseDelay = row.AsFloat(c.UseDelay),
             RefineType = row.AsInt(c.RefineType),
             RefineIndex = row.AsInt(c.RefineIndex),
             CompoundSlot = row.AsInt(c.CompoundSlot),
@@ -103,6 +104,7 @@ public static class FastItemReader
             Ap = row.Col("AP");
             HpRecoveryRate = row.Col("HPRecoveryRate");
             MpRecoveryRate = row.Col("MPRecoveryRate");
+            UseDelay = row.Col("Delay");
             RefineType = row.Col("RefineType");
             RefineIndex = row.Col("RefineIndex");
             CompoundSlot = row.Col("CompoundSlot");
@@ -148,6 +150,8 @@ public static class FastItemReader
         public Column MpCon { get; }
         public Column Ap { get; }
         public Column HpRecoveryRate { get; }
+
+        public Column UseDelay { get; }
         public Column MpRecoveryRate { get; }
         public Column RefineType { get; }
         public Column RefineIndex { get; }

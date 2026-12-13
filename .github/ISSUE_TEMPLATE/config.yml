@@ -6,9 +6,9 @@ contact_links:
   - name: Report a security problem
     url: https://github.com/DeltaForceT/tPoseidon/security/advisories/new
     about: Please report these privately, not as an issue.
-  - name: Beta rules and known issues
+  - name: Updates, versions and known issues
     url: https://github.com/DeltaForceT/tPoseidon/blob/main/docs/beta/BETA.md
-    about: What to expect from the beta, how updates work and where to get help.
+    about: How versions and updates work, known issues and where to get help.
   - name: Forum
     url: https://github.com/DeltaForceT/tPoseidon/blob/main/docs/beta/forum-bug-report-template.md
     about: Prefer the forum? Use this template for your post.

@@ -15,7 +15,7 @@ public sealed record CachedItems(ItemCatalog Items, CacheOutcome Outcome, string
 
 public static class CatalogCache
 {
-    public const int SchemaNumber = 2;
+    public const int SchemaNumber = 3;
 
     private const string Magic = "TPCAT";
 

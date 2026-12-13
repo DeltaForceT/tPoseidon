@@ -31,7 +31,7 @@ public sealed class HonorTitleHandler : IInterServerHandler
             reply = frame.Opcode switch
             {
                 InterServerOpcode.TpHonorTitleLoad => (InterServerOpcode.TpHonorTitleLoadAckOk, HonorTitleMessages.EncodeLogin(_store.Load(charUid))),
-                InterServerOpcode.McmdHonorTitleAdd => Add(charUid, HonorTitleMessages.DecodeAdd(frame.Body), ctx),
+                InterServerOpcode.McmdHonorTitleAdd => Add(HonorTitleMessages.DecodeAdd(frame.Body), ctx),
                 InterServerOpcode.McmdProfileTitle => ProfileTitle(charUid, frame.Body),
                 _ => null,
             };
@@ -56,8 +56,9 @@ public sealed class HonorTitleHandler : IInterServerHandler
         }, ct).ConfigureAwait(false);
     }
 
-    private (InterServerOpcode, byte[])? Add(ulong charUid, HonorTitleAdd add, MasterContext ctx)
+    private (InterServerOpcode, byte[])? Add((ulong CharacterId, HonorTitleAdd Add) request, MasterContext ctx)
     {
+        var (charUid, add) = request;
         if (!_store.Insert(charUid, add.Titles))
         {
             ctx.Log($"AddHonorTitle char 0x{charUid:X16}: {add.Titles.Count} titles not stored");
@@ -70,8 +71,8 @@ public sealed class HonorTitleHandler : IInterServerHandler
 
     private (InterServerOpcode, byte[])? ProfileTitle(ulong charUid, ReadOnlySpan<byte> body)
     {
-        var (titleType, titleId) = HonorTitleMessages.DecodeProfileTitle(body);
-        _store.SetProfileTitle(charUid, titleType, unchecked((uint)titleId));
+        var (characterId, titleType, titleId) = HonorTitleMessages.DecodeProfileTitle(body);
+        _store.SetProfileTitle(characterId, titleType, unchecked((uint)titleId));
         return null;
     }
 }

@@ -5,7 +5,7 @@ using tPoseidon.Hosting;
 
 namespace tPoseidon.LauncherKit;
 
-public sealed record InstallerHeader(string ServerName, string Version, string Executable, string Icon, string Logo, string AccentColor);
+public sealed record InstallerHeader(string ServerName, string Version, string Executable, string Icon, string Logo, string AccentColor, bool IsServer = false, string PackageRoot = "");
 
 public sealed class InstallerPayload
 {

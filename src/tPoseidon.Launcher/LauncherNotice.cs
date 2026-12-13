@@ -18,17 +18,17 @@ public sealed record LauncherNotice(BannerKind Kind, string Title, string? Detai
         var detail = exception.Hint is null ? exception.Summary : $"{exception.Summary} {exception.Hint}";
         return failure.Reason switch
         {
-            PlayFailureReason.WrongPassword => Error("Wrong account name or password", "Check both and try again."),
-            PlayFailureReason.TooManyAttempts => Error("Too many failed logins", "Wait a few minutes and try again."),
-            PlayFailureReason.ServerUnreachable => Error("The server cannot be reached", detail),
-            PlayFailureReason.WebPortClosed => Error("The server's web port is closed", detail),
-            PlayFailureReason.ServerRefused => Error("The server refused the request", detail),
-            PlayFailureReason.NotKr2014Client => Error("This is not the KR 2014 client", detail),
-            PlayFailureReason.ClientNotWritable => Error("The client folder cannot be changed", detail),
-            PlayFailureReason.ServerBusy => Error("The server is busy", "Too many requests from your connection. Wait a moment and try again."),
-            PlayFailureReason.UpdateFailed => Error("The update could not be applied", detail),
-            PlayFailureReason.UpdatesNotTrusted => Error("The server's updates cannot be trusted", detail),
-            PlayFailureReason.ClientRunning => Error("The game client is already running", "Close it, then press Play again."),
+            PlayFailureReason.WrongPassword => Error(Loc.T(LauncherStr.LauncherLauncherNoticeWrongAccountNameOrPassword), Loc.T(LauncherStr.LauncherLauncherNoticeCheckBothAndTryAgain)),
+            PlayFailureReason.TooManyAttempts => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTooManyFailedLogins), Loc.T(LauncherStr.LauncherLauncherNoticeWaitAFewMinutesAnd)),
+            PlayFailureReason.ServerUnreachable => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheServerCannotBeReached), detail),
+            PlayFailureReason.WebPortClosed => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheServerSWebPort), detail),
+            PlayFailureReason.ServerRefused => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheServerRefusedTheRequest), detail),
+            PlayFailureReason.NotKr2014Client => Error(Loc.T(LauncherStr.LauncherLauncherNoticeThisIsNotTheKr), detail),
+            PlayFailureReason.ClientNotWritable => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheClientFolderCannotBe), detail),
+            PlayFailureReason.ServerBusy => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheServerIsBusy), Loc.T(LauncherStr.LauncherLauncherNoticeTooManyRequestsFromYour)),
+            PlayFailureReason.UpdateFailed => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheUpdateCouldNotBe), detail),
+            PlayFailureReason.UpdatesNotTrusted => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheServerSUpdatesCannot), detail),
+            PlayFailureReason.ClientRunning => Error(Loc.T(LauncherStr.LauncherLauncherNoticeTheGameClientIsAlready), Loc.T(LauncherStr.LauncherLauncherNoticeCloseItThenPressPlay)),
             _ => throw new ArgumentOutOfRangeException(nameof(exception), failure.Reason, "Unknown play failure."),
         };
     }

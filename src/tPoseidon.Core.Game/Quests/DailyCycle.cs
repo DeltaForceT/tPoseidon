@@ -36,6 +36,23 @@ public sealed class DailyCycle
         return (uint)(now.ToUnixTimeMilliseconds() % cycleMs);
     }
 
+    public float? MinuteOfCycle(DateTimeOffset now)
+    {
+        if (_cycleMinutes <= 0) return null;
+        return (float)(ClockMilliseconds(now) / MillisecondsPerMinute);
+    }
+
+    public int PhaseOfMinute(float minute)
+    {
+        if (_phaseEnds.Length == 0) return -1;
+        if (minute < 0) return _phaseEnds.Length - 1;
+        for (var phase = 0; phase < _phaseEnds.Length - 1; phase++)
+        {
+            if (minute < (float)_phaseEnds[phase]) return phase;
+        }
+        return _phaseEnds.Length - 1;
+    }
+
     public int? PhaseAt(DateTimeOffset now)
     {
         if (_cycleMinutes <= 0) return null;

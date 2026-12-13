@@ -16,6 +16,7 @@ public sealed partial class NpcTables
     private readonly Lazy<IReadOnlyList<QuestNpcMsgEntry>> _questNpcMessages;
     private readonly Lazy<IReadOnlyList<CharacterInfoEntry>> _characterInfo;
     private readonly Lazy<IReadOnlyList<TutorialSystemEntry>> _tutorialSystem;
+    private readonly Lazy<IReadOnlyList<TutorialCourseEntry>> _tutorialCourses;
 
     public NpcTables(FastLibConfigReader reader)
     {
@@ -31,6 +32,7 @@ public sealed partial class NpcTables
         _questNpcMessages = new Lazy<IReadOnlyList<QuestNpcMsgEntry>>(reader.LoadQuestNpcMessages);
         _characterInfo = new Lazy<IReadOnlyList<CharacterInfoEntry>>(reader.LoadCharacterInfo);
         _tutorialSystem = new Lazy<IReadOnlyList<TutorialSystemEntry>>(reader.LoadTutorialSystem);
+        _tutorialCourses = new Lazy<IReadOnlyList<TutorialCourseEntry>>(reader.LoadTutorialCourses);
     }
 
     public IReadOnlyList<NpcTalkEntry> NpcTalkTables => _npcTalkTables.Value;
@@ -54,4 +56,6 @@ public sealed partial class NpcTables
     public IReadOnlyList<CharacterInfoEntry> CharacterInfo => _characterInfo.Value;
 
     public IReadOnlyList<TutorialSystemEntry> TutorialSystem => _tutorialSystem.Value;
+
+    public IReadOnlyList<TutorialCourseEntry> TutorialCourses => _tutorialCourses.Value;
 }

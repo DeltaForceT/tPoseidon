@@ -79,6 +79,12 @@ public sealed class BossLife
     internal void ReportDeath(MonsterEntity owner) =>
         _events.Enqueue(new BossEvent(BossEventKind.Died, owner.EntityId, owner.MapId, 0, _profile.NotEarthQuake, string.Empty));
 
+    internal bool SummonRollDue(int elapsedMs) => _summonTimerMs - elapsedMs < 0;
+
+    internal bool CastRollDue(int elapsedMs) =>
+        (_profile.Heals is not null && _healTimerMs - elapsedMs < 0)
+        || (_profile.Skills is not null && _skillTimerMs - elapsedMs < 0);
+
     internal void RefillWhenIdle(int elapsedMs, bool engaged)
     {
         if (engaged)

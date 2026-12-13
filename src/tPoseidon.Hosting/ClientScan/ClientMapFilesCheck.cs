@@ -9,7 +9,7 @@ public sealed record KnownMapFile(string FileName, int MapId, string MapName, lo
 public sealed class ClientMapFilesCheck : IClientCheck
 {
     public const string CheckId = "map-files";
-    public const string Group = "Damaged map files";
+    public static string Group => Loc.T(HostStr.HostClientMapFilesCheckGroup);
     public const int CompressedBacVersion = 303;
     public const int CompressedBacMagic = 0xA0B0;
 
@@ -61,8 +61,8 @@ public sealed class ClientMapFilesCheck : IClientCheck
             flagged.Add(known.FileName);
             findings.Add(ScanFinding.Problem(
                 Id,
-                $"data\\map\\{known.FileName} is damaged or a wrong version ({size:N0} bytes; the original client file is {known.Size:N0} bytes, SHA-256 {known.Sha256}). " +
-                $"The client crashes when it enters map {known.MapId} {known.MapName} until this file is replaced with a good copy of the original client file. This is a client file problem, not the server.",
+                Loc.F(HostStr.HostClientMapFilesCheckDataMapIsDamagedOr, known.FileName, size, known.Size, known.Sha256) +
+                Loc.F(HostStr.HostClientMapFilesCheckTheClientCrashesWhenIt, known.MapId, known.MapName),
                 group: Group));
         }
 
@@ -76,15 +76,13 @@ public sealed class ClientMapFilesCheck : IClientCheck
 
             findings.Add(ScanFinding.Problem(
                 Id,
-                $"data\\map\\{name} is a wrong version for its {Path.GetFileNameWithoutExtension(name)}{BacExtension}: the map file says version {mismatch.Version}, " +
-                $"but the {BacExtension} file is in the {(mismatch.CompressedBac ? "compressed" : "older")} format, which the client reads only for version {(mismatch.CompressedBac ? $"{CompressedBacVersion} and later" : $"{CompressedBacVersion - 1} and earlier")}. " +
-                "The client crashes when it enters this map until the file is replaced with a good copy of the original client file. This is a client file problem, not the server.",
+                Loc.F(HostStr.HostClientMapFilesCheckTheClientCrashesWhenIt2, Loc.F(HostStr.HostClientMapFilesCheckDataMapIsAWrong, name, Path.GetFileNameWithoutExtension(name), BacExtension, mismatch.Version), Loc.F(HostStr.HostClientMapFilesCheckButTheFileIsIn, BacExtension, (mismatch.CompressedBac ? "compressed" : "older"), (mismatch.CompressedBac ? Loc.F(HostStr.HostClientMapFilesCheckAndLater, CompressedBacVersion) : Loc.F(HostStr.HostClientMapFilesCheckAndEarlier, CompressedBacVersion - 1)))),
                 group: Group));
         }
 
         if (findings.Count == 0)
         {
-            findings.Add(ScanFinding.Pass(Id, "The map files and their background files have matching versions."));
+            findings.Add(ScanFinding.Pass(Id, Loc.T(HostStr.HostClientMapFilesCheckTheMapFilesAndTheir)));
         }
 
         return findings;

@@ -23,8 +23,10 @@ internal sealed class SoulSeedController
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
+    public SoulSeedHandoff? Handoff { get; set; }
     public Func<InGameSessionState, IReadOnlyList<int>>? BaseStatsOf { get; set; }
     public Action<InGameSessionState>? OnBuffUpdated { get; set; }
+    public Action<InGameSessionState>? OnBuffRestored { get; set; }
     public Func<InGameSessionState, Task>? Hatched { get; set; }
 
     public SoulSeedController(
@@ -66,9 +68,14 @@ internal sealed class SoulSeedController
         {
             var restored = player.Seed.RestoreUnlessLive(new SoulSeedRecord(true, state.SeedItemIndex, state.StartAt, state.LastUpdateAt, state.Points));
             if (restored) Console.WriteLine($"{_logTag} [soul seed] char 0x{characterId:X16} seed {state.SeedItemIndex} planted, points {string.Join(",", state.Points)}");
-            if (loggingIn) await SendAsync(player, Opcode.S2C_SOUL_SEED_PLANTED, SoulSeedFrames.Planted(player.Seed.Record(), false)).ConfigureAwait(false);
         }
-        await SendAsync(player, Opcode.S2C_SOUL_SEED_STATE, SoulSeedFrames.StateOf(player.Seed)).ConfigureAwait(false);
+        var carried = Handoff?.Take(characterId, DateTimeOffset.UtcNow, tPoseidon.Core.Game.Warp.WarpManager.DefaultTimeToLive);
+        if (!loggingIn && carried is not null && player.Seed.RestoreCarry(carried))
+        {
+            OnBuffRestored?.Invoke(player);
+            Console.WriteLine($"{_logTag} [soul seed] char 0x{characterId:X16} keeps its aura through the warp: group {carried.Buff.Group}, stacks {carried.Buff.Stacks}, {carried.Buff.MillisecondsLeft} ms left");
+        }
+        foreach (var (opcode, payload) in SoulSeedFrames.Entry(player.Seed, loggingIn)) await SendAsync(player, opcode, payload).ConfigureAwait(false);
     }
 
     public async Task<bool> PlantAsync(InGameSessionState player, Item item, ulong wireUid, CancellationToken ct)
@@ -83,7 +90,7 @@ internal sealed class SoulSeedController
                 new SoulSeedUseRequest(item.ItemIndex, item.ItemUid, SoulSeedRules.UseFlag(item.Stack)), ct).ConfigureAwait(false);
             if (used is not { Ok: true })
             {
-                Console.WriteLine($"{_logTag} [soul seed] 0x{player.PlayerEntityId:X4} seed {item.ItemIndex} refused by the Master (code {used?.Code.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"})");
+                Console.WriteLine($"{_logTag} [soul seed] 0x{player.PlayerEntityId:X4} seed {item.ItemIndex} refused by the Master");
                 return true;
             }
             player.Seed.Plant(item.ItemIndex, DateTimeOffset.UtcNow);
@@ -133,18 +140,21 @@ internal sealed class SoulSeedController
         {
             foreach (var backup in outcome.Backups)
             {
-                _ = _master.SavePointsAsync(character.CharacterId, backup.SavedPoints, CancellationToken.None);
+                _ = _master.SaveBackupAsync(character.CharacterId, BackupOf(backup), CancellationToken.None);
                 Console.WriteLine($"{_logTag} [soul seed] 0x{player.PlayerEntityId:X4} points saved: {string.Join(",", backup.SavedPoints)}");
             }
         }
         return frames;
     }
 
+    private static SoulSeedBackup BackupOf(SoulSeedRecord record) =>
+        new(record.Planted, record.SeedItemId, record.StartAt, record.LastUpdateAt, record.SavedPoints);
+
     public async Task SaveOnLeaveAsync(InGameSessionState player)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.Character is not { } character || player.Seed.Flush() is not { } record) return;
-        await _master.SavePointsAsync(character.CharacterId, record.SavedPoints, CancellationToken.None).ConfigureAwait(false);
+        await _master.SaveBackupAsync(character.CharacterId, BackupOf(record), CancellationToken.None).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [soul seed] 0x{player.PlayerEntityId:X4} points saved on leaving: {string.Join(",", record.SavedPoints)}");
     }
 
@@ -251,6 +261,12 @@ internal sealed class SoulSeedController
             player.Seed.Clear();
             player.Skills = player.Skills.Where(skill => skill.Key != SoulSeedRules.SummonGuardianSkill).ToDictionary(skill => skill.Key, skill => skill.Value);
             player.Guardians = await _guardians.LoadAsync(characterId, CancellationToken.None).ConfigureAwait(false);
+            if (player.Quests is { } talk)
+            {
+                await SendAsync(player, Opcode.C2S_TRIGGER_75, Array.Empty<byte>()).ConfigureAwait(false);
+                talk.Close();
+            }
+            await SendAsync(player, Opcode.S2C_OP_045A_TBD, GuardianFrames.AwakenResetDone(player.PlayerEntityId)).ConfigureAwait(false);
             Console.WriteLine($"{_logTag} [awaken] 0x{player.PlayerEntityId:X4} awakening reset: seed and awakening flags cleared, guardians and skill {SoulSeedRules.SummonGuardianSkill} removed");
         }
         finally

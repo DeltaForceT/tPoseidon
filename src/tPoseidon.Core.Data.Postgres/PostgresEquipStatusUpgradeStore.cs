@@ -51,8 +51,21 @@ public sealed class PostgresEquipStatusUpgradeStore : IEquipStatusUpgradeStore
         if (BagCount(conn, tx, upgrade.CharacterId) > upgrade.BagCapacity) return EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.BagFull);
         foreach (var write in upgrade.PropertyWrites ?? Array.Empty<ItemPropertyWrite>())
         {
-            if (!HeldBy(conn, tx, upgrade.CharacterId, write.ItemUid)) return EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.ItemMismatch);
-            WriteProperties(conn, tx, write);
+            var target = write;
+            if (write.InsertedRow != ItemPropertyWrite.HeldItem)
+            {
+                if (write.InsertedRow < 0 || write.InsertedRow >= applied.Count || upgrade.Items[write.InsertedRow].Action != EquipUpgradeAction.Insert) return EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.ItemMismatch);
+                target = write with { ItemUid = applied[write.InsertedRow].ItemUid };
+            }
+            else if (!HeldBy(conn, tx, upgrade.CharacterId, write.ItemUid)) return EquipStatusUpgradeResult.Refused(EquipStatusUpgradeRules.ItemMismatch);
+            WriteProperties(conn, tx, target);
+        }
+        if (upgrade.SoulBalance is { } soul)
+        {
+            Execute(conn, tx, """
+                INSERT INTO char_soul (char_uid, soul, updated_at) VALUES (@c, @s, NOW())
+                ON CONFLICT (char_uid) DO UPDATE SET soul = EXCLUDED.soul, updated_at = NOW()
+                """, ("c", unchecked((long)upgrade.CharacterId)), ("s", (long)soul));
         }
         var remain = money - upgrade.Fee;
         Execute(conn, tx, "UPDATE characters SET money = @m WHERE character_id = @ch", ("m", remain), ("ch", unchecked((long)upgrade.CharacterId)));

@@ -19,6 +19,7 @@ public static class RecycleFrames
     public const int MyCampEntrySize = 12;
     public const int MyCampListTimeSize = 8;
     public const int MyCampListReadyTimeSize = 16;
+    public const byte MyCampListReadyMode = 4;
 
     public static bool TryReadItems(ReadOnlySpan<byte> payload, out ItemRecycleRequest request)
     {
@@ -82,7 +83,7 @@ public static class RecycleFrames
         ArgumentNullException.ThrowIfNull(ownerName);
         ArgumentNullException.ThrowIfNull(text);
         var w = new PacketWriter(24 + ownerName.Length * 2);
-        w.WriteByte(0);
+        w.WriteByte(MyCampListReadyMode);
         w.WriteNulTerminated(string.Empty, text);
         w.WriteNulTerminated(string.Empty, text);
         w.WriteNulTerminated(ownerName, text);

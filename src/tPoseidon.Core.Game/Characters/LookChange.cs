@@ -39,6 +39,8 @@ public static class LookChangeRules
         };
     }
 
+    public static byte HairOf(Character character, int tier) => MakeUpOf(character, tier)?.Hair ?? 0;
+
     public static byte HighestJobOf(Character character)
     {
         ArgumentNullException.ThrowIfNull(character);

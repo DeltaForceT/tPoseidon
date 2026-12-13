@@ -34,7 +34,7 @@ public sealed record BackupTool(string Executable, ContainerEndpoint? Container)
 
     public string Describe() =>
         Container is { } endpoint
-            ? $"pg_dump inside the Docker container {endpoint.Container}"
+            ? Loc.F(HostStr.HostBackupToolPgDumpInsideTheDocker, endpoint.Container)
             : Executable;
 }
 
@@ -152,21 +152,21 @@ public static class BackupToolChooser
     public static string NoToolHint(string host, int port, DockerLookup? docker)
     {
         var text = new StringBuilder();
-        text.Append("There are two ways to fix this. ");
-        text.Append("1) Install the PostgreSQL client tools and add PostgreSQL's bin folder to PATH, so that pg_dump is found (see docs/install/postgresql.md). ");
-        text.Append($"2) If PostgreSQL runs in Docker, have Docker running with the container started and publishing port {port.ToString(CultureInfo.InvariantCulture)} on {host}; tPoseidon then runs pg_dump inside that container. ");
+        text.Append(Loc.T(HostStr.HostBackupToolThereAreTwoWaysTo));
+        text.Append(Loc.T(HostStr.HostBackupToolInstallThePostgresqlClientTools));
+        text.Append(Loc.F(HostStr.HostBackupToolIfPostgresqlRunsInDocker, port.ToString(CultureInfo.InvariantCulture), host));
         text.Append(DockerNote(port, docker));
-        text.Append(" To start the servers without a backup, run 'tposeidon start --no-backup' or use Start without a backup in the panel.");
+        text.Append(Loc.T(HostStr.HostBackupToolToStartTheServersWithout));
         return text.ToString();
     }
 
     private static string DockerNote(int port, DockerLookup? docker) =>
         docker?.Status switch
         {
-            DockerStatus.NotInstalled => "What was found: pg_dump is not on PATH and the docker command is not installed.",
-            DockerStatus.Unavailable => $"What was found: pg_dump is not on PATH and docker did not answer ({docker.Detail}).",
-            DockerStatus.NoMatchingContainer => $"What was found: pg_dump is not on PATH and no running Docker container publishes port {port.ToString(CultureInfo.InvariantCulture)}.",
-            _ => "What was found: pg_dump is not on PATH.",
+            DockerStatus.NotInstalled => Loc.T(HostStr.HostBackupToolWhatWasFoundPgDump),
+            DockerStatus.Unavailable => Loc.F(HostStr.HostBackupToolWhatWasFoundPgDump2, docker.Detail),
+            DockerStatus.NoMatchingContainer => Loc.F(HostStr.HostBackupToolWhatWasFoundPgDump3, port.ToString(CultureInfo.InvariantCulture)),
+            _ => Loc.T(HostStr.HostBackupToolWhatWasFoundPgDump4),
         };
 }
 

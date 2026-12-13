@@ -2,29 +2,35 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Hosting;
 
+public enum LibConfigRowKind
+{
+    Maps,
+    Ids,
+}
+
 public sealed class LibConfigRowPatchData
 {
     private readonly IReadOnlyList<LibConfigRowPatch> _patches;
     private readonly string _subject;
-    private readonly string _rowKind;
-    private readonly string _consequence;
+    private readonly LibConfigRowKind _rowKind;
 
-    public LibConfigRowPatchData(IReadOnlyList<LibConfigRowPatch> patches, string subject, string rowKind = "maps", string consequence = "entered")
+    public LibConfigRowPatchData(IReadOnlyList<LibConfigRowPatch> patches, string subject, LibConfigRowKind rowKind = LibConfigRowKind.Maps)
     {
         ArgumentNullException.ThrowIfNull(patches);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         _patches = patches;
         _subject = subject;
         _rowKind = rowKind;
-        _consequence = consequence;
     }
+
+    public static string RowKindText(LibConfigRowKind kind) => Loc.T(kind == LibConfigRowKind.Maps ? HostStr.HostRowKindMaps : HostStr.HostRowKindIds);
 
     public ClientDataCheck Check(string libconfigPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(libconfigPath);
         if (!File.Exists(libconfigPath))
         {
-            return new ClientDataCheck(false, $"{Path.GetFileName(libconfigPath)} does not exist.");
+            return new ClientDataCheck(false, Loc.F(HostStr.HostClientFolderDoesNotExist, Path.GetFileName(libconfigPath)));
         }
 
         return Check(LibConfigDatDecryptor.DecryptFile(libconfigPath));
@@ -37,8 +43,8 @@ public sealed class LibConfigRowPatchData
             .Where(entry => entry.Keys.Count > 0)
             .ToList();
         return missing.Count == 0
-            ? new ClientDataCheck(false, $"The {_subject} are already in the client data.")
-            : new ClientDataCheck(true, "The client data has no " + string.Join(" and ", missing.Select(entry => $"{entry.Table} rows for {_rowKind} {string.Join(", ", entry.Keys)}")) + $", so the {_subject} cannot be {_consequence}.");
+            ? new ClientDataCheck(false, Loc.F(HostStr.HostLibConfigRowPatchDataTheAreAlreadyInThe, _subject))
+            : new ClientDataCheck(true, Loc.F(_rowKind == LibConfigRowKind.Maps ? HostStr.HostLibConfigRowPatchDataTheClientDataHasNo : HostStr.HostLibConfigRowPatchDataTheClientDataHasNoFound, string.Join(Loc.T(HostStr.HostAndJoin), missing.Select(entry => Loc.F(HostStr.HostLibConfigRowPatchDataRowsFor, entry.Table, RowKindText(_rowKind), string.Join(", ", entry.Keys)))), _subject));
     }
 
     public ClientDataOutcome Apply(string libconfigPath, string? executablePath = null)
@@ -47,7 +53,7 @@ public sealed class LibConfigRowPatchData
         var xml = LibConfigDatDecryptor.DecryptFile(libconfigPath);
         if (!Check(xml).Needed)
         {
-            return new ClientDataOutcome(false, $"The {_subject} are already in the client data.");
+            return new ClientDataOutcome(false, Loc.F(HostStr.HostLibConfigRowPatchDataTheAreAlreadyInThe, _subject));
         }
 
         ShadowSanctuaryClientData.RequireClientClosed(executablePath);
@@ -70,13 +76,13 @@ public sealed class LibConfigRowPatchData
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update {libconfigPath}: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {libconfigPath}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
 
-        return new ClientDataOutcome(true, $"Added {added} rows to {Path.GetFileName(libconfigPath)}; the original is kept as {Path.GetFileName(libconfigPath)}{ClientAddressPatch.BackupSuffix}.");
+        return new ClientDataOutcome(true, Loc.F(HostStr.HostLibConfigRowPatchDataAddedRowsToTheOriginal, added, Path.GetFileName(libconfigPath), Path.GetFileName(libconfigPath), ClientAddressPatch.BackupSuffix));
     }
 }

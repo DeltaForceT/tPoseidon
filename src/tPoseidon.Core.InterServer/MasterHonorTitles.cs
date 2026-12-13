@@ -21,10 +21,10 @@ public sealed class MasterHonorTitles
     public async Task<HonorTitleAdded?> AddAsync(ulong charUid, HonorTitleAdd add, CancellationToken ct)
     {
         var reply = await _channel.CallAsync(charUid, InterServerOpcode.McmdHonorTitleAdd, InterServerOpcode.McmdHonorTitleAdded,
-            null, HonorTitleMessages.EncodeAdd(add), ct).ConfigureAwait(false);
+            null, HonorTitleMessages.EncodeAdd(charUid, add), ct).ConfigureAwait(false);
         return reply is { Ok: true } answer ? HonorTitleMessages.DecodeAdded(answer.Body) : null;
     }
 
     public Task SaveProfileTitleAsync(ulong charUid, ushort titleType, ulong titleId, CancellationToken ct) =>
-        _channel.SendAsync(charUid, InterServerOpcode.McmdProfileTitle, HonorTitleMessages.EncodeProfileTitle(titleType, titleId), ct);
+        _channel.SendAsync(charUid, InterServerOpcode.McmdProfileTitle, HonorTitleMessages.EncodeProfileTitle(charUid, titleType, titleId), ct);
 }

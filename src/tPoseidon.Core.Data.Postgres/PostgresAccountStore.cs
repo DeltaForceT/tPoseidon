@@ -144,6 +144,9 @@ public sealed class PostgresAccountStore : IAccountStore
     public bool SetCharacterHome(ulong characterId, ushort homeMapId) =>
         _chars.SetCharacterHome(characterId, homeMapId);
 
+    public bool SetTutorialStep(ulong characterId, byte counter) =>
+        _chars.SetTutorialStep(characterId, counter);
+
     public bool SetCharacterPosition(ulong characterId, ushort mapId, ushort positionX, ushort positionY) =>
         _chars.SetCharacterPosition(characterId, mapId, positionX, positionY);
 
@@ -440,7 +443,8 @@ public sealed class PostgresAccountStore : IAccountStore
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
             @"SELECT account_access, acc_game_access, acc_game_state, acc_game_latest_login_at,
-                     CASE WHEN acc_game_state = 4 AND acc_game_selected_char_uid IS NOT NULL THEN acc_game_state_changed_at END
+                     CASE WHEN acc_game_state = 4 AND acc_game_selected_char_uid IS NOT NULL THEN acc_game_state_changed_at END,
+                     account_authority
                 FROM accounts WHERE account_id = @id", conn);
         cmd.Parameters.AddWithValue("id", (long)accountId);
         using var reader = cmd.ExecuteReader();
@@ -450,7 +454,8 @@ public sealed class PostgresAccountStore : IAccountStore
             reader.GetInt16(1),
             reader.GetInt16(2),
             reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
-            reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4));
+            reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
+            reader.GetString(5).Trim() is { Length: > 0 } authority ? authority[0] : 'A');
     }
 
     public PenaltyNotice? FindRunningPenalty(uint accountId)

@@ -271,24 +271,17 @@ internal sealed class SoulController
             await SendAsync(player, Opcode.S2C_SOUL_POTION_REFUSED, SoulFrames.Code(SoulRules.PotionCannotUse)).ConfigureAwait(false);
             return false;
         }
-        BagOperation operation;
-        if (potion.Stack > 1)
-        {
-            var left = _items.AdjustStack(potion.ItemUid, -1);
-            operation = new BagOperation(QuestResultFrames.StackChanged, potion.ItemClass, (uint)potion.ItemIndex, BagItemIds.OnWire(potion.ItemUid), left);
-        }
-        else
-        {
-            _items.Delete(potion.ItemUid);
-            operation = new BagOperation(QuestResultFrames.Removed, potion.ItemClass, (uint)potion.ItemIndex, BagItemIds.OnWire(potion.ItemUid), 0);
-        }
         uint soul;
-        lock (hold.Gate)
+        lock (hold.Gate) soul = (uint)Math.Min(uint.MaxValue, (long)hold.Soul + Math.Max(0, definition.Value));
+        var used = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, [EquipUpgradeOperations.Take(potion, 1)], null, soul), default).ConfigureAwait(false);
+        if (!used.Succeeded || used.Items.Count != 1)
         {
-            hold.Soul = (uint)Math.Min(uint.MaxValue, (long)hold.Soul + Math.Max(0, definition.Value));
-            soul = hold.Soul;
+            Log(player, $"soul potion {potion.ItemIndex} refused: store refused with code {used.Error}");
+            await SendAsync(player, Opcode.S2C_SOUL_POTION_REFUSED, SoulFrames.Code(SoulRules.Unknown)).ConfigureAwait(false);
+            return false;
         }
-        await _master.SaveSoulAsync(character.CharacterId, soul, default).ConfigureAwait(false);
+        lock (hold.Gate) hold.Soul = soul;
+        var operation = EquipUpgradeOperations.ToBag(used.Items[0]);
         await SendAsync(player, Opcode.S2C_SOUL_POTION_USED, SoulFrames.PotionUsed(soul, [operation])).ConfigureAwait(false);
         Log(player, $"soul potion {potion.ItemIndex} used: soul +{definition.Value} = {soul}");
         return true;
@@ -343,8 +336,15 @@ internal sealed class SoulController
             return;
         }
         var remain = new ItemProperty(SoulRules.RemainType, SoulRules.RemainId, charge.Remaining, 0);
-        _properties.Replace(item.ItemUid, SoulRules.WithProperty(stored, remain.Type, remain.Id, remain.Value));
-        await _master.SaveSoulAsync(character.CharacterId, soul, default).ConfigureAwait(false);
+        var charged = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, [],
+            [new ItemPropertyWrite(item.ItemUid, SoulRules.WithProperty(stored, remain.Type, remain.Id, remain.Value))], soul), default).ConfigureAwait(false);
+        if (!charged.Succeeded)
+        {
+            lock (hold.Gate) hold.Soul += (uint)charge.Added;
+            Log(player, $"charge of item 0x{wireUid:X}: store refused with code {charged.Error}");
+            await SendAsync(player, Opcode.S2C_SOUL_CHARGE_REFUSED, SoulFrames.Code(SoulRules.Unknown)).ConfigureAwait(false);
+            return;
+        }
         await SendAsync(player, Opcode.S2C_SOUL_CHARGED, SoulFrames.Charged(soul, [new SoulItemInstance(BagItemIds.OnWire(item.ItemUid), (uint)item.ItemIndex, remain)])).ConfigureAwait(false);
         Log(player, $"item {item.ItemIndex} charged with {charge.Added} soul (remaining {charge.Remaining}), soul left {soul}");
     }
@@ -373,7 +373,7 @@ internal sealed class SoulController
             var rows = SoulRules.Consumption(recipe!.Materials, offered).Select(take => EquipUpgradeOperations.Take(take.Item, (ushort)take.Count)).ToList();
             rows.Add(EquipUpgradeOperations.Insert(result!.Id, result.ObjectClass, (ushort)Math.Max(1, recipe.ResultCount),
                 result.ObjectClass == ItemParamEntry.RareClass ? (byte)result.CompoundSlot : (byte)0));
-            var applied = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            var applied = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows, null, SoulAfter(hold, (uint)recipe.Fee)), default).ConfigureAwait(false);
             if (!applied.Succeeded)
             {
                 Log(player, $"craft of item {resultItemId}: store refused with code {applied.Error}");
@@ -382,7 +382,6 @@ internal sealed class SoulController
             }
             stats.GrantMoney(applied.RemainMoney - stats.Money, tPoseidon.Core.Game.Stats.StatChangeSource.EquipUpgrade);
             var soul = Spend(hold, (uint)recipe.Fee);
-            await _master.SaveSoulAsync(character.CharacterId, soul, default).ConfigureAwait(false);
             foreach (var removed in applied.Items.Where(row => row.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(removed.ItemUid);
             await SendAsync(player, Opcode.S2C_SOUL_CRAFTED, SoulFrames.Crafted(true, soul, applied.Items.Select(EquipUpgradeOperations.ToBag).ToList())).ConfigureAwait(false);
             Log(player, $"crafted item {result.Id} x{recipe.ResultCount} for {recipe.Fee} soul, soul left {soul}");
@@ -419,7 +418,10 @@ internal sealed class SoulController
         try
         {
             var rows = SoulRules.Consumption(row!.Materials, offered).Select(take => EquipUpgradeOperations.Take(take.Item, (ushort)take.Count)).ToList();
-            var applied = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            var next = (short)(level + 1);
+            var levelProperty = new ItemProperty(SoulRules.LevelType, SoulRules.LevelId, next, 0);
+            var applied = await _upgrades.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows,
+                [new ItemPropertyWrite(target!.ItemUid, SoulRules.WithProperty(stored, levelProperty.Type, levelProperty.Id, next))], SoulAfter(hold, (uint)row.Cost)), default).ConfigureAwait(false);
             if (!applied.Succeeded)
             {
                 Log(player, $"reinforce of 0x{targetUid:X}: store refused with code {applied.Error}");
@@ -427,11 +429,7 @@ internal sealed class SoulController
                 return;
             }
             stats.GrantMoney(applied.RemainMoney - stats.Money, tPoseidon.Core.Game.Stats.StatChangeSource.EquipUpgrade);
-            var next = (short)(level + 1);
-            var levelProperty = new ItemProperty(SoulRules.LevelType, SoulRules.LevelId, next, 0);
-            _properties.Replace(target!.ItemUid, SoulRules.WithProperty(stored, levelProperty.Type, levelProperty.Id, next));
             var soul = Spend(hold, (uint)row.Cost);
-            await _master.SaveSoulAsync(character.CharacterId, soul, default).ConfigureAwait(false);
             foreach (var removed in applied.Items.Where(item => item.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(removed.ItemUid);
             await SendAsync(player, Opcode.S2C_SOUL_REINFORCED, SoulFrames.Reinforced(soul,
                 applied.Items.Select(EquipUpgradeOperations.ToBag).ToList(),
@@ -572,6 +570,11 @@ internal sealed class SoulController
             hold.Busy = true;
             return true;
         }
+    }
+
+    private static uint SoulAfter(SoulHold hold, uint cost)
+    {
+        lock (hold.Gate) return hold.Soul >= cost ? hold.Soul - cost : 0;
     }
 
     private static uint Spend(SoulHold hold, uint cost)

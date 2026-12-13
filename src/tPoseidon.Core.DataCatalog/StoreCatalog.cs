@@ -50,6 +50,12 @@ public sealed class StoreCatalog
     public static StoreCatalog Open(string libconfigPath, string? cacheDirectory = null, CatalogSupplement? supplement = null)
     {
         var opened = StoreOpener.Open(libconfigPath, cacheDirectory, supplement);
+        if (opened.Outcome != CacheOutcomeKind.Hit)
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        }
+
         return new StoreCatalog(opened);
     }
 

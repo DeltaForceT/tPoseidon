@@ -14,7 +14,7 @@ internal static class CampCommand
         var name = commandLine.Option("character")?.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            throw new CliException("Say which character: tposeidon camp --character <name> [--give <camp item id> [--count <n>] | --all-matching <text>]");
+            throw new CliException(Loc.T(CliStr.CliCampCommandSayWhichCharacterTposeidonCamp));
         }
 
         var gifts = new DatabaseGmCampGifts(settings.Database);
@@ -22,12 +22,12 @@ internal static class CampCommand
         var matching = commandLine.Option("all-matching");
         if (give is not null && matching is not null)
         {
-            throw new CliException("Use either --give or --all-matching, not both.");
+            throw new CliException(Loc.T(CliStr.CliCampCommandUseEitherGiveOrAll));
         }
 
         var outcome = matching is not null
             ? GmCamp.GiveMatching(gifts, GameCatalog.For(settings), name, matching)
-            : give is null ? GmCamp.Stock(gifts, name) : GmCamp.Give(gifts, name, Number(give, "a My Camp item id"), CountOf(commandLine));
+            : give is null ? GmCamp.Stock(gifts, name) : GmCamp.Give(gifts, name, Number(give, Loc.T(CliStr.CliCampCommandAMyCampItemId)), CountOf(commandLine));
         if (outcome.Refused)
         {
             throw new CliException(outcome.Lines[0]);
@@ -42,10 +42,10 @@ internal static class CampCommand
     }
 
     private static int CountOf(CommandLine commandLine) =>
-        commandLine.Option("count") is { } text ? Number(text, "a count") : 1;
+        commandLine.Option("count") is { } text ? Number(text, Loc.T(CliStr.CliCampCommandACount)) : 1;
 
     private static int Number(string text, string what) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
             ? value
-            : throw new CliException($"'{text}' is not {what}.");
+            : throw new CliException(Loc.F(CliStr.CliCampCommandIsNot, text, what));
 }

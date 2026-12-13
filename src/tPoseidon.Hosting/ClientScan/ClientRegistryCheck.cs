@@ -23,7 +23,7 @@ public sealed class ClientRegistryCheck : IClientCheck
         var company = ClientSetupProfile.CompanyIn(File.ReadAllBytes(executable));
         if (company is null)
         {
-            return [ScanFinding.Warning(Id, $"The registry name the client stores its settings under was not found in {Path.GetFileName(executable)}, so the launcher cannot show its game settings.")];
+            return [ScanFinding.Warning(Id, Loc.F(HostStr.HostClientRegistryCheckTheRegistryNameTheClient, Path.GetFileName(executable)))];
         }
 
         return [ReadUse3DEffect(new ClientSetupProfile(company, ClientSetupProfile.NameFor(context.Plan.Service)))];
@@ -35,11 +35,11 @@ public sealed class ClientRegistryCheck : IClientCheck
         using var key = Registry.CurrentUser.OpenSubKey(profile.KeyPath);
         if (key is null)
         {
-            return ScanFinding.Pass(CheckId, "The client has not stored any settings yet; it creates them on first start.");
+            return ScanFinding.Pass(CheckId, Loc.T(HostStr.HostClientRegistryCheckTheClientHasNotStored));
         }
 
         return key.GetValue(Use3DEffectValue) is 0
-            ? ScanFinding.Warning(CheckId, "The client setting Use3DEffect is 0, so warp and portal effects do not show. Turn it on in the launcher's game settings.")
-            : ScanFinding.Pass(CheckId, "The client settings in the registry look fine.");
+            ? ScanFinding.Warning(CheckId, Loc.T(HostStr.HostClientRegistryCheckTheClientSettingUse3deffectIs))
+            : ScanFinding.Pass(CheckId, Loc.T(HostStr.HostClientRegistryCheckTheClientSettingsInThe));
     }
 }

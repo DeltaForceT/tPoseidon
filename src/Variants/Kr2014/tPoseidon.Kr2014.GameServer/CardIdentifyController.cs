@@ -20,6 +20,7 @@ internal sealed class CardIdentifyController
     private readonly Func<InGameSessionState, int, int, Task> _seedEvent;
     private readonly int _bagCapacity;
     private readonly string _logTag;
+    private readonly Func<ushort, ZoneGeometry?> _geometryOf;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
@@ -33,6 +34,7 @@ internal sealed class CardIdentifyController
         Func<InGameSessionState, Opcode, byte[], Task> sendToScene,
         Func<InGameSessionState, Opcode, byte[], Task> sendToViewers,
         Func<InGameSessionState, int, int, Task> seedEvent,
+        Func<ushort, ZoneGeometry?> geometryOf,
         int bagCapacity,
         string logTag)
     {
@@ -45,6 +47,7 @@ internal sealed class CardIdentifyController
         _sendToScene = sendToScene ?? throw new ArgumentNullException(nameof(sendToScene));
         _sendToViewers = sendToViewers ?? throw new ArgumentNullException(nameof(sendToViewers));
         _seedEvent = seedEvent ?? throw new ArgumentNullException(nameof(seedEvent));
+        _geometryOf = geometryOf ?? throw new ArgumentNullException(nameof(geometryOf));
         _bagCapacity = bagCapacity;
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
@@ -211,7 +214,9 @@ internal sealed class CardIdentifyController
                 Array.Empty<ItemProperty>());
             return new CardGiveResult(false, payload, null);
         }
-        var item = new FieldItem(_newEntityId(), player.MapId, player.PlayerX, player.PlayerY, itemId, 1, definition.ObjectClass, false,
+        (ushort X, ushort Y) spot;
+        lock (_rngGate) spot = tPoseidon.Core.Game.Monsters.DropPlacement.PlaceItem(_geometryOf(player.MapId), player.PlayerX, player.PlayerY, _rng);
+        var item = new FieldItem(_newEntityId(), player.MapId, spot.X, spot.Y, itemId, 1, definition.ObjectClass, false,
             player.PlayerEntityId, player.PlayerEntityId, DateTimeOffset.UtcNow)
         {
             InstanceKey = player.InstanceKey,

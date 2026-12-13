@@ -26,34 +26,34 @@ public sealed class LauncherWindow : Window
 
     private readonly LauncherModel _model;
     private readonly OptionsView _options;
-    private readonly Button _signOut = Small("Not you? Sign out");
+    private readonly Button _signOut = Small(Loc.T(LauncherStr.LauncherLauncherWindowNotYouSignOut));
     private readonly StackPanel _links = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    private readonly TextBox _clientFolder = Field("Folder with Trickster.bin");
+    private readonly TextBox _clientFolder = Field(Loc.T(LauncherStr.LauncherLauncherWindowFolderWithTricksterBin));
     private readonly DispatcherTimer _statusTimer;
     private bool _polling;
     private readonly TextBlock _clientStatus = Tokens.Caption();
     private readonly ComboBox _servers = new() { Height = FieldHeight, Width = 280, MinHeight = 0 };
     private readonly ComboBox _displayResolution = new() { Height = FieldHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly CheckBox _displayFullScreen = new() { Content = "Full screen", VerticalAlignment = VerticalAlignment.Center };
+    private readonly CheckBox _displayFullScreen = new() { Content = Loc.T(LauncherStr.LauncherLauncherWindowFullScreen), VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _displayRow = new() { IsVisible = false };
     private readonly ComboBox _language = new() { Height = FieldHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly Button _addServer = Small("Add...");
-    private readonly Button _importServer = Small("Import file...");
-    private readonly Button _removeServer = Small("Remove");
-    private readonly Button _undo = Small("Undo last update");
-    private readonly Button _goBack = Small("Go back to the earlier launcher");
+    private readonly Button _addServer = Small(Loc.T(LauncherStr.LauncherLauncherWindowAdd));
+    private readonly Button _importServer = Small(Loc.T(LauncherStr.LauncherLauncherWindowImportFile));
+    private readonly Button _removeServer = Small(Loc.T(LauncherStr.LauncherLauncherWindowRemove));
+    private readonly Button _undo = Small(Loc.T(LauncherStr.LauncherLauncherWindowUndoLastUpdate));
+    private readonly Button _goBack = Small(Loc.T(LauncherStr.LauncherLauncherWindowGoBackToTheEarlier));
     private readonly StackPanel _addForm = new() { Spacing = 8, IsVisible = false };
-    private readonly TextBox _newName = Field("Name (optional)");
-    private readonly TextBox _newAddress = Field("Server address, for example 203.0.113.7");
-    private readonly TextBox _newWebUrl = Field("Web address (optional, for HTTPS)");
-    private readonly Button _saveServer = Small("Add server");
-    private readonly Button _settingsButton = Tokens.IconButton(Glyph.Settings, "Client folder, language and servers");
+    private readonly TextBox _newName = Field(Loc.T(LauncherStr.LauncherLauncherWindowNameOptional));
+    private readonly TextBox _newAddress = Field(Loc.T(LauncherStr.LauncherLauncherWindowServerAddressForExample));
+    private readonly TextBox _newWebUrl = Field(Loc.T(LauncherStr.LauncherLauncherWindowWebAddressOptionalForHttps));
+    private readonly Button _saveServer = Small(Loc.T(LauncherStr.LauncherLauncherWindowAddServer));
+    private readonly Button _settingsButton = Tokens.IconButton(Glyph.Settings, Loc.T(LauncherStr.LauncherLauncherWindowClientFolderLanguageAndServers));
     private readonly Border _settingsLayer = new() { Opacity = 0, IsHitTestVisible = false };
-    private readonly TextBox _account = Field("Account name");
-    private readonly TextBox _password = Field("Password");
+    private readonly TextBox _account = Field(Loc.T(LauncherStr.LauncherLauncherWindowAccountName));
+    private readonly TextBox _password = Field(Loc.T(LauncherStr.LauncherLauncherWindowPassword));
     private readonly Button _play = new()
     {
-        Content = "Play",
+        Content = Loc.T(LauncherStr.LauncherLauncherWindowPlay),
         Height = 48,
         MinHeight = 0,
         HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -85,7 +85,7 @@ public sealed class LauncherWindow : Window
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _options = new OptionsView(model);
-        Title = _model.Branding?.Spec.WindowTitle ?? "tPoseidon Launcher";
+        Title = _model.Branding?.Spec.WindowTitle ?? Loc.T(LauncherStr.LauncherLauncherWindowTposeidonLauncher);
         Width = 960;
         Height = 600;
         CanResize = false;
@@ -333,17 +333,17 @@ public sealed class LauncherWindow : Window
         }
 
         var signed = _model.Trust == ChannelTrust.Verified;
-        _trustText.Text = signed ? "Signed updates" : "Unsigned updates";
+        _trustText.Text = signed ? Loc.T(LauncherStr.LauncherLauncherWindowSignedUpdates) : Loc.T(LauncherStr.LauncherLauncherWindowUnsignedUpdates);
         _trustText.Foreground = signed ? Tokens.Success : Tokens.Warning;
     }
 
     private static string StatusLabel(ChannelStatus status) => status switch
     {
-        ChannelStatus.Online => "Online",
-        ChannelStatus.Maintenance => "Maintenance",
-        ChannelStatus.Offline => "Offline",
-        ChannelStatus.Checking => "Checking...",
-        _ => "Not checked",
+        ChannelStatus.Online => Loc.T(LauncherStr.LauncherLauncherWindowOnline),
+        ChannelStatus.Maintenance => Loc.T(LauncherStr.LauncherLauncherWindowMaintenance),
+        ChannelStatus.Offline => Loc.T(LauncherStr.LauncherLauncherWindowOffline),
+        ChannelStatus.Checking => Loc.T(LauncherStr.LauncherLauncherWindowChecking),
+        _ => Loc.T(LauncherStr.LauncherLauncherWindowNotChecked),
     };
 
     private static IBrush StatusBrush(ChannelStatus status) => status switch
@@ -396,7 +396,7 @@ public sealed class LauncherWindow : Window
         {
             _headerLogo.Source = new Bitmap(AssetLoader.Open(Asset("emblem-48.png")));
             brand.Children.Add(_headerLogo);
-            brand.Children.Add(new TextBlock { Text = "tPoseidon", FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
+            brand.Children.Add(new TextBlock { Text = Loc.T(LauncherStr.LauncherLauncherWindowTposeidon), FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
         }
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
@@ -441,7 +441,7 @@ public sealed class LauncherWindow : Window
         _bannerArt.Child = art;
         _bannerArt.ClipToBounds = true;
 
-        var newsTitle = new TextBlock { Text = "News", FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(24, 16, 24, 8) };
+        var newsTitle = new TextBlock { Text = Loc.T(LauncherStr.LauncherLauncherWindowNews), FontWeight = FontWeight.SemiBold, FontSize = 14, Margin = new Thickness(24, 16, 24, 8) };
         var scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(24, 0, 24, 16), Child = _news }, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
 
         var left = new Grid();
@@ -459,7 +459,7 @@ public sealed class LauncherWindow : Window
 
     private Border BuildRight()
     {
-        _signIn.Children.Add(new TextBlock { Text = "Sign in", FontWeight = FontWeight.SemiBold, FontSize = 14 });
+        _signIn.Children.Add(new TextBlock { Text = Loc.T(LauncherStr.LauncherLauncherWindowSignIn), FontWeight = FontWeight.SemiBold, FontSize = 14 });
         _signIn.Children.Add(_account);
         _signIn.Children.Add(_password);
 
@@ -486,39 +486,39 @@ public sealed class LauncherWindow : Window
 
     private Border BuildSettings()
     {
-        var browse = Small("Browse...");
+        var browse = Small(Loc.T(LauncherStr.LauncherLauncherWindowBrowse));
         browse.Click += async (_, _) => await BrowseClientAsync().ConfigureAwait(true);
         _clientStatus.TextWrapping = TextWrapping.Wrap;
-        var cancelAdd = Small("Cancel");
+        var cancelAdd = Small(Loc.T(LauncherStr.LauncherLauncherWindowCancel));
         cancelAdd.Click += (_, _) => _addForm.IsVisible = false;
         _addForm.Children.Add(_newName);
         _addForm.Children.Add(_newAddress);
         _addForm.Children.Add(_newWebUrl);
         _addForm.Children.Add(Row(new Border(), cancelAdd, _saveServer));
 
-        var close = new Button { Content = "Done", Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeight.SemiBold };
+        var close = new Button { Content = Loc.T(LauncherStr.LauncherLauncherWindowDone), Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, FontWeight = FontWeight.SemiBold };
         close.Classes.Add("primary");
         close.Click += (_, _) => SettingsOpen = false;
 
         var card = new StackPanel { Spacing = 10 };
-        card.Children.Add(new TextBlock { Text = _model.Locked ? "Options" : "Settings", FontSize = 18, FontWeight = FontWeight.SemiBold });
-        card.Children.Add(Section("Game client"));
+        card.Children.Add(new TextBlock { Text = _model.Locked ? Loc.T(LauncherStr.LauncherLauncherWindowOptions) : Loc.T(LauncherStr.LauncherLauncherWindowSettings), FontSize = 18, FontWeight = FontWeight.SemiBold });
+        card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowGameClient)));
         card.Children.Add(Row(_clientFolder, browse));
         card.Children.Add(_clientStatus);
         if (!_model.Locked)
         {
-            card.Children.Add(Section("Client language"));
+            card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowClientLanguage)));
             card.Children.Add(_language);
-            card.Children.Add(Section("Servers"));
-            card.Children.Add(Row(Tokens.Caption("Add a server by address or file."), _addServer, _importServer, _removeServer));
+            card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowServers)));
+            card.Children.Add(Row(Tokens.Caption(Loc.T(LauncherStr.LauncherLauncherWindowAddAServerByAddress)), _addServer, _importServer, _removeServer));
             card.Children.Add(_addForm);
-            card.Children.Add(Section("Updates"));
-            card.Children.Add(Row(Tokens.Caption("Put back the files the last update replaced."), _undo));
+            card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowUpdates)));
+            card.Children.Add(Row(Tokens.Caption(Loc.T(LauncherStr.LauncherLauncherWindowPutBackTheFilesThe)), _undo));
         }
         else
         {
-            card.Children.Add(Section("Launcher"));
-            card.Children.Add(Row(Tokens.Caption("Install the launcher version that was here before the last update."), _goBack));
+            card.Children.Add(Section(Loc.T(LauncherStr.LauncherBrokenBrandingWindowLauncher)));
+            card.Children.Add(Row(Tokens.Caption(Loc.T(LauncherStr.LauncherLauncherWindowInstallTheLauncherVersionThat)), _goBack));
         }
 
         card.Children.Add(_options);
@@ -648,17 +648,17 @@ public sealed class LauncherWindow : Window
 
         if (_model.ClientFolderPath.Length == 0)
         {
-            _clientStatus.Text = "Choose the folder with your KR 2014 client.";
+            _clientStatus.Text = Loc.T(LauncherStr.LauncherLauncherWindowChooseTheFolderWithYour);
             _clientStatus.Foreground = Tokens.TextSecondary;
         }
         else if (_model.ClientCheck.Ok)
         {
-            _clientStatus.Text = "The client folder looks right.";
+            _clientStatus.Text = Loc.T(LauncherStr.LauncherLauncherWindowTheClientFolderLooksRight);
             _clientStatus.Foreground = Tokens.Success;
         }
         else
         {
-            _clientStatus.Text = "Not usable: " + string.Join("; ", _model.ClientCheck.Problems) + ".";
+            _clientStatus.Text = Loc.F(LauncherStr.LauncherLauncherWindowNotUsable, string.Join("; ", _model.ClientCheck.Problems));
             _clientStatus.Foreground = Tokens.Danger;
         }
 
@@ -739,7 +739,7 @@ public sealed class LauncherWindow : Window
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {
             _bannerImage.Source = null;
-            _model.ReportProblem("The server's banner picture could not be shown: " + ex.Message);
+            _model.ReportProblem(Loc.F(LauncherStr.LauncherLauncherWindowTheServerSBannerPicture, ex.Message));
         }
     }
 
@@ -757,7 +757,7 @@ public sealed class LauncherWindow : Window
         _news.Children.Clear();
         if (items.Count == 0)
         {
-            _news.Children.Add(new TextBlock { Text = "No news from this server yet.", Foreground = Tokens.TextMuted });
+            _news.Children.Add(new TextBlock { Text = Loc.T(LauncherStr.LauncherLauncherWindowNoNewsFromThisServer), Foreground = Tokens.TextMuted });
             return;
         }
 
@@ -780,7 +780,7 @@ public sealed class LauncherWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            _model.ReportProblem("A news picture could not be shown: " + ex.Message);
+            _model.ReportProblem(Loc.F(LauncherStr.LauncherLauncherWindowANewsPictureCouldNot, ex.Message));
             return null;
         }
     }
@@ -799,10 +799,10 @@ public sealed class LauncherWindow : Window
     {
         if (_model.Session == SessionState.Ready)
         {
-            return "You are logged in and your game is up to date.";
+            return Loc.T(LauncherStr.LauncherLauncherWindowYouAreLoggedInAnd);
         }
 
-        return _model.Plan.IsEmpty ? "" : $"An update is ready: {_model.Plan.Changes.Count} files, {(_model.Plan.Bytes / 1048576.0):0.#} MB. It downloads after you log in.";
+        return _model.Plan.IsEmpty ? _model.ContentSummary : Loc.F(LauncherStr.LauncherLauncherWindowAnUpdateIsReadyFiles, _model.Plan.Changes.Count, (_model.Plan.Bytes / 1048576.0));
     }
 
     private void RefreshLinks()
@@ -820,7 +820,7 @@ public sealed class LauncherWindow : Window
 
         _links.Tag = key;
         _links.Children.Clear();
-        foreach (var (label, address) in new[] { ("Website", branding.Spec.Website), ("Discord", branding.Spec.Discord) })
+        foreach (var (label, address) in new[] { (Loc.T(LauncherStr.LauncherLauncherWindowWebsite), branding.Spec.Website), (Loc.T(LauncherStr.LauncherLauncherWindowDiscord), branding.Spec.Discord) })
         {
             if (address is null)
             {
@@ -853,7 +853,7 @@ public sealed class LauncherWindow : Window
         }
 
         var current = _model.CurrentDisplay();
-        _displayResolution.PlaceholderText = $"Client setting: {current.Resolution.Label}";
+        _displayResolution.PlaceholderText = Loc.F(LauncherStr.LauncherLauncherWindowClientSetting, current.Resolution.Label);
         _displayResolution.SelectedIndex = current.IsOffered ? ClientDisplay.Resolutions.ToList().IndexOf(current.Resolution) : -1;
         _displayFullScreen.IsChecked = current.FullScreen;
         _displayFullScreen.IsEnabled = _displayResolution.SelectedIndex >= 0;
@@ -872,12 +872,12 @@ public sealed class LauncherWindow : Window
         _signIn.IsEnabled = !_model.NeedsSetup && _model.Session == SessionState.SignedOut && !restartNeeded;
         _play.IsEnabled = !_model.Busy && (restartNeeded || (!_model.NeedsSetup && _model.Status != ChannelStatus.Maintenance));
         _goBack.IsEnabled = _model.CanGoBackToEarlierLauncher;
-        _play.Content = restartNeeded ? "Restart to update" : _model.Session switch
+        _play.Content = restartNeeded ? Loc.T(LauncherStr.LauncherLauncherWindowRestartToUpdate) : _model.Session switch
         {
-            SessionState.Working => "Please wait...",
-            SessionState.UpdateFailed => "Retry",
-            SessionState.Ready => "Play",
-            _ => "Log in",
+            SessionState.Working => Loc.T(LauncherStr.LauncherLauncherWindowPleaseWait),
+            SessionState.UpdateFailed => Loc.T(LauncherStr.LauncherLauncherWindowRetry),
+            SessionState.Ready => Loc.T(LauncherStr.LauncherLauncherWindowPlay),
+            _ => Loc.T(LauncherStr.LauncherLauncherWindowLogIn),
         };
         _signOut.IsVisible = _model.Session is SessionState.Ready or SessionState.UpdateFailed;
         _progress.Value = _model.ProgressFraction;
@@ -891,11 +891,11 @@ public sealed class LauncherWindow : Window
         }
         else if (_model.NeedsSetup)
         {
-            _banner.Show(BannerKind.Info, _model.Locked ? "First, choose your game client" : "First, set up the client and a server", _model.Locked ? "Open Options (the gear) and pick the folder with your game client." : "Open the settings (the gear), pick your client folder, then add the server's address or import the server file you were given.");
+            _banner.Show(BannerKind.Info, _model.Locked ? Loc.T(LauncherStr.LauncherLauncherWindowFirstChooseYourGameClient) : Loc.T(LauncherStr.LauncherLauncherWindowFirstSetUpTheClient), _model.Locked ? Loc.T(LauncherStr.LauncherLauncherWindowOpenOptionsTheGearAnd) : Loc.T(LauncherStr.LauncherLauncherWindowOpenTheSettingsTheGear));
         }
         else if (_model.Status == ChannelStatus.Maintenance)
         {
-            _banner.Show(BannerKind.Warning, "The server is in maintenance", _model.StatusDetail);
+            _banner.Show(BannerKind.Warning, Loc.T(LauncherStr.LauncherLauncherModelTheServerIsInMaintenance), _model.StatusDetail);
         }
         else
         {
@@ -910,7 +910,7 @@ public sealed class LauncherWindow : Window
 
     private async Task BrowseClientAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose your KR 2014 client folder", AllowMultiple = false }).ConfigureAwait(true);
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T(LauncherStr.LauncherLauncherWindowChooseYourKrClientFolder), AllowMultiple = false }).ConfigureAwait(true);
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
         {
             _model.SetClientFolder(path);
@@ -923,9 +923,9 @@ public sealed class LauncherWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Open a server file",
+            Title = Loc.T(LauncherStr.LauncherLauncherWindowOpenAServerFile),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("tPoseidon server file") { Patterns = ["*" + ServerFile.Extension] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType(Loc.T(LauncherStr.LauncherLauncherWindowTposeidonServerFile)) { Patterns = ["*" + ServerFile.Extension] }, FilePickerFileTypes.All],
         }).ConfigureAwait(true);
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path && _model.ImportServerFile(path))
         {

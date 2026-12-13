@@ -31,12 +31,13 @@ public static class HonorTitleMessages
         return new HonorTitleLogin(titles, r.ReadUInt16(), r.ReadUInt32());
     }
 
-    public static byte[] EncodeAdd(HonorTitleAdd add)
+    public static byte[] EncodeAdd(ulong characterId, HonorTitleAdd add)
     {
         ArgumentNullException.ThrowIfNull(add);
-        var w = new PacketWriter(5 + add.Titles.Count * EntrySize);
+        var w = new PacketWriter(13 + add.Titles.Count * EntrySize);
         w.WriteUInt16(add.ZoneId);
         w.WriteUInt16(add.EntityId);
+        w.WriteUInt64(characterId);
         w.WriteByte((byte)add.Titles.Count);
         foreach (var title in add.Titles)
         {
@@ -49,18 +50,19 @@ public static class HonorTitleMessages
         return w.ToArray();
     }
 
-    public static HonorTitleAdd DecodeAdd(ReadOnlySpan<byte> body)
+    public static (ulong CharacterId, HonorTitleAdd Add) DecodeAdd(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
         var zone = r.ReadUInt16();
         var entity = r.ReadUInt16();
+        var characterId = r.ReadUInt64();
         var count = r.ReadByte();
         var titles = new HonorTitleRecord[count];
         for (var i = 0; i < count; i++)
         {
             titles[i] = new HonorTitleRecord(r.ReadUInt16(), r.ReadUInt32(), r.ReadByte(), r.ReadUInt16(), r.ReadUInt16());
         }
-        return new HonorTitleAdd(zone, entity, titles);
+        return (characterId, new HonorTitleAdd(zone, entity, titles));
     }
 
     public static byte[] EncodeAdded(HonorTitleAdded added)
@@ -85,17 +87,20 @@ public static class HonorTitleMessages
         return new HonorTitleAdded(zone, entity, ids);
     }
 
-    public static byte[] EncodeProfileTitle(ushort titleType, ulong titleId)
+    public const int ProfileTitleSize = 8 + 2 + 8;
+
+    public static byte[] EncodeProfileTitle(ulong characterId, ushort titleType, ulong titleId)
     {
-        var w = new PacketWriter(10);
+        var w = new PacketWriter(ProfileTitleSize);
+        w.WriteUInt64(characterId);
         w.WriteUInt16(titleType);
         w.WriteUInt64(titleId);
         return w.ToArray();
     }
 
-    public static (ushort TitleType, ulong TitleId) DecodeProfileTitle(ReadOnlySpan<byte> body)
+    public static (ulong CharacterId, ushort TitleType, ulong TitleId) DecodeProfileTitle(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        return (r.ReadUInt16(), r.ReadUInt64());
+        return (r.ReadUInt64(), r.ReadUInt16(), r.ReadUInt64());
     }
 }

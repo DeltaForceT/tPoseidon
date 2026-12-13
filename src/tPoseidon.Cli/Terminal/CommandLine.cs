@@ -2,7 +2,7 @@ namespace tPoseidon.Cli.Terminal;
 
 internal sealed class CommandLine
 {
-    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "yes", "help", "no-backup", "restore" };
+    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "yes", "help", "no-backup", "restore", "json" };
 
     private readonly Dictionary<string, string> _options;
     private readonly HashSet<string> _switches;
@@ -27,14 +27,16 @@ internal sealed class CommandLine
 
     public bool Help => _switches.Contains("help");
 
+    public bool Json => _switches.Contains("json");
+
     public string? Option(string name) => _options.TryGetValue(name, out var value) ? value : null;
 
     public void RejectUnknown(params string[] allowed)
     {
-        var unknown = _options.Keys.Where(key => !allowed.Contains(key, StringComparer.Ordinal) && key != "home").ToList();
+        var unknown = _options.Keys.Where(key => !allowed.Contains(key, StringComparer.Ordinal) && key is not ("home" or "lang")).ToList();
         if (unknown.Count > 0)
         {
-            throw new CliException($"'{Command}' does not take --{string.Join(", --", unknown)}.");
+            throw new CliException(Loc.F(CliStr.CliCommandLineDoesNotTake, Command, string.Join(", --", unknown)));
         }
     }
 
@@ -77,7 +79,7 @@ internal sealed class CommandLine
 
                 if (i + 1 >= args.Count)
                 {
-                    throw new CliException($"--{name} needs a value.");
+                    throw new CliException(Loc.F(CliStr.CliCommandLineNeedsAValue, name));
                 }
 
                 options[name] = args[++i];

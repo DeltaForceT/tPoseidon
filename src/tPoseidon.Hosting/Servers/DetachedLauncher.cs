@@ -22,7 +22,7 @@ public static class DetachedLauncher
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new HostingException($"Could not start {executable}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostToolRunnerCouldNotStart2, executable, ex.Message), ex);
         }
     }
 
@@ -49,7 +49,7 @@ public static class DetachedLauncher
                     WorkingDirectory = workingDirectory,
                     Arguments = string.Join(' ', arguments.Select(Quote)),
                 };
-                return Process.Start(info) ?? throw new HostingException($"Could not start {executable}.");
+                return Process.Start(info) ?? throw new HostingException(Loc.F(HostStr.HostToolRunnerCouldNotStart, executable));
             }
             finally
             {
@@ -74,7 +74,7 @@ public static class DetachedLauncher
             WorkingDirectory = workingDirectory,
         };
         info.ArgumentList.Add("-c");
-        info.ArgumentList.Add(detach + " \"$0\" \"$@\" </dev/null >/dev/null 2>&1");
+        info.ArgumentList.Add($"{detach} \"$0\" \"$@\" </dev/null >/dev/null 2>&1");
         info.ArgumentList.Add(executable);
         foreach (var argument in arguments)
         {
@@ -86,7 +86,7 @@ public static class DetachedLauncher
             info.Environment[pair.Key] = pair.Value;
         }
 
-        return Process.Start(info) ?? throw new HostingException($"Could not start {executable}.");
+        return Process.Start(info) ?? throw new HostingException(Loc.F(HostStr.HostToolRunnerCouldNotStart, executable));
     }
 
     private static string Quote(string argument) =>

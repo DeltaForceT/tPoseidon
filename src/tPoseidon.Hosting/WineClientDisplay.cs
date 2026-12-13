@@ -24,7 +24,7 @@ public static class WineClientDisplay
             var result = runner.Run(wine, arguments, quiet);
             if (result.ExitCode != 0)
             {
-                throw new HostingException($"Wine could not save the game window settings: {result.Output}", "Check that Wine works (wine --version) and that WINEPREFIX points at a prefix you can write to.", null);
+                throw new HostingException(Loc.F(HostStr.HostWineClientDisplayWineCouldNotSaveThe, result.Output), Loc.T(HostStr.HostWineClientDisplayCheckThatWineWorksWine), null);
             }
         }
     }

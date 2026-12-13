@@ -53,6 +53,20 @@ internal sealed class ItemComposingController
         return NpcScript.Silent;
     }
 
+    public async Task RequestOpenAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!ItemComposingFrames.TryReadClose(payload.Span, out var value))
+        {
+            Log(player, $"open request of {payload.Length} bytes not read");
+            return;
+        }
+        player.Upgrade = value == ItemComposingRules.PetKind ? UpgradeWindow.PetComposing : UpgradeWindow.EquipComposing;
+        player.UpgradeBusy = false;
+        await SendAsync(player, Opcode.S2C_COMPOSING_OPENED, ItemComposingFrames.Closed(value)).ConfigureAwait(false);
+        Log(player, $"composing window requested ({value})");
+    }
+
     private static UpgradeWindow WindowOf(byte kind) => kind == ItemComposingRules.PetKind ? UpgradeWindow.PetComposing : UpgradeWindow.EquipComposing;
 
     public async Task CloseAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
@@ -132,7 +146,7 @@ internal sealed class ItemComposingController
         EquipStatusUpgradeResult result;
         try
         {
-            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity, rows, [new ItemPropertyWrite(baseItem.ItemUid, ItemComposingRules.Apply(baseProperties, look))]), default).ConfigureAwait(false);
         }
         finally
         {
@@ -143,7 +157,6 @@ internal sealed class ItemComposingController
             await RefuseAsync(player, request.Kind, ItemComposingRules.AlreadyRequesting, $"store refused with code {result.Error}; nothing composed").ConfigureAwait(false);
             return;
         }
-        _properties.Replace(baseItem.ItemUid, ItemComposingRules.Apply(baseProperties, look));
         stats.GrantMoney(result.RemainMoney - stats.Money, tPoseidon.Core.Game.Stats.StatChangeSource.EquipUpgrade);
         player.TimedItems.Forget(material.ItemUid);
         var materialOperation = EquipUpgradeOperations.ToBag(result.Items.First(row => row.ItemUid == material.ItemUid));
@@ -233,12 +246,15 @@ internal sealed class ItemComposingController
             return;
         }
         var skinClass = _catalog.GetById(skinItemId)?.ObjectClass ?? (byte)ItemParamEntry.RareClass;
+        var kept = properties.Where(property => !DecomposeRules.IsLookProperty(property)).ToArray();
         player.UpgradeBusy = true;
         EquipStatusUpgradeResult result;
         try
         {
+            var writes = new List<ItemPropertyWrite> { new(item.ItemUid, kept) };
+            if (skinProperties.Count > 0) writes.Add(ItemPropertyWrite.ForInserted(1, skinProperties));
             result = await _master.ApplyAsync(new EquipStatusUpgrade(character.CharacterId, 0, _bagCapacity,
-                [EquipUpgradeOperations.Take(catalyst, 1), EquipUpgradeOperations.Insert(skinItemId, skinClass, 1, skinSlot)]), default).ConfigureAwait(false);
+                [EquipUpgradeOperations.Take(catalyst, 1), EquipUpgradeOperations.Insert(skinItemId, skinClass, 1, skinSlot)], writes), default).ConfigureAwait(false);
         }
         finally
         {
@@ -250,9 +266,6 @@ internal sealed class ItemComposingController
             await RefuseDecomposeAsync(player, DecomposeRules.NotDecomposable, "store refused").ConfigureAwait(false);
             return;
         }
-        var kept = properties.Where(property => !DecomposeRules.IsLookProperty(property)).ToArray();
-        _properties.Replace(item.ItemUid, kept);
-        if (skinProperties.Count > 0) _properties.Replace(skinRow.ItemUid, skinProperties);
         var catalystOperation = EquipUpgradeOperations.ToBag(result.Items.First(row => row.ItemUid == catalyst.ItemUid));
         await SendAsync(player, (Opcode)ItemComposingFrames.Decomposed, ItemComposingFrames.DecomposeResult(
             BagItemIds.OnWire(item.ItemUid), catalystOperation, EquipUpgradeOperations.ToBag(skinRow) with { Options = skinProperties.Count == 0 ? null : skinProperties }, kept)).ConfigureAwait(false);

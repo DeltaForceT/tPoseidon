@@ -11,7 +11,7 @@ namespace tPoseidon.Launcher.Installer;
 public sealed class SetupWindow : Window
 {
     private readonly Button _action = new() { Height = 36, MinHeight = 0, Padding = new Thickness(26, 0), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Button _close = new() { Content = "Close", Height = 36, MinHeight = 0, Padding = new Thickness(20, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _close = new() { Content = Loc.T(InstallerStr.InstallerSetupWindowClose), Height = 36, MinHeight = 0, Padding = new Thickness(20, 0), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly Button? _after;
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 6, MinHeight = 0, IsVisible = false };
     private readonly Banner _banner = new();
@@ -63,7 +63,7 @@ public sealed class SetupWindow : Window
                 }
                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
                 {
-                    _banner.Show(BannerKind.Error, $"The launcher could not be started: {ex.Message} Use the shortcut on your desktop.");
+                    _banner.Show(BannerKind.Error, Loc.F(InstallerStr.InstallerSetupWindowTheLauncherCouldNotBe, ex.Message));
                     return;
                 }
 
@@ -104,7 +104,7 @@ public sealed class SetupWindow : Window
 
     public static SetupWindow Failure(string message)
     {
-        var window = new SetupWindow("Setup", null, null, "#5B9DFF", "", "", "Close", _ => "", null);
+        var window = new SetupWindow(Loc.T(InstallerStr.InstallerSetupWindowSetup), null, null, "#5B9DFF", "", "", Loc.T(InstallerStr.InstallerSetupWindowClose), _ => "", null);
         window._action.IsVisible = false;
         window._banner.Show(BannerKind.Error, message);
         return window;

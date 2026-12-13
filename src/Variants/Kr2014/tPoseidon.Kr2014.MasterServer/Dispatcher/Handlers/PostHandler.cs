@@ -38,7 +38,7 @@ public sealed class PostHandler : IInterServerHandler
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ctx.Log($"post 0x{(ushort)frame.Opcode:X4} char 0x{charUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
-            reply = CancelOf(frame.Opcode) is { } cancel ? (cancel, PostMessages.EncodeError(PostRules.Failed)) : null;
+            reply = CancelOf(frame.Opcode) is { } cancel ? (cancel, CancelBody(cancel, frame.Body, PostRules.Failed)) : null;
         }
         if (reply is not { } answer)
         {
@@ -47,7 +47,8 @@ public sealed class PostHandler : IInterServerHandler
         }
         if (answer.Opcode == CancelOf(frame.Opcode))
         {
-            ctx.Log($"post 0x{(ushort)frame.Opcode:X4} char 0x{charUid:X16}: error {PostMessages.DecodeError(answer.Body)}");
+            var error = answer.Opcode == InterServerOpcode.PcmdPostListAckCancel ? PostMessages.DecodeListError(answer.Body) : PostMessages.DecodeError(answer.Body);
+            ctx.Log($"post 0x{(ushort)frame.Opcode:X4} char 0x{charUid:X16}: error {error}");
         }
         await ReplyAsync(session, frame, answer.Opcode, answer.Body, ct).ConfigureAwait(false);
     }
@@ -61,8 +62,8 @@ public sealed class PostHandler : IInterServerHandler
                 var request = PostMessages.DecodeList(body);
                 var result = _store.List(request.ListType, request.AccountId, charUid, request.Cursor, request.Rows);
                 return result.Succeeded
-                    ? (InterServerOpcode.PcmdPostListAckOk, PostMessages.EncodeRows(result.Value!))
-                    : (InterServerOpcode.PcmdPostListAckCancel, PostMessages.EncodeError(result.Error));
+                    ? (InterServerOpcode.PcmdPostListAckOk, PostMessages.EncodeRows(request.ListType, result.Value!))
+                    : (InterServerOpcode.PcmdPostListAckCancel, PostMessages.EncodeListError(request.ListType, result.Error));
             }
             case InterServerOpcode.PcmdPostSync:
             {
@@ -74,13 +75,13 @@ public sealed class PostHandler : IInterServerHandler
             {
                 var result = _store.SendGmGift(PostMessages.DecodeGmGift(charUid, body));
                 return result.Succeeded
-                    ? (InterServerOpcode.PcmdSendGmGiftAckOk, PostMessages.EncodeSent(result.Value!))
+                    ? (InterServerOpcode.PcmdSendGmGiftAckOk, Array.Empty<byte>())
                     : (InterServerOpcode.PcmdSendGmGiftAckCancel, PostMessages.EncodeError(result.Error));
             }
             case InterServerOpcode.PcmdPostCount:
             {
                 var result = _store.Count(charUid);
-                return result.Succeeded ? (InterServerOpcode.PcmdPostCountAckOk, PostMessages.EncodeCounts(result.Value!)) : null;
+                return result.Succeeded ? (InterServerOpcode.PcmdPostCountAckOk, PostMessages.EncodeCounts(charUid, result.Value!)) : null;
             }
             case InterServerOpcode.PcmdPostDetail when PostMessages.DecodeDetail(body).PostType == PostRules.GiftBox:
             {
@@ -107,28 +108,34 @@ public sealed class PostHandler : IInterServerHandler
             }
             case InterServerOpcode.PcmdSendPost:
             {
-                var result = _store.Send(PostMessages.DecodeSend(charUid, body));
+                var request = PostMessages.DecodeSend(charUid, body);
+                var result = _store.Send(request);
                 return result.Succeeded
-                    ? (InterServerOpcode.PcmdPostItemAckOk, PostMessages.EncodeSent(result.Value!))
+                    ? (InterServerOpcode.PcmdPostItemAckOk, PostMessages.EncodeSent(request.Items, result.Value!.PostUid))
                     : (InterServerOpcode.PcmdSendPostAckCancel, PostMessages.EncodeError(result.Error));
             }
             case InterServerOpcode.PcmdRecvPost:
             {
                 var result = _store.Receive(PostMessages.DecodeReceive(charUid, body));
                 return result.Succeeded
-                    ? (InterServerOpcode.PcmdPostItemAckOk, PostMessages.EncodeReceived(result.Value!))
+                    ? (InterServerOpcode.PcmdPostItemAckOk, PostMessages.EncodeReceived(result.Value!.Items, result.Value.Options))
                     : (InterServerOpcode.PcmdRecvPostAckCancel, PostMessages.EncodeError(result.Error));
             }
             default:
             {
                 var request = PostMessages.DecodeDelete(body);
-                var result = _store.Delete(request.PostUid, request.AccountId, charUid, request.LastDateSeq);
+                var result = _store.Delete(request.PostUid, request.AccountId, charUid, request.LastDateSeq, request.DelDateSeq);
                 return result.Succeeded
                     ? (InterServerOpcode.PcmdDeletePostAckOk, PostMessages.EncodeDeleted(result.Value))
                     : (InterServerOpcode.PcmdDeletePostAckCancel, PostMessages.EncodeError(result.Error));
             }
         }
     }
+
+    private static byte[] CancelBody(InterServerOpcode cancel, byte[] request, int error) =>
+        cancel == InterServerOpcode.PcmdPostListAckCancel
+            ? PostMessages.EncodeListError(request.Length > PostMessages.ListClassOffset ? request[PostMessages.ListClassOffset] : (byte)0, error)
+            : PostMessages.EncodeError(error);
 
     private static InterServerOpcode? CancelOf(InterServerOpcode opcode) => opcode switch
     {

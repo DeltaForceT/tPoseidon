@@ -82,7 +82,7 @@ var libConfigPath = new[]
     Path.Combine(variantDataRoot, "libconfig_eng.dat"),
     RepoRoot.Data("libconfig_kr_en.xml"),
 }.FirstOrDefault(File.Exists);
-var libConfigData = libConfigPath is null ? null : tPoseidon.Core.DataCatalog.SharedCatalog.For(libConfigPath, tPoseidon.Core.DataCatalog.SharedCatalog.DefaultCacheDirectory());
+var libConfigData = libConfigPath is null ? null : tPoseidon.Core.Content.ServerContent.CatalogForEnvironment(libConfigPath, Log);
 var guildShopTables = libConfigData is null
     ? tPoseidon.Core.LibConfig.GuildShopTables.Empty
     : libConfigData!.Shops.GuildShopTables;
@@ -130,6 +130,7 @@ var coupleService = new CoupleService(
     coupleTables.DeleteQuestIds,
     coupleTables.DeleteSkillIds,
     coupleTables.EventPoints,
+    coupleTables,
     tPoseidon.Core.Common.ClientText.Encoding,
     TimeProvider.System,
     libConfigPath is null
@@ -160,7 +161,7 @@ var weddingHalls = new WeddingHallService(
 var zoneTypes = new Dictionary<int, int>();
 if (libConfigPath is not null)
 {
-    foreach (var mapKind in tPoseidon.Core.DataCatalog.SharedCatalog.For(libConfigPath, tPoseidon.Core.DataCatalog.SharedCatalog.DefaultCacheDirectory()).Maps.ToMapKinds()) zoneTypes[mapKind.Id] = mapKind.Type;
+    foreach (var mapKind in libConfigData!.Maps.ToMapKinds()) zoneTypes[mapKind.Id] = mapKind.Type;
 }
 var coupleServer = new tPoseidon.Kr2014.SystemServer.CoupleServer(
     coupleService,
@@ -364,7 +365,11 @@ var clientHost = new tPoseidon.Core.Net.Trident.TridentServerHost
             await angelServer.LoggedInAsync(socialMember, loginCt).ConfigureAwait(false);
             Log($"{ctx.Remote} {login.Message}: character 0x{login.Character!.CharacterId:X} ('{login.Character.Name}') of account {login.AccountId} is in");
         });
-        ctx.Dispatcher.Register(Opcode.SESSION_PARAM_3, (_, _, _) => Task.CompletedTask);
+        ctx.Dispatcher.Register(Opcode.SESSION_PARAM_3, (_, _, _) =>
+        {
+            socialRoom.Find(ctx)?.Heartbeat.Stamp();
+            return Task.CompletedTask;
+        });
         friendServer.Register(ctx.Dispatcher, ctx);
         chatServer.Register(ctx.Dispatcher, ctx);
         reportServer.Register(ctx.Dispatcher, ctx);
@@ -424,7 +429,7 @@ gameLinks.OnKindChanged = async (characterId, kind, job, ct) =>
 gameLinks.OnRenamed = async (characterId, _, newName, ct) =>
 {
     socialRoom.Find(characterId)?.Rename(newName);
-    guildServer.Renamed(characterId, newName);
+    await guildServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
     await friendServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
     await partyServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
 };
@@ -447,6 +452,19 @@ gameLinks.OnLevelChanged = async (characterId, level, ct) =>
 gameLinks.OnGuildMatchResult = guildServer.MatchResultAsync;
 gameLinks.OnGuildRoomInvalid = guildServer.RoomInvalidAsync;
 gameLinks.OnGameMasterChat = gameMasterServer.ChatAsync;
+var timerMonsterRelay = new tPoseidon.Kr2014.SystemServer.TimerMonsterRelay(() => socialRoom.Members, Log);
+gameLinks.OnTimerMonsterNotice = async (body, ct) =>
+{
+    var notice = tPoseidon.Core.Net.World.TimerMonsterFrames.ReadNotice(body.Span);
+    var delivered = await timerMonsterRelay.BroadcastAsync(body, ct).ConfigureAwait(false);
+    Log($"[timer-monster] zone {notice.Zone} notice {notice.Kind} shown to {delivered} player(s)");
+};
+var systemOperator = new tPoseidon.Kr2014.SystemServer.SystemOperator(
+    (body, ct) => gameLinks.BroadcastAsync(tPoseidon.Core.Net.World.TimerMonsterFrames.Modify, body, ct),
+    tPoseidon.Core.Common.ClientText.Encoding,
+    Console.Out);
+var operatorTask = Task.Run(() => systemOperator.RunAsync(Console.In, stopCts.Token));
+_ = operatorTask.ContinueWith(task => Log($"[operator] console closed: {task.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
 gameMasterServer.InstantChatRemover = chatServer.RemoveRoomOf;
 var campGifts = new tPoseidon.Core.Data.MyCampGifts(
     new tPoseidon.Core.Data.Postgres.PostgresMyCampStore(postgres.DataSource),
@@ -464,12 +482,19 @@ if (libConfigPath is not null)
 {
     gameMasterServer.KnownCampItems = libConfigData!.ItemSystems.MyCampItems.Select(entry => entry.Id).ToHashSet();
 }
-gameLinks.OnLinked = gameMasterServer.GameServerLinkedAsync;
+var guildPostgresStore = new tPoseidon.Core.Data.Postgres.PostgresGuildStore(postgres.DataSource);
+var guildBonusPush = new tPoseidon.Kr2014.SystemServer.GuildBonusPush(guildPostgresStore, gameLinks, tPoseidon.Core.Common.ClientText.Encoding, Log);
+gameLinks.OnLinked = async (link, linkCt) =>
+{
+    await gameMasterServer.GameServerLinkedAsync(link, linkCt).ConfigureAwait(false);
+    await guildBonusPush.SendToLinkAsync(link, linkCt).ConfigureAwait(false);
+};
 var gameLinkTasks = new[] { ServerEndpointConfig.GamePort, ServerEndpointConfig.GameAltPort }
     .Select(gamePort => gameLinks.RunAsync(ServerEndpointConfig.MasterHost, gamePort, stopCts.Token))
     .ToArray();
+var heartbeatSweepTask = RunHeartbeatSweepAsync(socialRoom, stopCts.Token);
 var rankJobTask = rankServer.RunJobAsync(stopCts.Token);
-var guildRankJobTask = new tPoseidon.Kr2014.SystemServer.GuildRankJob(new tPoseidon.Core.Data.Postgres.PostgresGuildStore(postgres.DataSource), Log).RunAsync(stopCts.Token);
+var guildRankJobTask = new tPoseidon.Kr2014.SystemServer.GuildRankJob(guildPostgresStore, guildBonusPush, Log).RunAsync(stopCts.Token);
 var itemPriceSaveTask = itemPrices.RunAsync(stopCts.Token);
 var cardBattleTimerTask = cardBattleServer.RunTimersAsync(stopCts.Token);
 var partyExpiryTask = partyServer.ExpireOfflineMembersAsync(partyRules.OfflineMemberKeepTime / 10, stopCts.Token);
@@ -497,6 +522,7 @@ try
 {
     await clientHostTask.ConfigureAwait(false);
     await partyExpiryTask.ConfigureAwait(false);
+    await heartbeatSweepTask.ConfigureAwait(false);
     await gameMasterRateTask.ConfigureAwait(false);
     await rankJobTask.ConfigureAwait(false);
     await guildRankJobTask.ConfigureAwait(false);
@@ -517,3 +543,22 @@ finally
 }
 
 Log("shutdown");
+
+async Task RunHeartbeatSweepAsync(tPoseidon.Kr2014.SystemServer.SocialRoom room, CancellationToken ct)
+{
+    using var timer = new PeriodicTimer(tPoseidon.Core.Net.Trident.SessionParamHeartbeat.SweepPeriod);
+    try
+    {
+        while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+        {
+            foreach (var silent in room.SilentMembers())
+            {
+                Log($"*** ChrName({silent.Character.Name}), CHRUID({silent.Character.CharacterId}): Heart-beat check fail.");
+                await silent.Context.Session.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+    catch (OperationCanceledException)
+    {
+    }
+}

@@ -24,6 +24,16 @@ public static class CharacterPetReinforceFrames
         return w.ToArray();
     }
 
+    public static bool TryReadOpen(ReadOnlySpan<byte> payload, out ulong itemWireUid)
+    {
+        itemWireUid = 0;
+        if (payload.Length < sizeof(ulong)) return false;
+        itemWireUid = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(payload);
+        return true;
+    }
+
+    public static byte[] OpenRefused(byte code) => [code];
+
     public static byte[] Refused(ushort code)
     {
         var w = new PacketWriter(2);

@@ -18,12 +18,12 @@ The panel closes while the files are replaced and opens again by itself when the
 
 ## Turning it on
 
-The default is **notify, with one click**: the panel tells you about an update and installs it when you click **Update now**. To change it open the panel menu (the three dots) and choose **Updates > Update settings**.
+The default is **notify, with one click**: the panel tells you about an update and installs it when you click **Update now**. To change it open **Settings**, then **tPoseidon updates** in the panel. The countdown notice players get before the servers stop is sent as the GM connected in the status bar (**GM: not connected** at the bottom of the main window); tick the box on that page after connecting a GM.
 
 | Setting | What it does |
 |---|---|
 | How | *Notify only* shows the bar and never installs. *One click* (default) adds the **Update now** button. *Automatic* installs by itself once a day at the hour you choose, when an update is waiting. |
-| Channel | *Stable* only offers full releases. *Beta* also offers beta releases. tPoseidon is in beta, so every release is a beta for now and Beta is the default. |
+| Channel | *Stable* only offers full releases. *Beta* also offers test versions when there are any. Beta is the default, and both channels get every full release. |
 | Minutes | How long the in-game countdown runs before the servers stop (0 to 120, default 5). |
 | Notice as | The registered game master character and its account password, used to send the in-game notice. Leave it empty and no notice is sent, so the servers stop at once. Register a character first with `tposeidon gm register --character <name>`. |
 
@@ -59,4 +59,4 @@ tposeidon update status
 - Back up your own server folder now and then anyway. The updater backs up the database, not your whole folder.
 - The database backup needs `pg_dump`, or PostgreSQL in a Docker container that publishes its port, the same as `tposeidon backup`. Restoring on a failed update needs `pg_restore` next to it. See [PostgreSQL](postgresql.md).
 - The update only works in an installed package, where the program lives in the `app` folder next to `tposeidon.json`. It does not touch a copy you built from source.
-- If you rather update by hand, set the mode to *notify only* and unpack the release over a new folder as before.
+- If you rather update by hand, set the mode to *notify only* and run the new installer over your folder, or unpack the release over a new folder as before.

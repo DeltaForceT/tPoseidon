@@ -11,6 +11,7 @@ public sealed class LauncherEndpoints
     public const string FilesPrefix = "/launcher/files/";
     public const string SignaturePath = "/launcher/manifest.sig";
     public const string LauncherFilesPrefix = "/launcher/launcher-files/";
+    public const string ContentFilesPrefix = "/launcher/content-files/";
     public const string BannerPath = "/launcher/banner";
     public const string NewsPicturePrefix = "/launcher/news-picture/";
 
@@ -95,6 +96,9 @@ public sealed class LauncherEndpoints
         ServeAsync(context, relative, manifest => manifest.Files, file => file.Group is null
             ? Path.Combine(_updates!, ManifestBuilder.ClientFolder)
             : Path.Combine(_updates!, ManifestBuilder.PacksFolder, file.Group));
+
+    public Task ContentFileAsync(HttpContext context, string relative) =>
+        ServeAsync(context, relative, manifest => manifest.Packs is null ? [] : [manifest.Packs.File], _ => Path.Combine(_updates!, ContentRelease.Folder));
 
     public Task LauncherFileAsync(HttpContext context, string relative) =>
         ServeAsync(context, relative, manifest => manifest.Launcher?.Files ?? [], _ => Path.Combine(_updates!, ManifestBuilder.LauncherFolder));

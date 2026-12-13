@@ -15,6 +15,7 @@ public sealed class StatManager
 
     private ulong _exp;
     private ulong _deathExpLoss;
+    private long _deathTmLoss;
     private long _tmExp;
     private long _hp;
     private long _mp;
@@ -93,8 +94,7 @@ public sealed class StatManager
 
             if (_expTable is not null)
             {
-                var caps = _capsProvider();
-                while (_level < caps.MaxLevel)
+                while (_level < LevelExpChart.LastLevel)
                 {
                     var threshold = _expTable.ExpToNextLevel(_level);
                     if (threshold is null || threshold == 0) break;
@@ -102,6 +102,7 @@ public sealed class StatManager
                     _exp -= threshold.Value;
                     _level = (ushort)(_level + 1);
                 }
+                if (_level >= LevelExpChart.LastLevel) _exp = 0;
                 newTotal = _exp;
             }
             newLevel = _level;
@@ -176,38 +177,58 @@ public sealed class StatManager
 
     public ulong DeathExpLoss { get { lock (_lock) return _deathExpLoss; } }
 
+    public long DeathTmLoss { get { lock (_lock) return _deathTmLoss; } }
+
     public static long RestartHp(long maxHp) => maxHp * RestartHpPerCent / PerCent;
 
     public ulong Die() => Die(losesExp: true);
 
-    public ulong Die(bool losesExp)
+    public ulong Die(bool losesExp) => Die(losesExp, 1f, false, 0f);
+
+    public ulong Die(bool losesExp, float expPenalty, bool tmPenaltyApplies, float tmPenalty)
     {
         lock (_lock)
         {
             _hp = 0;
             _deathExpLoss = losesExp ? (ulong)((UInt128)_exp * DeathExpLossNumerator / DeathExpLossDenominator) : 0;
-            _exp = _exp > _deathExpLoss ? _exp - _deathExpLoss : 0;
+            var expTaken = (ulong)Math.Max(0.0, (double)_deathExpLoss * expPenalty);
+            _exp = _exp > expTaken ? _exp - expTaken : 0;
+            _deathTmLoss = losesExp && tmPenaltyApplies ? _tmExp * (long)DeathExpLossNumerator / (long)DeathExpLossDenominator : 0;
+            if (_deathTmLoss != 0)
+            {
+                var tmTaken = (long)Math.Max(0.0, _deathTmLoss * (double)tmPenalty);
+                _tmExp = Math.Max(0L, _tmExp - tmTaken);
+            }
             return _exp;
         }
     }
 
-    public void Resurrect(long maxHp, long maxMp, float hpRatio, float mpRatio, float expRatio)
+    public void Resurrect(long maxHp, long maxMp, float hpRatio, float mpRatio, float expRatio, float tmRatio = 0f)
     {
         lock (_lock)
         {
             _hp = WireLimits.Saturate((double)maxHp * hpRatio);
             var mpFloor = WireLimits.Saturate((double)maxMp * mpRatio);
             if (_mp < mpFloor) _mp = mpFloor;
-            _exp += (ulong)((double)_deathExpLoss * expRatio);
+            _exp += GivenBack(_deathExpLoss, expRatio);
             _deathExpLoss = 0;
+            _tmExp += (long)((double)_deathTmLoss * tmRatio);
+            _deathTmLoss = 0;
         }
     }
 
-    public ulong GiveBackDeathExp(float ratio)
+    private static ulong GivenBack(ulong loss, float ratio)
+    {
+        var given = (ulong)((double)loss * ratio);
+        return ratio <= 1f && given > loss ? loss : given;
+    }
+
+    public ulong GiveBackDeathExp(float ratio, float tmRatio = 0f)
     {
         lock (_lock)
         {
-            _exp += (ulong)((double)_deathExpLoss * ratio);
+            _exp += GivenBack(_deathExpLoss, ratio);
+            _tmExp += (long)((double)_deathTmLoss * tmRatio);
             return _exp;
         }
     }
@@ -218,6 +239,7 @@ public sealed class StatManager
         {
             _hp = RestartHp(maxHp);
             _deathExpLoss = 0;
+            _deathTmLoss = 0;
             return _hp;
         }
     }

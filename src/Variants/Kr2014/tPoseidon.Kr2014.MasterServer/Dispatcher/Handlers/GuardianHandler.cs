@@ -35,7 +35,7 @@ public sealed class GuardianHandler : IInterServerHandler
                 InterServerOpcode.TpGuardianLoad => Load(charUid),
                 InterServerOpcode.CcmdGuardianEquip => Equip(charUid, GuardianMessages.DecodeUid(frame.Body), ctx),
                 InterServerOpcode.CcmdGuardianOrder => Order(charUid, GuardianMessages.DecodeOrder(frame.Body), ctx),
-                InterServerOpcode.CcmdGuardianStatus => Status(charUid, GuardianMessages.DecodeStatus(frame.Body), ctx),
+                InterServerOpcode.CcmdGuardianStatus => Status(GuardianMessages.DecodeStatus(frame.Body), ctx),
                 InterServerOpcode.CcmdGuardianState => State(GuardianMessages.DecodeStateUpdate(frame.Body)),
                 _ => null,
             };
@@ -74,15 +74,16 @@ public sealed class GuardianHandler : IInterServerHandler
 
     private (InterServerOpcode, byte[]) Order(ulong charUid, GuardianOrderChange change, MasterContext ctx)
     {
-        var ok = _store.Load(charUid, change.GuardianUid) is not null && _store.SetOrder(change.GuardianUid, change.SkillId, change.Slot, change.Remove);
-        ctx.Log($"guardian order char 0x{charUid:X16} guardian {change.GuardianUid}: skill {change.SkillId} slot {change.Slot} {(change.Remove ? "remove" : "add")} {(ok ? "ok" : "refused")}");
+        var ok = _store.Load(charUid, change.GuardianUid) is not null && _store.SetOrder(change.GuardianUid, change.Skill.SkillId, change.Skill.Slot, change.Remove);
+        ctx.Log($"guardian order char 0x{charUid:X16} guardian {change.GuardianUid}: skill {change.Skill.SkillId} slot {change.Skill.Slot} {(change.Remove ? "remove" : "add")} {(ok ? "ok" : "refused")}");
         return ok
-            ? (InterServerOpcode.CcmdGuardianOrderAckOk, GuardianMessages.EncodeOrder(change))
+            ? (InterServerOpcode.CcmdGuardianOrderAckOk, GuardianMessages.EncodeOrderAck(change))
             : (InterServerOpcode.CcmdGuardianOrderAckCancel, []);
     }
 
-    private (InterServerOpcode, byte[])? Status(ulong charUid, GuardianStatusUpdate update, MasterContext ctx)
+    private (InterServerOpcode, byte[])? Status((ulong CharacterId, GuardianStatusUpdate Update) status, MasterContext ctx)
     {
+        var (charUid, update) = status;
         if (_store.Load(charUid, update.GuardianUid) is null || !_store.SaveLevelUp(update.GuardianUid, update.Level, update.StatPoints, update.SkillPoint))
         {
             ctx.Log($"guardian status char 0x{charUid:X16} guardian {update.GuardianUid}: not saved");
@@ -90,8 +91,9 @@ public sealed class GuardianHandler : IInterServerHandler
         return null;
     }
 
-    private (InterServerOpcode, byte[])? State(GuardianStateUpdate update)
+    private (InterServerOpcode, byte[])? State((ulong CharacterId, GuardianStateUpdate Update) state)
     {
+        var update = state.Update;
         _store.SaveExp(update.GuardianUid, update.Exp, update.Gauge);
         return null;
     }

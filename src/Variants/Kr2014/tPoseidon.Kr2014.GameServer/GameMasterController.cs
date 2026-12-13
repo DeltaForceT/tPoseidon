@@ -331,6 +331,13 @@ internal sealed class GameMasterController : IDisposable
                 Console.WriteLine($"{_logTag} [gm] level {targetLevel} for 0x{levelledId:X}: {(levelResult == GameMasterFrames.AckOk ? "set" : $"refused ({levelResult})")}");
                 await AcknowledgeAsync(order, GameMasterFrames.ReportSetLevel, levelResult, ct).ConfigureAwait(false);
                 break;
+            case GameMasterFrames.OrderSetTmLevel when GameMasterFrames.TryReadSetLevelOrder(order.Data, out var tmLevelledId, out var targetTmLevel):
+                var tmLevelResult = _playerById(tmLevelledId) is { SetTmLevel: { } setTmLevel }
+                    ? await setTmLevel(targetTmLevel, ct).ConfigureAwait(false)
+                    : GameMasterFrames.AckLevelNotOnline;
+                Console.WriteLine($"{_logTag} [gm] TM level {targetTmLevel} for 0x{tmLevelledId:X}: {(tmLevelResult == GameMasterFrames.AckOk ? "set" : $"refused ({tmLevelResult})")}");
+                await AcknowledgeAsync(order, GameMasterFrames.ReportSetTmLevel, tmLevelResult, ct).ConfigureAwait(false);
+                break;
             case GameMasterFrames.OrderSetFlight when GameMasterFrames.TryReadToggle(order.Data, out var flying):
                 if (_playerById(order.CharacterId) is not { } flyer)
                 {
@@ -566,6 +573,7 @@ internal sealed class GameMasterController : IDisposable
         }
         player.GameMasterAttribute = on;
         if (!on) player.GameMasterFlying = false;
+        if (!on && player.MyCampReturn is null && player.ReleaseWornSlot is { } releaseWorn) await releaseWorn(tPoseidon.Core.Data.EquipmentSlot.Drill, CancellationToken.None).ConfigureAwait(false);
         Console.WriteLine($"{_logTag} [gm] 0x{order.CharacterId:X} GM attribute {(on ? "set" : "cleared")}");
         if (player.SwapGmSkills is { } swapSkills) await swapSkills(on, CancellationToken.None).ConfigureAwait(false);
         if (player.Character is not null) await _respawnToViewers(player).ConfigureAwait(false);

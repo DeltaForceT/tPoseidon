@@ -19,7 +19,7 @@ public static class StatPointSpending
         return amounts;
     }
 
-    public static bool TrySpend(short[] statPoints, int bonusPoints, IReadOnlyList<short> amounts, out int bonusPointsLeft)
+    public static bool TrySpend(short[] statPoints, int bonusPoints, IReadOnlyList<short> amounts, out int bonusPointsLeft, int maxPerStat = short.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(statPoints);
         ArgumentNullException.ThrowIfNull(amounts);
@@ -36,10 +36,15 @@ public static class StatPointSpending
             total += amount;
         }
         if (bonusPoints < total) return false;
+        var ceiling = Math.Min(maxPerStat, (int)short.MaxValue);
+        for (var stat = 0; stat < StatCount; stat++)
+        {
+            if (statPoints[stat] + amounts[stat] > ceiling) return false;
+        }
 
         for (var stat = 0; stat < StatCount; stat++)
         {
-            statPoints[stat] = unchecked((short)(statPoints[stat] + amounts[stat]));
+            statPoints[stat] = (short)(statPoints[stat] + amounts[stat]);
         }
         bonusPointsLeft = bonusPoints - total;
         return true;

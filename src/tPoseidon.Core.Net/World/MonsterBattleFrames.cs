@@ -59,7 +59,7 @@ public static class MonsterBattleFrames
                     (Opcode.S2C_OP_001B_TBD, Swing(swung), MeleeSwingFrames.NoBlock),
                     (Opcode.S2C_OP_001F_TBD, Attack(swung), swingBlockId),
                 };
-                foreach (var hit in swung.Hits ?? new[] { new MonsterSwingHit(swung.Damage, swung.Result, swung.GuardLeft) })
+                foreach (var hit in swung.Pieces)
                 {
                     frames.Add((Opcode.S2C_OP_002A_TBD, HitResult(swung.TargetEntityId, hit), swingBlockId));
                 }
@@ -120,7 +120,7 @@ public static class MonsterBattleFrames
         w.WriteInt32Field(hit.Damage);
         w.WriteInt32(MeleeSwingFrames.DeathTypeNormal);
         w.WriteInt32(hit.Result);
-        w.WriteInt32(0);
+        w.WriteInt32(hit.ElementMask);
         w.WriteInt32(0);
         w.WriteInt32(MonsterHitPresentation);
         w.WriteUInt16(hit.GuardLeft);

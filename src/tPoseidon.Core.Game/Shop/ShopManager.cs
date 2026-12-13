@@ -9,6 +9,8 @@ public sealed record UnplacedSeller(ushort MapId, string MapName, int NpcType, i
 
 public sealed record ShopRefresh(int Placed, int Removed, IReadOnlyList<UnplacedSeller> Unplaced);
 
+public sealed record SellerMapChange<TEntity>(IReadOnlyList<TEntity> Removed, IReadOnlyList<TEntity> Placed);
+
 public sealed class ShopManager
 {
     public const string ShopTablePrefix = "Shop_";
@@ -144,6 +146,37 @@ public sealed class ShopManager
             else if (keptId is { } lost) Remove(lost);
         }
         return new ShopRefresh(placed, removed, Unplaced);
+    }
+
+    public SellerMapChange<ShopEntity> RefreshMap(ushort mapId, string shopTable)
+    {
+        ArgumentNullException.ThrowIfNull(shopTable);
+        lock (_unplaced) _unplaced.RemoveAll(item => item.MapId == mapId);
+        var named = shopTable.StartsWith(ShopTablePrefix, StringComparison.Ordinal) && shopTable.Length > ShopTablePrefix.Length;
+        var name = named ? shopTable[ShopTablePrefix.Length..] : string.Empty;
+        var wanted = named ? _shopCatalog.GetByMap(name).ToList() : [];
+        var removed = new List<ShopEntity>();
+        foreach (var existing in GetByMap(mapId))
+        {
+            var index = wanted.FindIndex(row => row.NpcType == existing.NpcType && row.PosId == existing.PosId);
+            var stays = index >= 0 && _points.TryGet(mapId, (ushort)wanted[index].PosId, out var point) && (ushort)point.X == existing.SpawnX && (ushort)point.Y == existing.SpawnY;
+            if (stays)
+            {
+                wanted.RemoveAt(index);
+                continue;
+            }
+
+            Remove(existing.EntityId);
+            removed.Add(existing);
+        }
+
+        var placed = new List<ShopEntity>();
+        foreach (var row in wanted)
+        {
+            if (CreateShop(mapId, name, row) is { } shop) placed.Add(shop);
+        }
+
+        return new SellerMapChange<ShopEntity>(removed, placed);
     }
 
     public bool Remove(ushort entityId)

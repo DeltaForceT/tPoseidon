@@ -72,11 +72,12 @@ internal sealed class CardBattleController : IDisposable
         var cards = new List<int>(2);
         if (status.Special && !status.OverDistance && status.PresentItemId != 0) cards.Add((int)status.PresentItemId);
         if (!status.OverDistance && !status.OpponentHoldsSet && status.WonCardItemId != 0) cards.Add((int)status.WonCardItemId);
+        var won = new List<BagOperation>(cards.Count);
         foreach (var card in cards)
         {
             if (Grant(character.CharacterId, card) is { } change)
             {
-                await SendAsync(player, Opcode.S2C_ADD_TO_INVENTORY, GroundItemFrames.AddedToBag(change)).ConfigureAwait(false);
+                won.Add(change);
                 Console.WriteLine($"{_logTag} [cardbattle] 0x{player.PlayerEntityId:X4} receives card {card}");
             }
             else
@@ -85,6 +86,7 @@ internal sealed class CardBattleController : IDisposable
                 Console.WriteLine($"{_logTag} [cardbattle] 0x{player.PlayerEntityId:X4} card {card}: bag full");
             }
         }
+        if (won.Count > 0) await SendAsync(player, (Opcode)CardBattleFrames.WinGained, CardBattleFrames.WinGainedOperations(won)).ConfigureAwait(false);
         var reward = CardBattleReward.Compute(player.Stats?.Level ?? character.Level, status);
         if (reward.Exp > 0)
         {
@@ -209,13 +211,16 @@ internal sealed class CardBattleController : IDisposable
     private bool Holds(ulong characterId, int itemId) =>
         _items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory).Any(item => item.ItemIndex == itemId);
 
-    private bool CanHold(ulong characterId, IReadOnlyList<int> itemIds)
+    private bool CanHold(ulong characterId, IReadOnlyList<int> itemIds) =>
+        CanHold(_items, _catalog, _bagCapacity, characterId, itemIds);
+
+    internal static bool CanHold(IItemStore items, IItemParamLookup catalog, int bagCapacity, ulong characterId, IReadOnlyList<int> itemIds)
     {
-        var bag = _items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
+        var bag = items.GetForCharacterBySlotKind(characterId, SlotKind.Inventory);
         var newSlots = itemIds
-            .Where(itemId => !(_catalog.GetById(itemId) is { IsStackable: true } && bag.Any(item => item.ItemIndex == itemId)))
+            .Where(itemId => !(catalog.GetById(itemId) is { IsStackable: true } && bag.Any(item => item.ItemIndex == itemId)))
             .Count();
-        return bag.Count + newSlots <= _bagCapacity;
+        return items.BagSlotsInUse(characterId) + newSlots <= bagCapacity;
     }
 
     private BagOperation[] Take(ulong characterId, int itemId)

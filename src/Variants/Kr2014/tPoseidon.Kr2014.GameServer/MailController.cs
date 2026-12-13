@@ -104,8 +104,8 @@ internal sealed class MailController
                     _catalog.GetById(item.ItemId)?.ObjectClass ?? 1,
                     (short)Math.Clamp(item.Count, short.MinValue, short.MaxValue),
                     0)).ToList();
-                var result = await _master.SendGmGiftAsync(new GmGift(gift.Title, gift.Message, character.CharacterId, gift.Sender, items), default).ConfigureAwait(false);
-                Console.WriteLine($"{_logTag} [mail] level {level} gift {gift.Id} for 0x{player.PlayerEntityId:X4}: {(result.Succeeded ? $"post {result.Value!.PostUid}" : $"error {result.Error}")}");
+                var result = await _master.SendGmGiftAsync(new GmGift(gift.Title, gift.Message, character.CharacterId, gift.Sender, items, character.OwnerAccountId, character.Name, character.Level), default).ConfigureAwait(false);
+                Console.WriteLine($"{_logTag} [mail] level {level} gift {gift.Id} for 0x{player.PlayerEntityId:X4}: {(result.Succeeded ? "sent" : $"error {result.Error}")}");
                 if (!result.Succeeded) continue;
                 sent++;
                 delivered.AddRange(gift.Items.Select(item => item.ItemId));
@@ -125,8 +125,8 @@ internal sealed class MailController
             _catalog.GetById(item.ItemId)?.ObjectClass ?? 1,
             (short)Math.Clamp(item.Count, short.MinValue, short.MaxValue),
             0)).ToList();
-        var result = await _master.SendGmGiftAsync(new GmGift(info.Title, info.Message, character.CharacterId, info.Sender, items), default).ConfigureAwait(false);
-        Console.WriteLine($"{_logTag} [mail] jump up gift for 0x{player.PlayerEntityId:X4}: {(result.Succeeded ? $"post {result.Value!.PostUid}" : $"error {result.Error}")}");
+        var result = await _master.SendGmGiftAsync(new GmGift(info.Title, info.Message, character.CharacterId, info.Sender, items, character.OwnerAccountId, character.Name, character.Level), default).ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} [mail] jump up gift for 0x{player.PlayerEntityId:X4}: {(result.Succeeded ? "sent" : $"error {result.Error}")}");
         if (!result.Succeeded) return false;
         await SyncAsync(player).ConfigureAwait(false);
         return true;
@@ -237,7 +237,8 @@ internal sealed class MailController
 
     public async Task TakeAsync(InGameSessionState player, ReadOnlyMemory<byte> body)
     {
-        if (player.Character is not { } character || player.Stats is not { } stats || !PostFrames.TryReadPostUid(body.Span, out var postUid)) return;
+        if (player.Character is not { } character || player.Stats is not { } stats
+            || !PostFrames.TryReadTake(body.Span, _text, out var postUid, out var sysTitle, out var sysContent)) return;
         if (_condition(player) != 0)
         {
             await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(MailError.OtherWork)).ConfigureAwait(false);
@@ -281,7 +282,14 @@ internal sealed class MailController
                 await TakeGiftAsync(player, character, row, bag).ConfigureAwait(false);
                 return;
             }
-            var wallet = await WalletRefusalAsync(player, character, stats, row).ConfigureAwait(false);
+            var detail = await _master.DetailAsync(character.CharacterId, new PostDetailMessage(character.OwnerAccountId, row.PostUid, row.PostType), default).ConfigureAwait(false);
+            if (!detail.Succeeded)
+            {
+                await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error((uint)detail.Error)).ConfigureAwait(false);
+                return;
+            }
+            player.Mail.Money[row.PostUid] = detail.Value!.Money;
+            var wallet = WalletRefusal(stats, row, detail.Value.Money);
             if (wallet is { } walletError)
             {
                 await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error(walletError)).ConfigureAwait(false);
@@ -293,16 +301,18 @@ internal sealed class MailController
                 return;
             }
             var result = await _master.ReceiveAsync(new PostReceiveRequest(
-                postUid, row.PostState, character.OwnerAccountId, character.CharacterId, character.Level, character.Name, string.Empty, string.Empty), default).ConfigureAwait(false);
+                postUid, row.PostState, character.OwnerAccountId, character.CharacterId, character.Level, character.Name, sysTitle, sysContent,
+                detail.Value.Items, detail.Value.Money), default).ConfigureAwait(false);
             if (!result.Succeeded)
             {
                 await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error((uint)result.Error)).ConfigureAwait(false);
                 return;
             }
             var received = result.Value!;
-            if (received.MoneyChange != 0)
+            var moneyChange = PostRules.MoneyChange(row.PostSubType, row.PostState, detail.Value.Money);
+            if (moneyChange != 0)
             {
-                stats.GrantMoney(received.MoneyChange, tPoseidon.Core.Game.Stats.StatChangeSource.Item);
+                stats.GrantMoney(moneyChange, tPoseidon.Core.Game.Stats.StatChangeSource.Item);
                 await SendAsync(player, Opcode.S2C_MONEY, GroundItemFrames.Money(stats.Money)).ConfigureAwait(false);
             }
             var operations = received.Items.Select(item => new BagOperation(
@@ -310,7 +320,7 @@ internal sealed class MailController
                 item.ItemClass, (uint)item.ItemIndex, BagItemIds.OnWire(item.ItemUid), item.Total, item.ItemSlot)).ToList();
             player.Mail.Box[postUid] = row with { PostState = PostRules.Read };
             await SendAsync(player, PostFrames.Taken, PostFrames.TakenBody(postUid, operations, TrackTimed(player, operations))).ConfigureAwait(false);
-            Console.WriteLine($"{_logTag} [mail] 0x{player.PlayerEntityId:X4} takes post {postUid}: {operations.Count} items, money {received.MoneyChange:+#;-#;0}");
+            Console.WriteLine($"{_logTag} [mail] 0x{player.PlayerEntityId:X4} takes post {postUid}: {operations.Count} items, money {moneyChange:+#;-#;0}");
         }
         finally
         {
@@ -319,16 +329,9 @@ internal sealed class MailController
         await SyncAsync(player).ConfigureAwait(false);
     }
 
-    private async Task<uint?> WalletRefusalAsync(InGameSessionState player, Character character, tPoseidon.Core.Game.Stats.StatManager stats, PostListRow row)
+    private static uint? WalletRefusal(tPoseidon.Core.Game.Stats.StatManager stats, PostListRow row, int money)
     {
         if (row.PostSubType is not (PostRules.PaymentRequest or PostRules.GiftLetter or PostRules.Payment)) return null;
-        if (!player.Mail.Money.TryGetValue(row.PostUid, out var money))
-        {
-            var detail = await _master.DetailAsync(character.CharacterId, new PostDetailMessage(character.OwnerAccountId, row.PostUid, row.PostType), default).ConfigureAwait(false);
-            if (!detail.Succeeded) return (uint)detail.Error;
-            money = detail.Value!.Money;
-            player.Mail.Money[row.PostUid] = money;
-        }
         if (money <= 0) return null;
         if (row.PostSubType == PostRules.PaymentRequest)
         {
@@ -363,7 +366,8 @@ internal sealed class MailController
             return;
         }
         var result = await _master.ReceiveGiftAsync(new GiftReceiveRequest(
-            row.PostUid, character.OwnerAccountId, character.CharacterId, character.Level, Array.Empty<GiftItemOption>()), default).ConfigureAwait(false);
+            row.PostUid, character.OwnerAccountId, character.CharacterId, character.Level, Array.Empty<GiftItemOption>(),
+            detail.Value.Items.Select(item => new PostItemRow(item.ItemSeq, 0, item.ItemIndex, item.ItemClass, item.ItemAttr, 0, 0, 0, 0)).ToList()), default).ConfigureAwait(false);
         if (!result.Succeeded)
         {
             await SendAsync(player, PostFrames.TakeFailed, PostFrames.Error((uint)result.Error)).ConfigureAwait(false);
@@ -418,7 +422,8 @@ internal sealed class MailController
             var result = await _master.SendAsync(new PostSendRequest(
                 form.PostSubType, form.Title, form.Content, form.PostSubType == PostRules.NormalLetter ? 0 : fee, form.Money,
                 character.OwnerAccountId, character.CharacterId, character.Name, character.Level, form.ToCharName,
-                attached.Select(a => new PostSendItem(a.Held.ItemUid, a.Count)).ToList()), default).ConfigureAwait(false);
+                attached.Select(a => new PostSendItem(a.Held.ItemUid, a.Count, (uint)a.Held.ItemIndex, a.Held.ItemClass, (ushort)(a.Count < a.Held.WeightUnits ? a.Held.Stack - a.Count : 0),
+                    (byte)a.Held.RefineType, a.Held.RefineLevel, a.Held.RefineState, a.Held.ItemSlot)).ToList()), default).ConfigureAwait(false);
             if (!result.Succeeded)
             {
                 if (charged != 0)
@@ -433,7 +438,7 @@ internal sealed class MailController
                 ? new BagOperation(QuestResultFrames.StackChanged, a.Held.ItemClass, (uint)a.Held.ItemIndex, BagItemIds.OnWire(a.Held.ItemUid), (ushort)(a.Held.Stack - a.Count), a.Held.ItemSlot)
                 : new BagOperation(QuestResultFrames.Removed, a.Held.ItemClass, (uint)a.Held.ItemIndex, BagItemIds.OnWire(a.Held.ItemUid), a.Held.Stack, a.Held.ItemSlot)).ToList();
             await SendAsync(player, PostFrames.Sent, PostFrames.SentBody(operations)).ConfigureAwait(false);
-            Console.WriteLine($"{_logTag} [mail] 0x{player.PlayerEntityId:X4} sends post {result.Value!.PostUid} (sub type {form.PostSubType}) to '{form.ToCharName}': {attached.Count} items, money {form.Money}, fee {fee}");
+            Console.WriteLine($"{_logTag} [mail] 0x{player.PlayerEntityId:X4} sends post {result.Value} (sub type {form.PostSubType}) to '{form.ToCharName}': {attached.Count} items, money {form.Money}, fee {fee}");
         }
         finally
         {
@@ -486,13 +491,13 @@ internal sealed class MailController
                 await SendAsync(player, PostFrames.DeleteFailed, PostFrames.Error(MailError.WrongState)).ConfigureAwait(false);
                 return;
             }
-            if (!player.Mail.Box.ContainsKey(postUid))
+            if (!player.Mail.Box.TryGetValue(postUid, out var row))
             {
                 await SendAsync(player, PostFrames.DeleteFailed, PostFrames.Error(MailError.NotFound)).ConfigureAwait(false);
                 return;
             }
             var last = player.Mail.Box.Values.Min(row => row.DateSeq);
-            var result = await _master.DeleteAsync(character.CharacterId, new PostDeleteMessage(character.OwnerAccountId, postUid, last), default).ConfigureAwait(false);
+            var result = await _master.DeleteAsync(character.CharacterId, new PostDeleteMessage(character.OwnerAccountId, postUid, last, row.DateSeq), default).ConfigureAwait(false);
             if (!result.Succeeded)
             {
                 await SendAsync(player, PostFrames.DeleteFailed, PostFrames.Error((uint)result.Error)).ConfigureAwait(false);

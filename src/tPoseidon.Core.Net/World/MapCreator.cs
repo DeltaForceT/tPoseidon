@@ -59,7 +59,7 @@ public sealed class MapCreator : IZoneCreator
         {
             fname += ".md3";
         }
-        var map = Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(dir, fname));
+        var map = Md3MapReader.ReadMap(tPoseidon.Core.Common.ClientFiles.Combine(dir, fname), zone.MapId);
         if (map is null) return Array.Empty<PortalEntrance>();
 
         var entrances = new List<PortalEntrance>();
@@ -67,6 +67,7 @@ public sealed class MapCreator : IZoneCreator
         {
             if (range.Type != 0) continue;
             if (range.Destination <= 0 || range.Destination > ushort.MaxValue) continue;
+            if (!AbyssDungeonRows.KeepsPortal(zone.MapId, range.Destination)) continue;
             entrances.Add(new PortalEntrance
             {
                 Id = range.Id,

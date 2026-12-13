@@ -28,13 +28,13 @@ public sealed class SystemUpdateHost : IUpdateHost
         }
 
         var command = GameMasterToolCommands.Find("super-notice")
-            ?? throw new HostingException("This build has no game master notice command.");
+            ?? throw new HostingException(Loc.T(HostStr.HostSystemUpdateHostsThisBuildHasNoGame));
         var call = GmTool.Prepare(command, ["0", text]);
         var login = new GmLogin(_settings.Updates.NoticeCharacter, _settings.Updates.NoticePassword);
         var outcome = await GmTool.RunAsync(GmToolTransport.Shared, GmToolEndpoint.For(_settings, _paths), login, call, ct).ConfigureAwait(false);
         if (!outcome.Ok || outcome.Refused)
         {
-            throw new HostingException("The game master login for the in-game notice was refused.");
+            throw new HostingException(Loc.T(HostStr.HostSystemUpdateHostsTheGameMasterLoginFor));
         }
     }
 
@@ -72,6 +72,10 @@ public sealed class SystemUpdateHost : IUpdateHost
         {
         }
 
+        public void Failed(ServerDefinition server)
+        {
+        }
+
         public void Report(ServerStartReport value)
         {
         }
@@ -100,7 +104,7 @@ public static class UpdateHelper
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new HostingException($"The update program could not be started: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostSystemUpdateHostsTheUpdateProgramCouldNot, ex.Message), ex);
         }
     }
 
@@ -131,7 +135,7 @@ public static class UpdateHelper
     {
         if (!Directory.Exists(source))
         {
-            throw new HostingException($"The program folder {source} does not exist.");
+            throw new HostingException(Loc.F(HostStr.HostSystemUpdateHostsTheProgramFolderDoesNot, source));
         }
 
         foreach (var file in Directory.EnumerateFiles(source, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
@@ -173,18 +177,18 @@ public sealed class ProcessApplyHost : IApplyHost
         var version = await Task.Run(() => ToolRunner.Capture(program, ["version"]), ct).ConfigureAwait(false);
         if (version.ExitCode != 0 || !version.Output.Contains(expectedVersion, StringComparison.Ordinal))
         {
-            return new HealthReport(false, $"The new program did not report version {expectedVersion}: {Tail(version.Output)}");
+            return new HealthReport(false, Loc.F(HostStr.HostSystemUpdateHostsTheNewProgramDidNot, expectedVersion, Tail(version.Output)));
         }
 
         if (!startServers)
         {
-            return new HealthReport(true, "The new program runs.");
+            return new HealthReport(true, Loc.T(HostStr.HostSystemUpdateHostsTheNewProgramRuns));
         }
 
         var start = await Task.Run(() => ToolRunner.Capture(program, ["start", "--home", paths.Root, "--no-backup"]), ct).ConfigureAwait(false);
         if (start.ExitCode != 0)
         {
-            return new HealthReport(false, $"The servers did not start: {Tail(start.Output)}");
+            return new HealthReport(false, Loc.F(HostStr.HostSystemUpdateHostsTheServersDidNotStart, Tail(start.Output)));
         }
 
         await Task.Delay(_settle, ct).ConfigureAwait(false);
@@ -192,8 +196,8 @@ public sealed class ProcessApplyHost : IApplyHost
         var supervisor = new ServerSupervisor(paths, settings);
         var down = ServerCatalog.Enabled(settings).Where(server => !supervisor.State(server).Listening).Select(server => server.Title).ToList();
         return down.Count == 0
-            ? new HealthReport(true, "Every server is running.")
-            : new HealthReport(false, $"These servers stopped or do not answer: {string.Join(", ", down)}.");
+            ? new HealthReport(true, Loc.T(HostStr.HostSystemUpdateHostsEveryServerIsRunning))
+            : new HealthReport(false, Loc.F(HostStr.HostSystemUpdateHostsTheseServersStoppedOrDo, string.Join(", ", down)));
     }
 
     public Task StopServersAsync(InstallPaths paths, CancellationToken ct) =>
@@ -207,7 +211,7 @@ public sealed class ProcessApplyHost : IApplyHost
         var result = await Task.Run(() => ToolRunner.Capture(paths.AppExecutable("tposeidon"), ["start", "--home", paths.Root, "--no-backup"]), ct).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
-            throw new HostingException($"The earlier version did not start: {Tail(result.Output)}");
+            throw new HostingException(Loc.F(HostStr.HostSystemUpdateHostsTheEarlierVersionDidNot, Tail(result.Output)));
         }
     }
 

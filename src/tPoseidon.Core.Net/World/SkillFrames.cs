@@ -264,6 +264,8 @@ public static class SkillFrames
         return w.ToArray();
     }
 
+    public static byte[] UseConfirmed(ushort skillId, byte level) => Completed(skillId, level);
+
     public static byte[] Completed(ushort skillId, byte level)
     {
         var w = new PacketWriter(CompletedSize);
@@ -308,7 +310,7 @@ public static class SkillFrames
         return w.ToArray();
     }
 
-    public static byte[] HitResult(ushort targetEntityId, SkillHit hit, ushort guardLeft = 0)
+    public static byte[] HitResult(ushort targetEntityId, SkillHit hit, ushort guardLeft = 0, int attackerClass = 0)
     {
         var w = new PacketWriter(HitResultSize);
         w.WriteUInt16(targetEntityId);
@@ -317,7 +319,7 @@ public static class SkillFrames
         w.WriteInt32(hit.Kind);
         w.WriteInt32(hit.Element);
         w.WriteInt32(hit.Flags);
-        w.WriteInt32(0);
+        w.WriteInt32(attackerClass);
         w.WriteInt32(guardLeft == 0 ? hit.GuardLeft : guardLeft);
         return w.ToArray();
     }
@@ -362,7 +364,7 @@ public static class SkillFrames
             tail is null ? header : [.. header, .. tail],
             blockId,
             SwingAudience.Everyone));
-        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit), blockId, additions);
+        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit, 0, MeleeSwingFrames.PlayerHitPresentation), blockId, additions);
         AppendBlockEnd(frames, blockId, afterBlock);
         return frames;
     }
@@ -429,7 +431,7 @@ public static class SkillFrames
             (sbyte)skill.Row.EsClass, (ushort)skill.Id, (ushort)skill.Row.EState);
         var tail = PolarBearSkillFrames.HitsTail(strike.TargetEntityId, outcome.SentHits.Select(hit => new PolarBearHit(hit.Damage, hit.Kind)).ToList());
         frames.Add(new(Opcode.S2C_OP_00E0_TBD, [.. header, .. tail], blockId, SwingAudience.Everyone));
-        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, outcome.Sum, outcome.Landed, guardLeft: outcome.GuardLeft, flags: MultiHitEvents.FlagSingleSumEvent), blockId, additions);
+        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, outcome.Sum, outcome.ResultCount, guardLeft: outcome.GuardLeft), blockId, additions);
         AppendBlockEnd(frames, blockId, afterBlock);
         return frames;
     }
@@ -483,7 +485,7 @@ public static class SkillFrames
         {
             w.WriteInt32Field(hit.Damage);
             w.WriteInt32(hit.Kind);
-            w.WriteUInt16(ChainSlotEnd);
+            w.WriteUInt16(hit.Kind == IncomingHits.KindBlockedByGuard ? hit.GuardLeft : ChainSlotEnd);
         }
     }
 
@@ -511,7 +513,7 @@ public static class SkillFrames
         ArgumentNullException.ThrowIfNull(victim);
         ArgumentNullException.ThrowIfNull(additions);
         var frames = new List<SwingFrame>();
-        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, victim.Sum, victim.Landed, type, element, victim.GuardLeft), blockId, additions);
+        AppendVictim(frames, strike, SummaryResult(strike.TargetEntityId, victim.Sum, victim.ResultCount, type, element, victim.GuardLeft), blockId, additions);
         return frames;
     }
 
@@ -526,7 +528,7 @@ public static class SkillFrames
         var counterRecord = IncomingHits.IsCounterHit((uint)hit.Flags)
             ? MonsterHitRecord(strike.TargetEntityId, strike.AttackerEntityId, hit)
             : null;
-        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit), MeleeSwingFrames.NoBlock, additions, counterRecord);
+        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit, 0, MeleeSwingFrames.PlayerHitPresentation), MeleeSwingFrames.NoBlock, additions, counterRecord);
         if (returnObjectId != 0)
         {
             frames.Insert(frames.FindIndex(frame => frame.Opcode == Opcode.S2C_OP_002A_TBD) + 1,
@@ -538,7 +540,7 @@ public static class SkillFrames
     public static byte[] ChainSummary(ushort targetEntityId, long sum, int landed) => SummaryResult(targetEntityId, sum, landed);
 
     private static byte[] SummaryResult(
-        ushort targetEntityId, long sum, int landed, int type = SkillDamage.PhysicalType, int element = 0, ushort? guardLeft = null, uint flags = TornadoResultFlag)
+        ushort targetEntityId, long sum, int landed, int type = SkillDamage.PhysicalType, int element = 0, ushort? guardLeft = null, uint flags = TornadoResultFlag, int attackerClass = MeleeSwingFrames.PlayerHitPresentation)
     {
         var result = new PacketWriter(HitResultSize);
         result.WriteUInt16(targetEntityId);
@@ -547,7 +549,7 @@ public static class SkillFrames
         result.WriteInt32(guardLeft is null ? SkillDamage.KindHit : IncomingHits.KindBlockedByGuard);
         result.WriteInt32(element);
         result.WriteUInt32(flags);
-        result.WriteInt32(0);
+        result.WriteInt32(attackerClass);
         result.WriteUInt16(guardLeft ?? (ushort)landed);
         result.WriteUInt16(0);
         return result.ToArray();
@@ -674,7 +676,7 @@ public static class SkillFrames
     }
 
     public static IReadOnlyList<SwingFrame> EncodeAreaVictim(PlayerStrike strike, SkillHit hit, ushort blockId, SwingAdditions additions) =>
-        EncodeAreaVictim(strike, HitResult(strike.TargetEntityId, hit, strike.GuardLeft), blockId, additions);
+        EncodeAreaVictim(strike, HitResult(strike.TargetEntityId, hit, strike.GuardLeft, MeleeSwingFrames.PlayerHitPresentation), blockId, additions);
 
     public static IReadOnlyList<SwingFrame> EncodeAreaVictim(PlayerStrike strike, byte[] result, ushort blockId, SwingAdditions additions)
     {
@@ -697,7 +699,7 @@ public static class SkillFrames
         {
             frames.Add(new(Opcode.S2C_OP_016D_TBD, ownerTaken, MeleeSwingFrames.NoBlock, SwingAudience.Everyone));
         }
-        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit, strike.GuardLeft), blockId, additions, hitOpcode: Opcode.S2C_HIT_RESULT_IMMEDIATE);
+        AppendVictim(frames, strike, HitResult(strike.TargetEntityId, hit, strike.GuardLeft, MeleeSwingFrames.PlayerHitPresentation), blockId, additions, hitOpcode: Opcode.S2C_HIT_RESULT_IMMEDIATE);
         return frames;
     }
 

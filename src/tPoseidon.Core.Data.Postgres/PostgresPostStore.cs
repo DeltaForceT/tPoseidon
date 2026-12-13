@@ -339,7 +339,7 @@ public sealed class PostgresPostStore : IPostStore
         return cmd.ExecuteScalar() is long money ? money : null;
     }
 
-    public PostResult<PostListRow?> Delete(uint postUid, uint accountId, ulong charUid, long lastDateSeq)
+    public PostResult<PostListRow?> Delete(uint postUid, uint accountId, ulong charUid, long lastDateSeq, long delDateSeq = 0)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
@@ -375,7 +375,7 @@ public sealed class PostgresPostStore : IPostStore
                 FROM post_date WHERE date_seq = @d AND post_uid = @p
                 """, conn, tx))
             {
-                cmd.Parameters.AddWithValue("d", dateSeq);
+                cmd.Parameters.AddWithValue("d", delDateSeq != 0 ? delDateSeq : dateSeq);
                 cmd.Parameters.AddWithValue("p", (long)postUid);
                 cmd.ExecuteNonQuery();
             }
@@ -551,19 +551,19 @@ public sealed class PostgresPostStore : IPostStore
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) pending.Add((reader.GetInt64(0), reader.GetInt32(1), (byte)reader.GetInt16(2), reader.GetInt16(3), reader.GetInt32(4)));
         }
+        if (request.Items is { Count: > 0 } named) pending.RemoveAll(item => !named.Any(n => n.ItemSeq == item.Seq));
         var toChar = unchecked((long)request.ToCharUid);
         var used = InventoryPositions(conn, tx, toChar);
         var received = new List<GiftReceivedItem>(pending.Count);
         foreach (var item in pending)
         {
             long created;
-            DateTime breaks;
             using (var insert = new NpgsqlCommand("""
                 INSERT INTO items (item_index, item_class, item_attr, item_charged, item_breaked, refine_type, refine_level, refine_state, item_slot, item_stack)
                 VALUES (@i, @cl, 0, 0,
                         CASE WHEN @cl = 2 AND @m > 0 THEN NOW() + make_interval(mins => @m) ELSE TIMESTAMPTZ '2020-01-01 00:00:00+00' END,
                         0, 0, 0, 0, @n)
-                RETURNING item_uid, item_breaked
+                RETURNING item_uid
                 """, conn, tx))
             {
                 insert.Parameters.AddWithValue("i", item.Index);
@@ -573,7 +573,6 @@ public sealed class PostgresPostStore : IPostStore
                 using var reader = insert.ExecuteReader();
                 reader.Read();
                 created = reader.GetInt64(0);
-                breaks = reader.GetDateTime(1);
             }
             using (var own = new NpgsqlCommand("INSERT INTO item_char (char_uid, item_uid, item_where, item_pos) VALUES (@c, @u, @w, @pos)", conn, tx))
             {
@@ -610,7 +609,7 @@ public sealed class PostgresPostStore : IPostStore
                 taken.Parameters.AddWithValue("s", item.Seq);
                 if (taken.ExecuteNonQuery() != 1) return PostResult.Fail<IReadOnlyList<GiftReceivedItem>>(103);
             }
-            received.Add(new GiftReceivedItem(item.Seq, unchecked((ulong)created), item.Index, item.Class, (ushort)Math.Max((short)0, item.Attr), breaks));
+            received.Add(new GiftReceivedItem(item.Seq, unchecked((ulong)created), item.Index, item.Class, (ushort)Math.Max((short)0, item.Attr)));
         }
         if (!MarkGiftRead(conn, tx, request.PostUid, PostRules.Unread, request.ToCharUid))
         {
@@ -870,6 +869,7 @@ public sealed class PostgresPostStore : IPostStore
             using var reader = cmd.ExecuteReader();
             while (reader.Read()) pending.Add((reader.GetInt64(0), reader.GetInt64(1), (byte)reader.GetInt16(2), reader.GetInt32(3), reader.GetInt16(4), 0));
         }
+        if (request.Items is { Count: > 0 } named) pending.RemoveAll(item => !named.Any(n => n.ItemSeq == item.Seq));
         if (pending.Count == 0) return true;
         var toChar = unchecked((long)request.ToCharUid);
         var used = new HashSet<short>();

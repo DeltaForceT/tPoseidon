@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace tPoseidon.Core.Data.Postgres;
 
-public sealed record CharacterSummary(ulong CharacterId, string Name, string AccountName, int Level, int MapId);
+public sealed record CharacterSummary(ulong CharacterId, string Name, string AccountName, int Level, int MapId, int CharacterType = 0, int Hair = 0);
 
 public sealed class PostgresCharacterSearch
 {
@@ -20,7 +20,7 @@ public sealed class PostgresCharacterSearch
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var cmd = new NpgsqlCommand(
             """
-            SELECT c.character_id, c.name, a.username, c.level, c.map_id
+            SELECT c.character_id, c.name, a.username, c.level, c.map_id, c.species, c.hair
               FROM characters AS c
               JOIN accounts AS a ON a.account_id = c.account_id
              WHERE c.name ILIKE @pattern ESCAPE '\' OR a.username ILIKE @pattern ESCAPE '\'
@@ -35,7 +35,7 @@ public sealed class PostgresCharacterSearch
         var found = new List<CharacterSummary>();
         while (reader.Read())
         {
-            found.Add(new CharacterSummary(unchecked((ulong)reader.GetInt64(0)), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetInt32(4)));
+            found.Add(new CharacterSummary(unchecked((ulong)reader.GetInt64(0)), reader.GetString(1), reader.GetString(2), reader.GetInt32(3), reader.GetInt32(4), reader.GetInt16(5), reader.GetInt32(6)));
         }
         return found;
     }

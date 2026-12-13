@@ -13,6 +13,10 @@ public static class CharacterPetReinforceRules
     public const ushort NotCharacterPet = 5;
     public const ushort PetEquipped = 6;
     public const ushort Failed = 7;
+    public const byte OpenAccepted = 0;
+    public const byte OpenItemMissing = 1;
+    public const byte OpenNotReinforceItem = 2;
+    public const byte OpenWrongZone = 3;
 
     public const int ReinforceEffect = 48;
     public const int CharacterPetSubType = 78;
@@ -20,6 +24,13 @@ public static class CharacterPetReinforceRules
     public const int MarkType = 0xF;
     public const int MarkId = 27001;
     public const int LastStatIdIndex = 11;
+
+    public static byte OpenCode(ItemParamEntry? item, int count, int zoneType)
+    {
+        if (item is null || count < 1) return OpenItemMissing;
+        if (item.Effect != ReinforceEffect) return OpenNotReinforceItem;
+        return (item.Options & KeyBoxRules.SafeZoneOption) != 0 && !KeyBoxRules.SafeZoneTypes.Contains(zoneType) ? OpenWrongZone : OpenAccepted;
+    }
 
     public static ushort Check(
         ItemParamEntry? reinforceItem,

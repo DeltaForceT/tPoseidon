@@ -17,6 +17,7 @@ public enum CharStoreSubOp : byte
     SetCharacterHome = 0x09,
     EditCharacter = 0x0A,
     RecordCharacterLoad = 0x0B,
+    SetTutorialStep = 0x0C,
 }
 
 public static class CharStoreWire
@@ -190,6 +191,7 @@ public static class CharStoreWire
         writer.WriteByte((byte)(c.IsGuildChief ? 1 : 0));
         writer.WriteInt64(c.GenTime.UtcTicks);
         writer.WriteByte((byte)(c.IsMember ? 1 : 0));
+        writer.WriteByte(c.TutorialStep);
         UniqueItemMessages.WriteBossKillHistory(writer, c.BossKills);
     }
 
@@ -265,6 +267,7 @@ public static class CharStoreWire
         IsGuildChief = reader.ReadByte() != 0,
         GenTime = new DateTimeOffset(reader.ReadInt64(), TimeSpan.Zero),
         IsMember = reader.ReadByte() != 0,
+        TutorialStep = reader.ReadByte(),
         BossKills = UniqueItemMessages.ReadBossKillHistory(ref reader),
     };
 

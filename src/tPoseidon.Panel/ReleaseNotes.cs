@@ -5,7 +5,7 @@ namespace tPoseidon.Panel;
 
 public sealed record ReleaseNote(string Version, string? Post, string? Changes)
 {
-    public string Title => Post is not null && MarkdownDocument.Parse(Post).Title is { } title ? title : "tPoseidon " + Version;
+    public string Title => Post is not null && MarkdownDocument.Parse(Post).Title is { } title ? title : Loc.F(Str.GroupWindowTposeidon, Version);
 }
 
 public static partial class ReleaseNotes
@@ -132,7 +132,7 @@ public static partial class ReleaseNotes
     private static string Inline(string text)
     {
         text = UrlWithText().Replace(text, "[${text}](${url})");
-        text = BareUrlTag().Replace(text, "${url}");
+        text = BareUrlTag().Replace(text, Loc.T(Str.ReleaseNotesUrl));
         text = Bold().Replace(text, "**");
         text = Italic().Replace(text, "*");
         return Decoration().Replace(text, string.Empty);

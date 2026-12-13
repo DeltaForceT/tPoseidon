@@ -7,10 +7,10 @@ public static class SkillResist
     public static int Of(IReadOnlyDictionary<int, int>? protections, int skillId) =>
         protections is not null && protections.TryGetValue(skillId, out var ratio) && ratio > 0 ? Math.Min(ratio, Most) : 0;
 
-    public static int OfEffects(IEnumerable<SkillEffect> held, int skillId)
+    public static int OfEffects(IEnumerable<SkillEffect> held, int skillId, IReadOnlyDictionary<int, int>? worn = null)
     {
         ArgumentNullException.ThrowIfNull(held);
-        var total = 0;
+        var total = worn is not null && worn.TryGetValue(skillId, out var wornAmount) ? wornAmount : 0;
         foreach (var effect in held)
         {
             if (!effect.IsApplied || !effect.Kind.ResistsSkills.Contains(skillId)) continue;

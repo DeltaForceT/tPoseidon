@@ -27,7 +27,7 @@ body:
     attributes:
       label: tPoseidon version
       description: "From `tposeidon status`, the panel title bar, or the release file name."
-      placeholder: 0.75.3-beta
+      placeholder: 1.0.0
     validations:
       required: true
 

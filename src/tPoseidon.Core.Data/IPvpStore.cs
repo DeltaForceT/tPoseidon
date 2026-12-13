@@ -2,15 +2,11 @@ namespace tPoseidon.Core.Data;
 
 public interface IPvpStore
 {
-    PvpMatch RecordMatch(PvpMatch match);
+    PvpLadder SelectLadder(ulong characterId);
+
+    int InsertMatch(PvpMatchInsert match);
 
     IReadOnlyList<PvpMatch> GetMatchesForCharacter(ulong characterId, int limit = 50);
-
-    PvpLadder GetOrCreateLadder(ulong characterId);
-
-    PvpLadder UpsertLadder(PvpLadder ladder);
-
-    bool DeleteLadder(ulong characterId);
 }
 
 public interface IFriendStore

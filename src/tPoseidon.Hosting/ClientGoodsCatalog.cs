@@ -6,7 +6,12 @@ using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Hosting;
 
-public sealed record GoodsCatalogOutcome(byte[] File, int Enabled, int Added, int Disabled);
+public sealed record GoodsCatalogOutcome(byte[] File, int Enabled, int Added, int Disabled)
+{
+    public int OnSale => Enabled + Added;
+}
+
+public sealed record ClientGoodsEntry(int GoodsCode, string Name, string Description, byte Category, int Tab, int Sub, short SetCount, bool StockOnSale, int Price, int Hours, IReadOnlyList<ShopGoodsItem> Items);
 
 public static class ClientGoodsCatalog
 {
@@ -17,6 +22,7 @@ public static class ClientGoodsCatalog
     public const int CharacterCategory1 = 101;
     public const int CampCategory0 = 21;
     public const int CampCategory1 = 201;
+    public const int LineCapacity = 2047;
     private const string CharacterSection = "CHARACTER";
     private const string CampSection = "MYCAMP";
 
@@ -33,7 +39,7 @@ public static class ClientGoodsCatalog
         ArgumentNullException.ThrowIfNull(baseFile);
         ArgumentNullException.ThrowIfNull(goods);
         var document = XDocument.Parse(Decode(baseFile));
-        var root = document.Root ?? throw new HostingException("The client goods file has no root element.");
+        var root = document.Root ?? throw new HostingException(Loc.T(HostStr.HostClientGoodsCatalogTheClientGoodsFileHas));
         var sections = new Dictionary<byte, XElement>
         {
             [CharacterCategory] = Section(root, CharacterSection),
@@ -66,15 +72,19 @@ public static class ClientGoodsCatalog
 
             if (!entry.OnSale) continue;
             var section = sections[entry.Category == CampCategory ? CampCategory : CharacterCategory];
-            section.Add(NewGoods(entry, option, today, ref nextListCode));
+            var made = NewGoods(entry, option, today, ref nextListCode);
+            if (layout?.Wearers.GetValueOrDefault(entry.GoodsCode) is { } wearer) wearer.Mark(made);
+            section.Add(made);
             added++;
         }
 
-        if (layout is { IsEmpty: false }) Arrange(sections, goods, layout);
+        if (layout is { Goods.Count: > 0 }) Arrange(sections, goods, layout);
         foreach (var section in sections.Values) section.SetAttributeValue("count", section.Elements("GOODS").Count().ToString(CultureInfo.InvariantCulture));
         var xml = document.ToString(SaveOptions.DisableFormatting);
         var text = "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + xml;
-        return new GoodsCatalogOutcome(Encode(new UTF8Encoding(false).GetBytes(text)), enabled, added, disabled);
+        var file = Encode(new UTF8Encoding(false).GetBytes(text));
+        Validate(file);
+        return new GoodsCatalogOutcome(file, enabled, added, disabled);
     }
 
     public static IReadOnlyDictionary<int, (int Category0, int Category1)> Placements(byte[] baseFile)
@@ -87,6 +97,36 @@ public static class ClientGoodsCatalog
         }
 
         return placements;
+    }
+
+    public static IReadOnlyList<ClientGoodsEntry> Entries(byte[] baseFile)
+    {
+        ArgumentNullException.ThrowIfNull(baseFile);
+        var entries = new List<ClientGoodsEntry>();
+        var seen = new HashSet<int>();
+        foreach (var element in XDocument.Parse(Decode(baseFile)).Descendants("GOODS"))
+        {
+            var code = Number(element, "goods_code");
+            if (!seen.Add(code)) continue;
+            var category = element.Parent?.Name.LocalName == CampSection ? CampCategory : CharacterCategory;
+            var items = element.Elements("GOODS_LIST")
+                .Select(item => new ShopGoodsItem((byte)Math.Clamp(Number(item, "item_class"), 0, byte.MaxValue), Number(item, "item_index"), (short)Math.Clamp(Number(item, "item_count"), 0, short.MaxValue)))
+                .ToList();
+            entries.Add(new ClientGoodsEntry(
+                code,
+                (string?)element.Attribute("goods_name") ?? string.Empty,
+                (string?)element.Attribute("goods_desc") ?? string.Empty,
+                category,
+                Number(element, "goods_category0"),
+                Number(element, "goods_category1"),
+                (short)Math.Clamp(Number(element, "goods_set_count"), 0, short.MaxValue),
+                Number(element, "goods_issell") != 0,
+                Number(element, "goods_cash_price"),
+                Number(element, "goods_limit_time"),
+                items));
+        }
+
+        return entries;
     }
 
     private static void Arrange(Dictionary<byte, XElement> sections, IReadOnlyList<ShopGoods> goods, MyShopLayout layout)
@@ -110,7 +150,7 @@ public static class ClientGoodsCatalog
                 if (layout.PlacementOf(code) is not { Category0: { } tab, Category1: { } sub }) continue;
                 if (!MyShopLayout.TabFits(category, tab, sub))
                 {
-                    throw new HostingException($"Goods {code} is placed in tab {tab} / {sub}, which is not a tab of the {(category == CampCategory ? "My Camp" : "character")} goods.");
+                    throw new HostingException(Loc.F(HostStr.HostClientGoodsCatalogGoodsIsPlacedInTab, code, tab, sub, (category == CampCategory ? Loc.T(HostStr.HostShopGoodsAdminMyCamp) : Loc.T(HostStr.HostClientGoodsCatalogCharacterGoods))));
                 }
 
                 element.SetAttributeValue("goods_category0", tab.ToString(CultureInfo.InvariantCulture));
@@ -133,12 +173,68 @@ public static class ClientGoodsCatalog
     public static byte[] Encode(byte[] plain)
     {
         ArgumentNullException.ThrowIfNull(plain);
-        var padded = new byte[(plain.Length + LibConfigDatEncryptor.BlockBytes - 1) / LibConfigDatEncryptor.BlockBytes * LibConfigDatEncryptor.BlockBytes];
-        plain.CopyTo(padded, 0);
-        return LibConfigDatEncryptor.EncryptPadded(padded, ItemRechargeCatalog.Key)[1..];
+        var lines = new MemoryStream(plain.Length + plain.Length / LineCapacity + LibConfigDatEncryptor.BlockBytes);
+        var offset = 0;
+        while (plain.Length - offset >= LineCapacity)
+        {
+            lines.Write(plain, offset, LineCapacity);
+            lines.WriteByte(0);
+            offset += LineCapacity;
+        }
+
+        if (offset < plain.Length)
+        {
+            lines.Write(plain, offset, plain.Length - offset);
+            lines.WriteByte((byte)'\n');
+            while (lines.Length % LibConfigDatEncryptor.BlockBytes != 0) lines.WriteByte(0);
+        }
+
+        return LibConfigDatEncryptor.EncryptPadded(lines.ToArray(), ItemRechargeCatalog.Key)[1..];
     }
 
-    private static XElement Section(XElement root, string name) => root.Element(name) ?? throw new HostingException($"The client goods file has no {name} section.");
+    public static IReadOnlyList<byte[]> ReadLines(byte[] file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.Length == 0 || file.Length % LibConfigDatEncryptor.BlockBytes != 0)
+        {
+            throw new InvalidDataException("The goods file is not a whole number of 8-byte blocks.");
+        }
+
+        var plain = LibConfigDatDecryptor.DecryptBlocks(file, ItemRechargeCatalog.Key);
+        var lines = new List<byte[]>();
+        var line = new List<byte>(LineCapacity + 1);
+        for (var block = 0; block < plain.Length; block += LibConfigDatEncryptor.BlockBytes)
+        {
+            for (var index = 0; index < LibConfigDatEncryptor.BlockBytes && plain[block + index] != 0; index++) line.Add(plain[block + index]);
+            if (line.Count > LineCapacity)
+            {
+                throw new InvalidDataException($"A goods file line passes {LineCapacity} bytes at offset {block}; the client line buffer holds {LineCapacity}.");
+            }
+
+            var last = plain[block + LibConfigDatEncryptor.BlockBytes - 1];
+            if (last != 0 && last != (byte)'\n') continue;
+            lines.Add(line.ToArray());
+            line.Clear();
+        }
+
+        if (line.Count > 0) throw new InvalidDataException("The goods file ends inside a line the client never hands to its parser.");
+        return lines;
+    }
+
+    public static void Validate(byte[] file)
+    {
+        var lines = ReadLines(file);
+        var text = new MemoryStream();
+        foreach (var line in lines) text.Write(line);
+        var document = XDocument.Parse(Encoding.UTF8.GetString(text.ToArray()));
+        var root = document.Root ?? throw new HostingException(Loc.T(HostStr.HostClientGoodsCatalogTheClientGoodsFileHas));
+        foreach (var name in new[] { CharacterSection, CampSection })
+        {
+            if (root.Element(name) is null) throw new HostingException(Loc.F(HostStr.HostClientGoodsCatalogTheClientGoodsFileHas2, name));
+        }
+    }
+
+    private static XElement Section(XElement root, string name) => root.Element(name) ?? throw new HostingException(Loc.F(HostStr.HostClientGoodsCatalogTheClientGoodsFileHas2, name));
 
     private static void SetPrice(XElement element, ShopGoodsOption option)
     {

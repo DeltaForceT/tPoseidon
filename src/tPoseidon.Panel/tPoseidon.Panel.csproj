@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <Using Include="tPoseidon.Ui" />
+    <Using Include="tPoseidon.Localization" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +23,10 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,7 +40,12 @@
     <ProjectReference Include="..\tPoseidon.Core.ClientArt\tPoseidon.Core.ClientArt.csproj" />
     <ProjectReference Include="..\tPoseidon.Hosting\tPoseidon.Hosting.csproj" />
     <ProjectReference Include="..\tPoseidon.LauncherKit\tPoseidon.LauncherKit.csproj" />
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
     <ProjectReference Include="..\tPoseidon.Ui\tPoseidon.Ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Core.MapEdit\tPoseidon.Core.MapEdit.csproj" />
   </ItemGroup>
 
 </Project>

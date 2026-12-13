@@ -140,6 +140,14 @@ public sealed class ZoneManager
         _log?.Invoke($"SpawnAll: Monsters preloaded {totalMob} across {mobMaps} maps");
     }
 
+    public Zone? Find(ushort mapId) => _zones.GetValueOrDefault(mapId);
+
+    public void SetPortals(ushort mapId, IReadOnlyList<PortalEntrance> portals)
+    {
+        ArgumentNullException.ThrowIfNull(portals);
+        if (_zones.TryGetValue(mapId, out var zone)) zone.Portals = portals;
+    }
+
     public int RespawnAllMonsters(Action<int>? clearAllMonsters = null)
     {
         clearAllMonsters?.Invoke(0);

@@ -1,4 +1,5 @@
 using tPoseidon.Core.Common;
+using tPoseidon.LauncherKit;
 
 namespace tPoseidon.Tools.ReleasePack;
 
@@ -35,6 +36,11 @@ internal sealed class PackageBuilder
         "docs/install/hosting-securely.md",
         "docs/install/launcher-updates.md",
         "docs/install/updating.md",
+        "docs/tools/panel.md",
+        "docs/tools/fashion.md",
+        "docs/tools/content-packs.md",
+        "docs/tools/shops-tab.md",
+        "docs/tools/abyss-dungeon.md",
         "docs/scripting/README.md",
         "docs/scripting/examples/daily_login_reward.tscript",
         "docs/scripting/examples/fetch_quest.tscript",
@@ -56,7 +62,8 @@ internal sealed class PackageBuilder
     private const string LauncherProject = "src/tPoseidon.Launcher/tPoseidon.Launcher.csproj";
     private const string InstallerProject = "src/tPoseidon.Launcher.Installer/tPoseidon.Launcher.Installer.csproj";
     private const string LauncherKitFolder = "launcher-kit";
-    private static readonly string[] KitLauncherProperties = ["ApplicationIcon="];
+    private const string Precompiled = "PublishReadyToRun=true";
+    private static readonly string[] KitLauncherProperties = ["ApplicationIcon=", Precompiled];
     private static readonly string[] InstallerProperties = ["PublishSingleFile=true", "IncludeNativeLibrariesForSelfExtract=true", "EnableCompressionInSingleFile=true"];
     private const string WindowsPlayerLauncher = "@echo off\r\nstart \"\" \"%~dp0app\\tPoseidon.Launcher.exe\" %*\r\n";
     private const string WindowsLauncher = "@echo off\r\n\"%~dp0app\\tposeidon.exe\" %*\r\n";
@@ -103,7 +110,7 @@ internal sealed class PackageBuilder
         Directory.CreateDirectory(app);
         var kit = Path.Combine(app, LauncherKitFolder);
         var kitKey = LauncherCache.Key(_repoRoot, [LauncherProject, InstallerProject], LauncherKitRid, "kit", [.. KitLauncherProperties, .. InstallerProperties]);
-        var items = PublishedProjects.Select(project => new PublishItem(project, app, rid, [])).ToList();
+        var items = PublishedProjects.Select(project => new PublishItem(project, app, rid, [Precompiled])).ToList();
         var kitCached = LauncherCache.TryRestore(_cache, kitKey, kit);
         if (!kitCached)
         {
@@ -120,6 +127,9 @@ internal sealed class PackageBuilder
         {
             LauncherCache.Store(_cache, kitKey, kit);
         }
+
+        var shared = LauncherKitFiles.ShareWith(app, kit);
+        Console.WriteLine($"{rid}: the launcher kit shares {shared.Count} files with the app");
 
         var licenseFiles = await PackageTools.LicensesAsync(_lock.Licenses, _cache, ct).ConfigureAwait(false);
 
@@ -173,6 +183,34 @@ internal sealed class PackageBuilder
         return new PackageResult(archivePath, archiveInfo.Length, archiveHash, entries, sources);
     }
 
+    public string? BuildSetup(string rid, PackageResult package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        if (rid != LauncherKitRid)
+        {
+            return null;
+        }
+
+        var name = PackageName(rid);
+        var stub = Path.Combine(_stageRoot, name, "app", LauncherKitFolder, "installer", "tPoseidon.Launcher.Installer.exe");
+        var fileName = $"{ReleaseManifest.FilePrefix}-setup-{_options.Version}-{rid}.exe";
+        var target = Path.Combine(_output, fileName);
+        var branded = Path.Combine(_stageRoot, fileName);
+        File.Copy(stub, branded, overwrite: true);
+        try
+        {
+            var icon = File.ReadAllBytes(Path.Combine(_repoRoot, "src", "tPoseidon.Panel", "Assets", "tposeidon.ico"));
+            ExecutableBranding.Apply(branded, new ExecutableIdentity(InstallPlan.ServerName, InstallPlan.ServerName + " Setup", fileName, _options.Version, icon));
+            InstallerPayload.Write(branded, package.Path, new InstallerHeader(InstallPlan.ServerName, _options.Version, InstallPlan.ServerExecutable, "", "", "#FF8421", true, name + "/"), target);
+        }
+        finally
+        {
+            File.Delete(branded);
+        }
+
+        return target;
+    }
+
     public static bool HasLauncher(string rid) => LauncherRids.Contains(rid, StringComparer.Ordinal);
 
     public async Task<PackageResult> BuildLauncherAsync(string rid, CancellationToken ct)
@@ -191,7 +229,7 @@ internal sealed class PackageBuilder
 
         var app = Path.Combine(stage, "app");
         Directory.CreateDirectory(app);
-        var playerKey = LauncherCache.Key(_repoRoot, [LauncherProject], rid, "player", []);
+        var playerKey = LauncherCache.Key(_repoRoot, [LauncherProject], rid, "player", [Precompiled]);
         if (LauncherCache.TryRestore(_cache, playerKey, app))
         {
             Console.WriteLine($"{rid}: player launcher reused");
@@ -199,7 +237,7 @@ internal sealed class PackageBuilder
         else
         {
             Console.WriteLine($"{rid}: publishing the player launcher");
-            PackageTools.PublishAll(_repoRoot, [new PublishItem(LauncherProject, app, rid, [])], _identity);
+            PackageTools.PublishAll(_repoRoot, [new PublishItem(LauncherProject, app, rid, [Precompiled])], _identity);
             LauncherCache.Store(_cache, playerKey, app);
         }
 

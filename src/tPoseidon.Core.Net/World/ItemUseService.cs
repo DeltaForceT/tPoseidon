@@ -35,15 +35,19 @@ public sealed record ItemUsePlayer
     public Func<ushort, Item, CancellationToken, Task<bool>>? ReviveTarget { get; init; }
     public Func<SpecialItemHost?>? Special { get; init; }
     public Func<int, BonusPresentEntry?>? BonusPresent { get; init; }
+    public Func<PresentBoxOrder, CancellationToken, Task<PresentBoxResult?>>? PresentBox { get; init; }
+    public Func<ushort>? ZoneId { get; init; }
     public Func<int, KeyboxEntry?>? Keybox { get; init; }
     public Func<int, int?>? KeyRate { get; init; }
     public Func<int>? ZoneType { get; init; }
     public Func<bool>? StateWordSet { get; init; }
+    public Action? PresentBoxOpened { get; init; }
     public Func<bool>? HasCouple { get; init; }
     public Func<CancellationToken, Task>? CancelCast { get; init; }
     public Func<int>? Condition { get; init; }
     public Func<int, ActiveImprint?>? Imprint { get; init; }
     public Func<int, RuneSkillInfoEntry?>? RuneInfo { get; init; }
+    public Func<DateTimeOffset>? Clock { get; init; }
     public Func<RuneEquipRequest, CancellationToken, Task<RuneEquipOutcome>>? EquipRune { get; init; }
 }
 
@@ -113,6 +117,7 @@ public sealed partial class ItemUseService
     public async Task UseAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!ItemUseFrames.TryReadUse(payload.Span, out var wireUid)) return;
+        await CancelWaitAsync(ct).ConfigureAwait(false);
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
         await CancelCastAsync(ct).ConfigureAwait(false);
@@ -122,12 +127,18 @@ public sealed partial class ItemUseService
             return;
         }
         if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.Plain, ct).ConfigureAwait(false)) return;
+        if (ItemUseWaitRules.Waits(held.Definition.UseDelay))
+        {
+            Console.WriteLine($"{_logTag} {_remote()}   item {held.Item.ItemIndex} has a use time and is used only through a target request");
+            return;
+        }
         await UseHeldAsync(held.Item, held.Definition, stats, wireUid, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
     }
 
     public async Task UseWithDataAsync(ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         if (!MemoryPortFrames.TryReadUseWithData(payload.Span, out var use)) return;
+        await CancelWaitAsync(ct).ConfigureAwait(false);
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
         await CancelCastAsync(ct).ConfigureAwait(false);
@@ -137,6 +148,12 @@ public sealed partial class ItemUseService
             return;
         }
         if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.WithData, ct).ConfigureAwait(false)) return;
+        if (ItemUseWaitRules.Waits(held.Definition.UseDelay))
+        {
+            var data = use.Data.ToArray();
+            await BeginWaitAsync(held.Definition, waitCt => CompleteHeldAsync(use.WireItemUid, data, waitCt), ct).ConfigureAwait(false);
+            return;
+        }
         await UseHeldAsync(held.Item, held.Definition, stats, use.WireItemUid, use.Data, ct).ConfigureAwait(false);
     }
 
@@ -144,6 +161,7 @@ public sealed partial class ItemUseService
     {
         ArgumentNullException.ThrowIfNull(targetExists);
         if (!ItemUseFrames.TryReadUseOnTarget(payload.Span, out var wireUid, out var targetId)) return;
+        await CancelWaitAsync(ct).ConfigureAwait(false);
         if (_player.IsDead()) return;
         if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
         await CancelCastAsync(ct).ConfigureAwait(false);
@@ -158,17 +176,49 @@ public sealed partial class ItemUseService
             return;
         }
         if (await RefusedByConditionAsync(held.Definition, ItemUseEntry.OnTarget, ct).ConfigureAwait(false)) return;
-        if (stats.CurrentMp < held.Definition.MpCon || stats.CurrentHp < held.Definition.HpCon)
+        if (ItemUseWaitRules.Waits(held.Definition.UseDelay))
         {
-            await RefuseAsync($"item {held.Item.ItemIndex} on 0x{targetId:X4}: needs MP {held.Definition.MpCon} / HP {held.Definition.HpCon} (has {stats.CurrentMp} / {stats.CurrentHp})", ct).ConfigureAwait(false);
+            await BeginWaitAsync(held.Definition, waitCt => CompleteOnTargetAsync(wireUid, targetId, targetExists, waitCt), ct).ConfigureAwait(false);
             return;
         }
-        if (held.Definition.Effect == ItemParamEntry.RebirthEffect && _player.ReviveTarget is { } revive)
+        await UseOnTargetHeldAsync(held.Item, held.Definition, stats, wireUid, targetId, ct).ConfigureAwait(false);
+    }
+
+    private async Task UseOnTargetHeldAsync(Item item, ItemParamEntry definition, StatManager stats, ulong wireUid, ushort targetId, CancellationToken ct)
+    {
+        if (stats.CurrentMp < definition.MpCon || stats.CurrentHp < definition.HpCon)
         {
-            await ReviveTargetAsync(held.Item, held.Definition, stats, wireUid, targetId, revive, ct).ConfigureAwait(false);
+            await RefuseAsync($"item {item.ItemIndex} on 0x{targetId:X4}: needs MP {definition.MpCon} / HP {definition.HpCon} (has {stats.CurrentMp} / {stats.CurrentHp})", ct).ConfigureAwait(false);
             return;
         }
-        await UseHeldAsync(held.Item, held.Definition, stats, wireUid, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+        if (definition.Effect == ItemParamEntry.RebirthEffect && _player.ReviveTarget is { } revive)
+        {
+            await ReviveTargetAsync(item, definition, stats, wireUid, targetId, revive, ct).ConfigureAwait(false);
+            return;
+        }
+        await UseHeldAsync(item, definition, stats, wireUid, ReadOnlyMemory<byte>.Empty, ct).ConfigureAwait(false);
+    }
+
+    private async Task CompleteOnTargetAsync(ulong wireUid, ushort targetId, Func<ushort, bool> targetExists, CancellationToken ct)
+    {
+        if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
+        if (Held(character, wireUid) is not { } held || !targetExists(targetId))
+        {
+            await RefuseAsync($"0x{BagItemIds.Stored(wireUid):X} is gone after its use time", ct).ConfigureAwait(false);
+            return;
+        }
+        await UseOnTargetHeldAsync(held.Item, held.Definition, stats, wireUid, targetId, ct).ConfigureAwait(false);
+    }
+
+    private async Task CompleteHeldAsync(ulong wireUid, byte[] data, CancellationToken ct)
+    {
+        if (_player.Character() is not { } character || _player.Stats() is not { } stats) return;
+        if (Held(character, wireUid) is not { } held)
+        {
+            await RefuseAsync($"0x{BagItemIds.Stored(wireUid):X} is gone after its use time", ct).ConfigureAwait(false);
+            return;
+        }
+        await UseHeldAsync(held.Item, held.Definition, stats, wireUid, data, ct).ConfigureAwait(false);
     }
 
     private async Task ReviveTargetAsync(
@@ -306,6 +356,9 @@ public sealed partial class ItemUseService
             case ItemUseHelper.Use when definition.Effect == tPoseidon.Core.Game.Pets.CharacterPetReinforceRules.ReinforceEffect:
                 await RefuseAsync($"item {item.ItemIndex}: a pet piercing is used through the character pet window", ct).ConfigureAwait(false);
                 break;
+            case ItemUseHelper.Use when definition.Effect == PresentRolls.RandomBoxEffect:
+                await RefuseAsync($"item {item.ItemIndex}: a random box is opened through the present box request", ct).ConfigureAwait(false);
+                break;
             case ItemUseHelper.Use when definition.Effect == KeyBoxRules.BoxEffect:
                 await RefuseAsync($"item {item.ItemIndex}: a key box is opened through the key box window", ct).ConfigureAwait(false);
                 break;
@@ -333,6 +386,11 @@ public sealed partial class ItemUseService
             case ItemUseHelper.Card when ItemUseRules.IsMonsterCard(definition):
                 await UseMonsterCardAsync(item, definition, wireUid, ct).ConfigureAwait(false);
                 break;
+            case ItemUseHelper.Card when !ItemUseRules.IsAttackCard(definition):
+                await SendAsync(Opcode.S2C_ITEM_USED, ItemUseFrames.Consumed(wireUid), ct).ConfigureAwait(false);
+                Consume(item, definition);
+                Console.WriteLine($"{_logTag} {_remote()}   card {item.ItemIndex} used (sub type {definition.SubType} has no effect)");
+                break;
             case ItemUseHelper.Misc:
                 await UsePlainAsync(item, definition, wireUid, ct).ConfigureAwait(false);
                 break;
@@ -349,6 +407,7 @@ public sealed partial class ItemUseService
     {
         if (!PickupRules.MoneyFits(stats.Money, definition.Money, stats.WalletLimit))
         {
+            await SendAsync(Opcode.S2C_ITEM_USE_REFUSED, Array.Empty<byte>(), ct).ConfigureAwait(false);
             await RefuseAsync($"item {item.ItemIndex}: {definition.Money} galder on top of {stats.Money} passes the carried limit {stats.WalletLimit}", ct).ConfigureAwait(false);
             return;
         }
@@ -441,14 +500,6 @@ public sealed partial class ItemUseService
         }
         IReadOnlyList<PresentGrant> rolled;
         lock (_rng) rolled = PresentRolls.Roll(present, _rng.Next);
-        if (_player.BonusPresent?.Invoke(box.ItemIndex) is { } bonus)
-        {
-            var bonusBox = rolled.Any(grant => grant.ItemId == bonus.SelectItemId) ? bonus.PickBonusPresentId : bonus.UnpickBonusPresentId;
-            if (_presents.TryGetValue(bonusBox, out var bonusPresent))
-            {
-                lock (_rng) rolled = rolled.Concat(PresentRolls.Roll(bonusPresent, _rng.Next)).ToList();
-            }
-        }
         await DeliverBoxAsync(box, definition, characterId, wireUid, rolled, Enumerable.Empty<Item>(), ct).ConfigureAwait(false);
     }
 

@@ -8,6 +8,9 @@ public sealed class SkillDefinition
     public const int NotUsableOption = 0x10;
     public const int CancelledByDamageOption = 0x4;
     public const int NotInTownOption = 0x200;
+    public const int KeepsHidingOption = 0x40;
+    public const int NeedsHidingOption = 0x80;
+    public const int HideAfterAttackOption = 0x100;
     public const int LowestLevel = 1;
     public const int HighestLevel = 11;
     public const int NoTargetInput = 0;

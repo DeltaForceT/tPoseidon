@@ -6,7 +6,6 @@ public static class QuestRules
 {
     public const int DefaultMaxCount = 25;
     public const int Slots = 30;
-    public const int MaxActivePerType = 6;
     public const int UnlimitedCount = 99;
     public const int ScenarioRangeFirst = 1000;
     public const int ScenarioRangeLast = 1022;

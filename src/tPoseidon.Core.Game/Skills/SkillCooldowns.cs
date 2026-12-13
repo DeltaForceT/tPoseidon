@@ -19,6 +19,19 @@ public sealed class SkillCooldowns
 
     public void Stop(int skillId) => _running.Remove(skillId);
 
+    public IReadOnlyList<(int SkillId, int Elapsed, int Total)> Snapshot() =>
+        _running.Select(entry => (entry.Key, entry.Value.Elapsed, entry.Value.Total)).ToArray();
+
+    public void Restore(IEnumerable<(int SkillId, int Elapsed, int Total)> running)
+    {
+        ArgumentNullException.ThrowIfNull(running);
+        foreach (var (skillId, elapsed, total) in running)
+        {
+            if (total <= 0 || elapsed >= total || _running.ContainsKey(skillId)) continue;
+            _running[skillId] = (Math.Max(0, elapsed), total);
+        }
+    }
+
     public void Tick(int elapsedMs, float speed = DefaultSpeed)
     {
         if (_running.Count == 0) return;

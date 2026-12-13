@@ -33,6 +33,8 @@ public sealed class Character
 
         public byte CharState { get; init; }
 
+    public byte TutorialStep { get; init; }
+
         public ushort Home { get; init; }
 
         public byte CharAuthority { get; init; }

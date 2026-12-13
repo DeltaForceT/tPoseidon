@@ -12,6 +12,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="tPoseidon.Localization" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="tPoseidon.Core.Common.Tests" />
   </ItemGroup>
 

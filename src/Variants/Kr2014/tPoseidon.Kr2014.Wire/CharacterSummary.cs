@@ -24,7 +24,7 @@ public sealed record CharacterSummary(ulong CharacterId, byte Slot, string Name,
             BinaryPrimitives.ReadUInt16LittleEndian(entry[CharacterListBuilder.FirstJobSpeciesOffset..]),
             (byte)(entry[CharacterListBuilder.FTypeOffset] + FTypeWireOffset),
             entry[CharacterListBuilder.JobTierOffset],
-            BinaryPrimitives.ReadUInt16LittleEndian(entry[CharacterListBuilder.HairOffset..]),
+            entry[CharacterListBuilder.HairOffset],
             BinaryPrimitives.ReadUInt16LittleEndian(entry[CharacterListBuilder.LevelOffset..]));
     }
 }

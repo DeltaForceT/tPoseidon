@@ -16,6 +16,7 @@ public sealed record RefinePlayer
     public required Func<StatManager?> Stats { get; init; }
     public Func<int> Fortune { get; init; } = () => 0;
     public Func<int, Task>? SeedEvent { get; init; }
+    public Action<bool>? Refined { get; init; }
 }
 
 public sealed class RefineService
@@ -231,6 +232,7 @@ public sealed class RefineService
             _refines.SetRefine(target.ItemUid, (byte)level, RefineRules.Broken);
         }
 
+        _player.Refined?.Invoke(success);
         var w = new PacketWriter(64);
         w.WriteByte(success ? (byte)1 : (byte)0);
         w.WriteBytes(QuestResultFrames.ItemOperation(materialOperation));

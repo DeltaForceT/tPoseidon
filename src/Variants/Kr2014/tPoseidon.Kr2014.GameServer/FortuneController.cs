@@ -179,10 +179,21 @@ internal sealed class FortuneController
     public async Task ChangeAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.Fortune is not { Round.InHouse: true } hold || player.Character is not { } character) return;
-        if (!FortuneFrames.TryReadChange(payload.Span, out var request))
+        if (player.Character is not { } character) return;
+        var read = FortuneFrames.ReadChange(payload.Span, out var request);
+        if (read == FortuneChangeRead.Truncated)
         {
             Log(player, $"card change of {payload.Length} bytes not read");
+            return;
+        }
+        if (read == FortuneChangeRead.Refused)
+        {
+            await RefuseChangeAsync(player, "card counts outside 0..10 or unequal").ConfigureAwait(false);
+            return;
+        }
+        if (player.Fortune is not { Round.InHouse: true } hold)
+        {
+            await RefuseChangeAsync(player, "not in the fortune house").ConfigureAwait(false);
             return;
         }
         var tables = _tables();
@@ -194,29 +205,35 @@ internal sealed class FortuneController
             var held = bag.FirstOrDefault(item => item.ItemUid == uid);
             if (held is null || _catalog.GetById(held.ItemIndex) is not { Type: FortuneHouse.JokerItemType })
             {
-                Log(player, $"card change refused: item 0x{wireUid:X} is not a joker card in the bag");
+                await RefuseChangeAsync(player, $"item 0x{wireUid:X} is not a joker card in the bag").ConfigureAwait(false);
                 return;
             }
             if (!tables.Cards.ContainsKey(held.ItemIndex))
             {
-                Log(player, $"card change refused: item {held.ItemIndex} has no FortuneCardParam row");
+                await RefuseChangeAsync(player, $"item {held.ItemIndex} has no FortuneCardParam row").ConfigureAwait(false);
                 return;
             }
             var listed = hold.Round.JokerUids.Count(listedUid => listedUid == wireUid) + request.JokerUids.Count(asked => asked == wireUid);
             if (listed > held.Stack)
             {
-                Log(player, $"card change refused: item 0x{wireUid:X} listed {listed} times, {held.Stack} held");
+                await RefuseChangeAsync(player, $"item 0x{wireUid:X} listed {listed} times, {held.Stack} held").ConfigureAwait(false);
                 return;
             }
             jokers.Add(new FortuneJoker(wireUid, (uint)held.ItemIndex));
         }
         if (hold.Round.Change(jokers, request.Indices) is { } refusal)
         {
-            Log(player, $"card change refused: {refusal} (step {hold.Round.Step})");
+            await RefuseChangeAsync(player, $"{refusal} (step {hold.Round.Step})").ConfigureAwait(false);
             return;
         }
         await SendAsync(player, Opcode.S2C_FORTUNE_CARDS_CHANGED, FortuneFrames.CardsChanged(hold.Round.Cards)).ConfigureAwait(false);
         Log(player, $"places {jokers.Count} joker cards: {string.Join(",", jokers.Select(joker => joker.ItemId))}");
+    }
+
+    private async Task RefuseChangeAsync(InGameSessionState player, string reason)
+    {
+        Log(player, $"card change refused: {reason}");
+        await SendAsync(player, (Opcode)FortuneFrames.ChangeRefused, FortuneFrames.ChangeRefusedFrame()).ConfigureAwait(false);
     }
 
     public async Task RollAsync(InGameSessionState player, ReadOnlyMemory<byte> payload, DateTimeOffset now)

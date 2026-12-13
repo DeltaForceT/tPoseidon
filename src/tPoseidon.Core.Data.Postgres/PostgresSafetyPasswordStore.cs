@@ -78,6 +78,22 @@ public sealed class PostgresSafetyPasswordStore : ISafetyPasswordStore
         return cmd.ExecuteNonQuery() == 1;
     }
 
+    public bool SetLockLimit(uint accountId, byte lockLimitBitmask)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            """
+            UPDATE account_safety_password
+            SET lock_limit_bitmask = @lock_limit,
+                updated_at = NOW()
+            WHERE account_id = @account_id
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("account_id", (long)accountId);
+        cmd.Parameters.AddWithValue("lock_limit", (short)lockLimitBitmask);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public bool Delete(uint accountId)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();

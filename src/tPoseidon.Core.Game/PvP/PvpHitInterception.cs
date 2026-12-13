@@ -11,10 +11,10 @@ public sealed record PvpMeleeInterception(MeleeOutcome Outcome, ushort GuardLeft
 public static class PvpHitInterception
 {
     public static PvpSkillInterception Skill(
-        SkillHit hit, IEnumerable<SkillEffect> effects, HitDefender defender, long victimHp, Func<ushort, long> casterHv)
+        SkillHit hit, IEnumerable<SkillEffect> effects, HitDefender defender, long victimHp, Func<ushort, long> casterHv, Func<ushort, bool>? knightPresent = null)
     {
-        var incoming = new IncomingHit(hit.Damage, hit.Type, hit.Kind & SkillDamage.KindMask, hit.Element, (uint)hit.Flags);
-        var interception = IncomingHits.Intercept(incoming, effects, defender, casterHv);
+        var incoming = new IncomingHit(hit.Damage, hit.Type, hit.Kind & SkillDamage.KindMask, hit.Element, (uint)hit.Flags, KindBits: hit.Kind & ~SkillDamage.KindMask);
+        var interception = IncomingHits.Intercept(incoming, effects, defender, casterHv, knightPresent);
         if (interception.Hit == incoming) return new PvpSkillInterception(hit, interception);
         var received = interception.Hit;
         var finishing = received.Damage >= victimHp ? SkillDamage.KindFinishingFlag : 0;
@@ -25,11 +25,12 @@ public static class PvpHitInterception
     }
 
     public static PvpMeleeInterception Melee(
-        MeleeOutcome outcome, IEnumerable<SkillEffect> effects, HitDefender defender, long victimHp, Func<ushort, long> casterHv)
+        MeleeOutcome outcome, IEnumerable<SkillEffect> effects, HitDefender defender, long victimHp, Func<ushort, long> casterHv, Func<ushort, bool>? knightPresent = null)
     {
         var incoming = new IncomingHit(
-            outcome.Damage, IncomingHits.BasicAttackType, outcome.Result & MeleeResolution.ResultKindMask, SkillActions.NoElement, 0);
-        var interception = IncomingHits.Intercept(incoming, effects, defender, casterHv);
+            outcome.Damage, IncomingHits.BasicAttackType, outcome.Result & MeleeResolution.ResultKindMask, SkillActions.NoElement, 0,
+            KindBits: outcome.Result & ~MeleeResolution.ResultKindMask);
+        var interception = IncomingHits.Intercept(incoming, effects, defender, casterHv, knightPresent);
         if (interception.Hit == incoming) return new PvpMeleeInterception(outcome, 0, interception);
         var received = interception.Hit;
         var finishing = received.Damage >= victimHp ? MeleeResolution.ResultFinishingFlag : 0;

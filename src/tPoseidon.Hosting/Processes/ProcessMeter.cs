@@ -19,7 +19,7 @@ public sealed class ProcessMeter
         {
             using var process = Process.GetProcessById(processId);
             cpu = process.TotalProcessorTime;
-            workingSet = process.WorkingSet64;
+            workingSet = ProcessMemory.Of(process).WorkingSet;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {

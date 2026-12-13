@@ -1,5 +1,7 @@
 namespace tPoseidon.Core.Data;
 
+public readonly record struct JobChangeRefusal(string Reason, bool Closes, int Frames);
+
 public static class OccupationRules
 {
     public const byte SecondJobTier = 2;
@@ -13,6 +15,16 @@ public static class OccupationRules
     public const int JobChangeRefusalFrames = 2;
 
     public static bool MayChangeJob(int currentJob) => currentJob < JobLimit;
+
+    public static JobChangeRefusal? JobChangeRefusalOf(int currentJob, int limitJobType, int pendingJob, int changeJob, int wornCount, int freeBagSlots, bool stateMaskSet)
+    {
+        if (limitJobType != 0 && limitJobType != currentJob) return new JobChangeRefusal($"job {currentJob} is not {limitJobType}", false, 1);
+        if (pendingJob != 0 && pendingJob != changeJob) return new JobChangeRefusal($"pending job {pendingJob} is not {changeJob}", false, 1);
+        if (wornCount > freeBagSlots) return new JobChangeRefusal("no room in the bag for the equipment", true, 1);
+        if (stateMaskSet) return new JobChangeRefusal("the player state mask is set", true, JobChangeRefusalFrames);
+        if (!MayChangeJob(currentJob)) return new JobChangeRefusal($"job {currentJob} is at or above {JobLimit}", true, JobChangeRefusalFrames);
+        return null;
+    }
 
     public static byte JobIndexOf(int changeJob) => changeJob switch
     {

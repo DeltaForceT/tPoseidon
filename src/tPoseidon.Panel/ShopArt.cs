@@ -8,10 +8,11 @@ namespace tPoseidon.Panel;
 
 public sealed record ShopPreviewRow(int ItemId, string Name, int? Price, bool Sold, GmArt? Art);
 
+public sealed record ItemPick(int Id, string Name, GmArt? Art, byte ItemClass);
+
 public sealed class ShopArt
 {
     private readonly GameCatalog _catalog;
-    private Dictionary<int, CatalogNpc>? _npcs;
 
     public ShopArt(GameCatalog catalog)
     {
@@ -23,9 +24,15 @@ public sealed class ShopArt
     public GmArt? Goods(ShopGoods goods)
     {
         ArgumentNullException.ThrowIfNull(goods);
-        foreach (var item in goods.Items)
+        return Goods(goods.Items, goods.Category);
+    }
+
+    public GmArt? Goods(IReadOnlyList<ShopGoodsItem> items, byte category)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        foreach (var item in items)
         {
-            var camp = goods.Category == 1 ? _catalog.CampItems.FirstOrDefault(entry => entry.Id == item.ItemIndex) : null;
+            var camp = category == 1 ? _catalog.CampItems.FirstOrDefault(entry => entry.Id == item.ItemIndex) : null;
             if ((camp is null ? Item(item.ItemIndex) : GmPickers.CampIcon(camp)) is { } art)
             {
                 return art;
@@ -35,13 +42,23 @@ public sealed class ShopArt
         return null;
     }
 
+    public IReadOnlyList<ItemPick> FindItems(string text, bool camp, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (camp)
+        {
+            return _catalog.FindCampItems(text).Take(limit).Select(item => new ItemPick(item.Id, item.Name, GmPickers.CampIcon(item), MyCampPurchaseRows.CampItemClass)).ToList();
+        }
+
+        return _catalog.FindItems(text, null)
+            .Take(limit)
+            .Select(item => new ItemPick(item.Id, item.Name, GmPickers.Icon(item.Definition), item.Definition.Class == ItemParamEntry.StackableClass ? ChargedItemRules.CommonClass : ChargedItemRules.RareClass))
+            .ToList();
+    }
+
     public int ItemValue(int itemId) => _catalog.Items.Find(itemId)?.Definition.Value ?? 0;
 
-    public GmArt? Npc(int npcType)
-    {
-        _npcs ??= _catalog.Npcs.GroupBy(npc => (int)npc.Type).ToDictionary(group => group.Key, group => group.First());
-        return _npcs.TryGetValue(npcType, out var npc) ? GmPickers.Sprite(npc.Picture) : null;
-    }
+    public GmArt? Npc(int npcType) => GmPickers.Sprite(_catalog.CharacterFile(npcType));
 
     public IReadOnlyList<ShopPreviewRow> Preview(IEnumerable<GoodsView> goods, float mapPriceRate, float sellerPurchaseRate, bool priced)
     {

@@ -2,6 +2,8 @@ namespace tPoseidon.Core.Data;
 
 public readonly record struct UniqueHeldItem(ulong ItemUid, int ItemIndex);
 
+public readonly record struct UniqueWithdrawnItem(ulong ItemUid, int ItemIndex, byte ItemClass, byte ItemSlot, byte RefineType, byte RefineLevel, byte RefineState);
+
 public sealed record UniqueItemInfo(
     int ItemIndex,
     byte UniqueType,
@@ -25,7 +27,6 @@ public static class UniqueItemRules
     public const byte AbsoluteUnique = 1;
     public const byte NormalUnique = 2;
     public const byte EventUnique = 3;
-    public const int NotHeld = 106;
     public const int MaxWithdrawnPerRequest = 3;
     public const int PickupLog = 1;
     public const int DutyAccomplishedLog = 0;
@@ -75,6 +76,10 @@ public interface IUniqueItemStore
     UniqueDutyOutcome ApplyDuty(bool deprive, DateTimeOffset now);
 
     IReadOnlyList<UniqueHeldItem> DepriveAll(ulong charUid);
+
+    IReadOnlyList<UniqueWithdrawnItem> DepriveAllDetailed(ulong charUid);
+
+    UniqueCharDutyInfo? DutyInfoOf(ulong charUid);
 
     IReadOnlyList<UniqueHeldItem> DepriveSingle(ulong charUid, IReadOnlyList<UniqueHeldItem> items);
 

@@ -12,6 +12,7 @@ public sealed class UniqueItemHandler : IInterServerHandler
         InterServerOpcode.CcmdSaveBossKillInfo,
         InterServerOpcode.McmdUniqueItemCount,
         InterServerOpcode.CcmdGetLatestBossKill,
+        InterServerOpcode.CcmdUniqueItemRequestDutyInfo,
     };
 
     public const uint SharedPoolKey = 0;
@@ -32,6 +33,11 @@ public sealed class UniqueItemHandler : IInterServerHandler
         if (frame.Opcode == InterServerOpcode.McmdUniqueItemCount)
         {
             await CountAsync(session, frame, ctx, ct).ConfigureAwait(false);
+            return;
+        }
+        if (frame.Opcode == InterServerOpcode.CcmdUniqueItemRequestDutyInfo)
+        {
+            await DutyInfoAsync(session, frame, ctx, ct).ConfigureAwait(false);
             return;
         }
         if (frame.Opcode == InterServerOpcode.CcmdGetLatestBossKill)
@@ -77,13 +83,13 @@ public sealed class UniqueItemHandler : IInterServerHandler
             var taken = _store.DepriveSingle(request.CharUid, request.Items);
             (opcode, body) = taken.Count > 0
                 ? (InterServerOpcode.IcmdUniqueItemWithdrawAckOk, UniqueItemMessages.EncodeWithdrawn(taken))
-                : (InterServerOpcode.IcmdUniqueItemWithdrawAckCancel, BitConverter.GetBytes(UniqueItemRules.NotHeld));
+                : (InterServerOpcode.IcmdUniqueItemWithdrawAckCancel, UniqueItemMessages.EncodeWithdrawn(request.Items));
             ctx.Log($"unique withdraw 0x{request.CharUid:X16}: {taken.Count} of {request.Items.Count} items deprived");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ctx.Log($"unique withdraw char 0x{charUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
-            (opcode, body) = (InterServerOpcode.IcmdUniqueItemWithdrawAckCancel, Array.Empty<byte>());
+            (opcode, body) = (InterServerOpcode.IcmdUniqueItemWithdrawAckCancel, UniqueItemMessages.EncodeWithdrawn([]));
         }
         await session.SendAsync(new InterServerFrame
         {
@@ -97,6 +103,42 @@ public sealed class UniqueItemHandler : IInterServerHandler
             },
             Body = body,
         }, ct).ConfigureAwait(false);
+    }
+
+    public static InterServerFrame? DutyInfoAck(IUniqueItemStore store, InterServerFrame request, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(request);
+        var charUid = UniqueItemMessages.DecodeDutyInfoRequest(request.Body);
+        if (store.DutyInfoOf(charUid) is not { UniqueItemCount: not 0 } info) return null;
+        return new InterServerFrame
+        {
+            Opcode = InterServerOpcode.CcmdUniqueItemRequestDutyInfoAck,
+            Header = new InterServerHeader
+            {
+                SourceServerIndex = 0,
+                DestServerIndex = request.Header.SourceServerIndex,
+                CharUid = charUid,
+                RequestId = 0,
+            },
+            Body = UniqueItemMessages.EncodeDutyInfo(charUid, info, now),
+        };
+    }
+
+    private async Task DutyInfoAsync(MasterServerSession session, InterServerFrame frame, MasterContext ctx, CancellationToken ct)
+    {
+        InterServerFrame? ack;
+        try
+        {
+            ack = DutyInfoAck(_store, frame, DateTimeOffset.UtcNow);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ctx.Log($"unique duty info of 0x{frame.Header.CharUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
+            return;
+        }
+        if (ack is null) return;
+        await session.SendAsync(ack, ct).ConfigureAwait(false);
     }
 
     private async Task LatestBossKillsAsync(MasterServerSession session, InterServerFrame frame, MasterContext ctx, CancellationToken ct)

@@ -11,6 +11,7 @@ public sealed partial class GuardianSoulTables
     private readonly Lazy<SoulSystemTables> _soulSystemTables;
     private readonly Lazy<GhostExchangeTables> _ghostExchangeTables;
     private readonly Lazy<IReadOnlyList<HonorTitleEntry>> _honorTitles;
+    private readonly Lazy<IReadOnlyList<HonorTitleGradeEntry>> _honorTitleGrades;
     private readonly Lazy<IReadOnlyList<MemoryPortEntry>> _memoryPorts;
     private readonly Lazy<CardIdentifyTables> _cardIdentifyTables;
     private readonly Lazy<IReadOnlyList<CardSpecialSetEntry>> _cardSpecialSets;
@@ -25,6 +26,7 @@ public sealed partial class GuardianSoulTables
         _soulSystemTables = new Lazy<SoulSystemTables>(reader.LoadSoulSystemTables);
         _ghostExchangeTables = new Lazy<GhostExchangeTables>(reader.LoadGhostExchangeTables);
         _honorTitles = new Lazy<IReadOnlyList<HonorTitleEntry>>(reader.LoadHonorTitles);
+        _honorTitleGrades = new Lazy<IReadOnlyList<HonorTitleGradeEntry>>(reader.LoadHonorTitleGrades);
         _memoryPorts = new Lazy<IReadOnlyList<MemoryPortEntry>>(reader.LoadMemoryPorts);
         _cardIdentifyTables = new Lazy<CardIdentifyTables>(reader.LoadCardIdentifyTables);
         _cardSpecialSets = new Lazy<IReadOnlyList<CardSpecialSetEntry>>(reader.LoadCardSpecialSets);
@@ -40,6 +42,8 @@ public sealed partial class GuardianSoulTables
     public GhostExchangeTables GhostExchangeTables => _ghostExchangeTables.Value;
 
     public IReadOnlyList<HonorTitleEntry> HonorTitles => _honorTitles.Value;
+
+    public IReadOnlyList<HonorTitleGradeEntry> HonorTitleGrades => _honorTitleGrades.Value;
 
     public IReadOnlyList<MemoryPortEntry> MemoryPorts => _memoryPorts.Value;
 

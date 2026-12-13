@@ -38,17 +38,19 @@ public sealed class ShopsSource
 
     public GameCatalog Catalog { get; }
 
+    public Func<ushort, ushort, int, (int X, int Y)?> PointAt { get; init; } = (_, _, _) => null;
+
     public IReadOnlyList<ShopGoodsEntry> LoadGoods(IReadOnlySet<string> tables) => _loadGoods(tables);
 
     public IReadOnlyList<ushort> PointIds(ushort mapId, int pointType) => _points(mapId, pointType);
 
     public bool HasPoint(ushort mapId, ushort posId, int pointType) => _hasPoint(mapId, posId, pointType);
 
-    public static ShopsSource Load(string libconfigPath, string mapDirectory)
+    public static ShopsSource Load(string libconfigPath, string mapDirectory, InstallPaths? paths = null, HostSettings? settings = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(libconfigPath);
         ArgumentException.ThrowIfNullOrEmpty(mapDirectory);
-        var catalog = SharedCatalog.For(libconfigPath);
+        var catalog = tPoseidon.Hosting.Content.HostingContent.Catalog(libconfigPath, paths, settings);
         var rates = catalog.Maps.ToShopPriceRates().GroupBy(rate => rate.MapId).ToDictionary(group => group.Key, group => group.First().ShopPriceRate);
         var maps = catalog.Maps.ToMapInfo()
             .GroupBy(map => map.Id)
@@ -67,6 +69,9 @@ public sealed class ShopsSource
             tables => catalog.Shops.ShopGoods(tables),
             (mapId, type) => (type == MapPointTypes.SkillShop ? skillPoints : shopPoints).IdsOnMap(mapId),
             (mapId, posId, type) => (type == MapPointTypes.SkillShop ? skillPoints : shopPoints).TryGet(mapId, posId, out _),
-            GameCatalog.Load(libconfigPath));
+            GameCatalog.Load(libconfigPath, paths, settings))
+        {
+            PointAt = (mapId, posId, type) => (type == MapPointTypes.SkillShop ? skillPoints : shopPoints).TryGet(mapId, posId, out var point) ? ((int)point.X, (int)point.Y) : null,
+        };
     }
 }

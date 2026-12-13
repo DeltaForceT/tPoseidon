@@ -1,0 +1,214 @@
+using tPoseidon.Localization;
+
+namespace tPoseidon.Core.Content;
+
+public interface IContentMessageSource
+{
+    string? Lookup(string key);
+}
+
+public static class ContentMessages
+{
+    public const string KeyPrefix = "content.";
+
+    static ContentMessages() => Loc.Register(typeof(ContentMessages).Assembly);
+
+    public const string JsonUnexpectedEnd = "content.json.unexpected_end";
+    public const string JsonTrailing = "content.json.trailing";
+    public const string JsonTooDeep = "content.json.too_deep";
+    public const string JsonUnexpectedCharacter = "content.json.unexpected_character";
+    public const string JsonExpectedName = "content.json.expected_name";
+    public const string JsonExpectedColon = "content.json.expected_colon";
+    public const string JsonExpectedCommaOrEnd = "content.json.expected_comma_or_end";
+    public const string JsonUnterminatedString = "content.json.unterminated_string";
+    public const string JsonControlCharacter = "content.json.control_character";
+    public const string JsonBadEscape = "content.json.bad_escape";
+    public const string JsonBadNumber = "content.json.bad_number";
+    public const string JsonDuplicateMember = "content.json.duplicate_member";
+    public const string TooLarge = "content.limit.file_size";
+    public const string TooManyRows = "content.limit.rows";
+    public const string NotAnObject = "content.schema.not_object";
+    public const string FormatUnknown = "content.schema.format_unknown";
+    public const string FormatVersionUnsupported = "content.schema.version_unsupported";
+    public const string FieldMissing = "content.schema.field_missing";
+    public const string FieldUnknown = "content.schema.field_unknown";
+    public const string FieldType = "content.schema.field_type";
+    public const string PackIdBad = "content.schema.pack_id_bad";
+    public const string PackVersionBad = "content.schema.pack_version_bad";
+    public const string PackVersionLower = "content.schema.pack_version_lower";
+    public const string PackDuplicate = "content.schema.pack_duplicate";
+    public const string TableNameBad = "content.schema.table_name_bad";
+    public const string ColumnNameBad = "content.schema.column_name_bad";
+    public const string RowNotObject = "content.schema.row_not_object";
+    public const string ValueType = "content.schema.value_type";
+    public const string ColumnUnknown = "content.table.column_unknown";
+    public const string LikeMissing = "content.table.like_missing";
+    public const string LikeUnknown = "content.table.like_unknown";
+    public const string LikeOnExisting = "content.collision.table_exists";
+    public const string TableNotAddable = "content.table.not_addable";
+    public const string NoKeyColumn = "content.table.no_key";
+    public const string KeyNotUnique = "content.table.key_not_unique";
+    public const string KeyMissing = "content.row.key_missing";
+    public const string ValueBad = "content.row.value_bad";
+    public const string ValueUnsafe = "content.row.value_unsafe";
+    public const string KeyDuplicate = "content.row.key_duplicate";
+    public const string KeyCollision = "content.collision.key";
+    public const string OwnerBase = "content.collision.owner_base";
+    public const string OwnerPack = "content.collision.owner_pack";
+    public const string ClaimRangeBad = "content.claim.range_bad";
+    public const string ClaimTableUnknown = "content.claim.table_unknown";
+    public const string ClaimOverlapsBase = "content.claim.overlaps_base";
+    public const string ClaimOverlapsPack = "content.claim.overlaps_pack";
+    public const string ClaimMissing = "content.claim.missing";
+    public const string KeyOutsideClaim = "content.claim.key_outside";
+    public const string ClientLimit = "content.client.id_limit";
+    public const string QuestIdWide = "content.client.quest_wide";
+    public const string RowLikeFormat = "content.rowlike.format";
+    public const string RowLikeMissing = "content.rowlike.missing";
+    public const string RowLikeTarget = "content.rowlike.target";
+    public const string ReferenceUnresolved = "content.reference.unresolved";
+    public const string MapFileMissing = "content.map.file_missing";
+    public const string MapFileNameInvalid = "content.map.file_name_invalid";
+    public const string NpcPointMissing = "content.npc.point_missing";
+    public const string GeometryMapBad = "content.geometry.map_bad";
+    public const string GeometryMapUnknown = "content.geometry.map_unknown";
+    public const string GeometryFieldBad = "content.geometry.field_bad";
+    public const string GeometryPointDuplicate = "content.geometry.point_duplicate";
+    public const string GeometryRegionDuplicate = "content.geometry.region_duplicate";
+    public const string GeometryRegionShape = "content.geometry.region_shape";
+    public const string GeometryRemoveBad = "content.geometry.remove_bad";
+    public const string FilePathBad = "content.file.path_bad";
+    public const string FileMissing = "content.file.missing";
+    public const string FileSizeMismatch = "content.file.size_mismatch";
+    public const string FileHashMismatch = "content.file.hash_mismatch";
+    public const string Location = "content.format.location";
+    public const string SeverityError = "content.format.error";
+    public const string SeverityWarning = "content.format.warning";
+    public const string CliUsage = "content.cli.usage";
+    public const string CliNoPacks = "content.cli.no_packs";
+    public const string CliReloadWaiting = "content.cli.reload_waiting";
+    public const string CliReloadNoAnswer = "content.cli.reload_no_answer";
+    public const string CliReloadState = "content.cli.reload_state";
+    public const string CliPathMissing = "content.cli.path_missing";
+    public const string CliLibConfigMissing = "content.cli.libconfig_missing";
+    public const string CliReadFailed = "content.cli.read_failed";
+    public const string CliPackOk = "content.cli.pack_ok";
+    public const string CliPackRefused = "content.cli.pack_refused";
+    public const string CliSummary = "content.cli.summary";
+    public const string CliHelpLine = "content.cli.help_line";
+    public const string CliMapsNotChecked = "content.cli.maps_not_checked";
+    public const string LogNone = "content.log.none";
+    public const string LogCached = "content.log.cached";
+    public const string LogChecking = "content.log.checking";
+    public const string LogLoaded = "content.log.loaded";
+    public const string LogRefused = "content.log.refused";
+    public const string LogSummary = "content.log.summary";
+    public const string LogGeometry = "content.log.geometry";
+    public const string LogFailed = "content.log.failed";
+    public const string LogAbyssOn = "content.log.abyss_on";
+    public const string LogAbyssMissing = "content.log.abyss_missing";
+    public const string LogAbyssOff = "content.log.abyss_off";
+    public const string ReloadCollisionGrid = "content.reload.collision_grid";
+    public const string ReloadCollisionSkipped = "content.reload.collision_skipped";
+    public const string ReloadBroadRemoval = "content.reload.broad_removal";
+    public const string ReloadRefused = "content.reload.refused";
+    public const string ReloadFailed = "content.reload.failed";
+    public const string ReloadApplied = "content.reload.applied";
+    public const string ReloadUnchanged = "content.reload.unchanged";
+    public const string ReloadRestart = "content.reload.restart";
+    public const string ReloadStart = "content.reload.start";
+    public const string RecipeNotObject = "content.recipe.not_object";
+    public const string RecipeNotJson = "content.recipe.not_json";
+    public const string RecipeFormatUnknown = "content.recipe.format_unknown";
+    public const string RecipeVersionUnsupported = "content.recipe.version_unsupported";
+    public const string RecipeBadField = "content.recipe.bad_field";
+    public const string RecipeGridDiffers = "content.recipe.grid_differs";
+    public const string RecipeCellDiffers = "content.recipe.cell_differs";
+    public const string RecipeNotMd3 = "content.recipe.not_md3";
+    public const string RecipeNotLyr = "content.recipe.not_lyr";
+    public const string RecipeLayerMissing = "content.recipe.layer_missing";
+    public const string RecipeLayerNameDiffers = "content.recipe.layer_name_differs";
+    public const string RecipeSpriteName = "content.recipe.sprite_name";
+    public const string RecipeNotTileLayer = "content.recipe.not_tile_layer";
+    public const string RecipePointMissing = "content.recipe.point_missing";
+    public const string RecipeTargetTaken = "content.recipe.target_taken";
+    public const string RecipeLookTaken = "content.recipe.look_taken";
+    public const string RecipeBaseMissing = "content.recipe.base_missing";
+    public const string RecipeBankFailed = "content.recipe.bank_failed";
+    public const string RecipeNoBaseHash = "content.recipe.no_base_hash";
+    public const string RecipeBaseMismatch = "content.recipe.base_mismatch";
+    public const string RecipeFashionBaseBad = "content.recipe.fashion_base_bad";
+    public const string RecipePlacesBad = "content.recipe.places_bad";
+    public const string MergeFashionRefused = "content.merge.fashion_refused";
+    public const string MergeCustomFileMissing = "content.merge.custom_file_missing";
+    public const string FashionPackName = "content.fashion.pack_name";
+    public const string MergeLikeMissing = "content.merge.like_missing";
+    public const string MergeTableNoKey = "content.merge.table_no_key";
+    public const string MergeColumnUnknown = "content.merge.column_unknown";
+    public const string MergeRowKeyMissing = "content.merge.row_key_missing";
+    public const string MergeClientRunning = "content.merge.client_running";
+    public const string MergeNoLibConfig = "content.merge.no_libconfig";
+    public const string MergeFileDamaged = "content.merge.file_damaged";
+    public const string MergeOriginalDamaged = "content.merge.original_damaged";
+    public const string MergeVerifyFailed = "content.merge.verify_failed";
+    public const string MergeWriteFailed = "content.merge.write_failed";
+    public const string MergeStateBad = "content.merge.state_bad";
+    public const string MergePackRefused = "content.merge.pack_refused";
+    public const string MergeRecipeRefused = "content.merge.recipe_refused";
+    public const string MergeApplied = "content.merge.applied";
+    public const string MergeUpToDate = "content.merge.up_to_date";
+    public const string MergeUndone = "content.merge.undone";
+    public const string MergeNothingToUndo = "content.merge.nothing_to_undo";
+    public const string MergeUndoSkipped = "content.merge.undo_skipped";
+    public const string MergeDownloading = "content.merge.downloading";
+    public const string MergeApplying = "content.merge.applying";
+    public const string MergeRestoring = "content.merge.restoring";
+    public const string MergeDownloadFailed = "content.merge.download_failed";
+    public const string MergeFileInvalid = "content.merge.file_invalid";
+    public const string MergeNoticeTitle = "content.merge.notice_title";
+    public const string MergeNoticeDetail = "content.merge.notice_detail";
+    public const string MergeVersionLower = "content.merge.version_lower";
+    public const string MergeRestoreButton = "content.merge.restore_button";
+    public const string OverrideNotAllowed = "content.override.not_allowed";
+    public const string OverrideTableMissing = "content.override.table_missing";
+    public const string OverrideKeyMissing = "content.override.key_missing";
+    public const string OverrideEmpty = "content.override.empty";
+    public const string OverrideDuplicate = "content.override.duplicate";
+    public const string OverrideOwned = "content.override.owned";
+    public const string MergeSummary = "content.merge.summary";
+    public const string MergeNoPacks = "content.merge.no_packs";
+    public const string MergeRestoreTitle = "content.merge.restore_title";
+    public const string MergeRestoreFailedTitle = "content.merge.restore_failed_title";
+    public const string GuardNoDatabase = "content.guard.no_database";
+    public const string GuardUnavailable = "content.guard.unavailable";
+    public const string GuardRefusedRemove = "content.guard.refused_remove";
+    public const string GuardRefusedDisable = "content.guard.refused_disable";
+    public const string GuardRefusedSave = "content.guard.refused_save";
+    public const string GuardPlaceCharacters = "content.guard.place.characters";
+    public const string GuardPlaceCamp = "content.guard.place.camp";
+    public const string GuardPlaceCharged = "content.guard.place.charged";
+    public const string GuardPlaceMail = "content.guard.place.mail";
+    public const string GuardPlaceGift = "content.guard.place.gift";
+    public const string GuardPlaceCouple = "content.guard.place.couple";
+    public const string GuardPlaceCashShop = "content.guard.place.cash_shop";
+    public const string FolderIdBad = "content.folder.id_bad";
+    public const string FolderExists = "content.folder.exists";
+    public const string FolderNotFound = "content.folder.not_found";
+    public const string FolderIoFailed = "content.folder.io_failed";
+    public const string FolderNoFreeBlock = "content.folder.no_free_block";
+    public const string FolderNoSingleKey = "content.folder.no_single_key";
+
+    public static IReadOnlyList<string> AllKeys { get; } = typeof(ContentMessages)
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Where(field => field.IsLiteral && field.FieldType == typeof(string) && field.Name != nameof(KeyPrefix))
+        .Select(field => (string)field.GetRawConstantValue()!)
+        .ToList();
+
+    public static string Text(string key, IReadOnlyList<string>? args = null, IContentMessageSource? source = null)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var template = source?.Lookup(key) ?? Loc.Lookup(key);
+        if (args is null || args.Count == 0) return template;
+        return string.Format(Loc.Culture, template, [.. args]);
+    }
+}

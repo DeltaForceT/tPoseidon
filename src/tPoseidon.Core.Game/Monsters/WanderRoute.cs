@@ -17,22 +17,42 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
     private static readonly int[] ReplacementRowOffsets = { 0, 1, -1, 2, -2, 3 };
 
     public static WanderRoute? Find(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
-        Route(geometry, fromX, fromY, toX, toY, keepsPoint: false, nearestFree: false);
+        Route(PathCells.Of(geometry), fromX, fromY, toX, toY, keepsPoint: false, nearestFree: false);
 
     public static WanderRoute? FindToPoint(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
-        Route(geometry, fromX, fromY, toX, toY, keepsPoint: true, nearestFree: false);
+        Route(PathCells.Of(geometry), fromX, fromY, toX, toY, keepsPoint: true, nearestFree: false);
 
     public static WanderRoute? FindToApproachPoint(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
-        Route(geometry, fromX, fromY, toX, toY, keepsPoint: true, nearestFree: true);
+        Route(PathCells.Of(geometry), fromX, fromY, toX, toY, keepsPoint: true, nearestFree: true);
 
     public static IReadOnlyList<(int X, int Y)>? FindWaypoints(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
-        Plan(geometry, fromX, fromY, toX, toY, keepsPoint: false, nearestFree: false) is { } plan ? Waypoints(plan) : null;
+        Waypoints(PathCells.Of(geometry), fromX, fromY, toX, toY);
+
+    public static WanderRoute? Find(PathInfo mover, int fromX, int fromY, int toX, int toY) =>
+        (mover ?? throw new ArgumentNullException(nameof(mover))).Move(fromX, fromY, toX, toY, map => Route(map, fromX, fromY, toX, toY, keepsPoint: false, nearestFree: false), route => (route.DestinationX, route.DestinationY));
+
+    public static WanderRoute? FindToPoint(PathInfo mover, int fromX, int fromY, int toX, int toY) =>
+        (mover ?? throw new ArgumentNullException(nameof(mover))).Move(fromX, fromY, toX, toY, map => Route(map, fromX, fromY, toX, toY, keepsPoint: true, nearestFree: false), route => (route.DestinationX, route.DestinationY));
+
+    public static WanderRoute? FindToApproachPoint(PathInfo mover, int fromX, int fromY, int toX, int toY) =>
+        (mover ?? throw new ArgumentNullException(nameof(mover))).Move(fromX, fromY, toX, toY, map => Route(map, fromX, fromY, toX, toY, keepsPoint: true, nearestFree: true), route => (route.DestinationX, route.DestinationY));
+
+    public static IReadOnlyList<(int X, int Y)>? FindWaypoints(PathInfo mover, int fromX, int fromY, int toX, int toY) =>
+        (mover ?? throw new ArgumentNullException(nameof(mover))).Move(fromX, fromY, toX, toY, map => Waypoints(map, fromX, fromY, toX, toY), points => points[^1]);
+
+    private static List<(int X, int Y)>? Waypoints(PathCells map, int fromX, int fromY, int toX, int toY) =>
+        Plan(map, fromX, fromY, toX, toY, keepsPoint: false, nearestFree: false) is { } plan ? Waypoints(plan) : null;
 
     public const int LineSampleStep = 4;
 
-    public static IReadOnlyList<RouteLeg> Legs(ZoneGeometry geometry, int fromX, int fromY, IReadOnlyList<(int X, int Y)> points)
+    public static IReadOnlyList<RouteLeg> Legs(ZoneGeometry geometry, int fromX, int fromY, IReadOnlyList<(int X, int Y)> points) =>
+        Legs(PathCells.Of(geometry), fromX, fromY, points);
+
+    public static IReadOnlyList<RouteLeg> Legs(PathInfo mover, int fromX, int fromY, IReadOnlyList<(int X, int Y)> points) =>
+        Legs(PathCells.Of(mover), fromX, fromY, points);
+
+    private static List<RouteLeg> Legs(PathCells map, int fromX, int fromY, IReadOnlyList<(int X, int Y)> points)
     {
-        ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(points);
         var legs = new List<RouteLeg>();
         if (points.Count == 0) return legs;
@@ -57,7 +77,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
             var reach = anchorIndex + 1;
             for (var candidate = points.Count - 1; candidate > anchorIndex + 1; candidate--)
             {
-                if (!IsClearLine(geometry, anchorX, anchorY, points[candidate].X, points[candidate].Y)) continue;
+                if (!IsClearLine(map, anchorX, anchorY, points[candidate].X, points[candidate].Y)) continue;
                 reach = candidate;
                 break;
             }
@@ -70,9 +90,11 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         return legs;
     }
 
-    public static bool IsClearLine(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY)
+    public static bool IsClearLine(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
+        IsClearLine(PathCells.Of(geometry), fromX, fromY, toX, toY);
+
+    private static bool IsClearLine(PathCells map, int fromX, int fromY, int toX, int toY)
     {
-        ArgumentNullException.ThrowIfNull(geometry);
         var length = Distance(fromX, fromY, toX, toY);
         var samples = Math.Max(1, (int)Math.Ceiling(length / LineSampleStep));
         var lastCellX = ZoneGeometry.CellOf(fromX);
@@ -84,9 +106,9 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
             var cellX = ZoneGeometry.CellOf(x);
             var cellY = ZoneGeometry.CellOf(y);
             if (cellX == lastCellX && cellY == lastCellY) continue;
-            if (!geometry.ContainsCell(cellX, cellY) || geometry.IsBlocked(cellX, cellY)) return false;
+            if (!map.ContainsCell(cellX, cellY) || map.IsWallAt(cellX, cellY)) return false;
             if (cellX != lastCellX && cellY != lastCellY
-                && (geometry.IsBlocked(cellX, lastCellY) || geometry.IsBlocked(lastCellX, cellY)))
+                && (map.IsWallAt(cellX, lastCellY) || map.IsWallAt(lastCellX, cellY)))
             {
                 return false;
             }
@@ -107,9 +129,9 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         return points;
     }
 
-    private static WanderRoute? Route(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
+    private static WanderRoute? Route(PathCells map, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
     {
-        if (Plan(geometry, fromX, fromY, toX, toY, keepsPoint, nearestFree) is not { } plan) return null;
+        if (Plan(map, fromX, fromY, toX, toY, keepsPoint, nearestFree) is not { } plan) return null;
 
         var length = 0.0;
         var points = new List<(int X, int Y)>(plan.Cells.Count);
@@ -132,19 +154,21 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
 
     private sealed record RoutePlan(List<(int X, int Y)> Cells, int DestinationX, int DestinationY);
 
-    private static RoutePlan? Plan(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
+    private static RoutePlan? Plan(PathCells map, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
     {
-        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(map);
 
         var startX = ZoneGeometry.CellOf(fromX);
         var startY = ZoneGeometry.CellOf(fromY);
         var goalX = ZoneGeometry.CellOf(toX);
         var goalY = ZoneGeometry.CellOf(toY);
+        var goalCellX = goalX;
+        var goalCellY = goalY;
 
-        if (!geometry.ContainsCell(startX, startY)) return null;
-        if (!geometry.ContainsCell(goalX, goalY)) return null;
-        if (geometry.IsBlocked(startX, startY)) return PlanFromBlockedStart(geometry, startX, startY, toX, toY, keepsPoint, nearestFree);
-        var goalIsFree = geometry.IsFreeDestination(goalX, goalY);
+        if (!map.ContainsCell(startX, startY)) return null;
+        if (!map.ContainsCell(goalX, goalY)) return null;
+        if (map.IsStartBlocked(startX, startY)) return PlanFromBlockedStart(map, startX, startY, toX, toY, keepsPoint, nearestFree);
+        var goalIsFree = map.IsFreeDestination(goalX, goalY);
         if (startX == goalX && startY == goalY)
         {
             return keepsPoint && goalIsFree && (fromX != toX || fromY != toY)
@@ -155,23 +179,23 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         var goalReachable = goalIsFree;
         if (goalIsFree)
         {
-            cells = Search(geometry, startX, startY, goalX, goalY);
+            cells = Search(map, startX, startY, goalX, goalY);
         }
         else
         {
             var blockedX = goalX;
             var blockedY = goalY;
-            goalReachable = TryReplaceDestination(geometry, ref goalX, ref goalY);
+            goalReachable = TryReplaceDestination(map, ref goalX, ref goalY);
             if (goalReachable)
             {
-                cells = Search(geometry, startX, startY, goalX, goalY);
+                cells = Search(map, startX, startY, goalX, goalY);
             }
             if (cells is null && nearestFree)
             {
-                foreach (var (candidateX, candidateY) in NearestFreeCells(geometry, startX, startY, blockedX, blockedY))
+                foreach (var (candidateX, candidateY) in NearestFreeCells(map, startX, startY, blockedX, blockedY))
                 {
                     if (candidateX == startX && candidateY == startY) return null;
-                    cells = Search(geometry, startX, startY, candidateX, candidateY);
+                    cells = Search(map, startX, startY, candidateX, candidateY);
                     if (cells is null) continue;
                     goalX = candidateX;
                     goalY = candidateY;
@@ -182,23 +206,24 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         if (cells is not null && cells.Count - 1 > MaxWaypoints) return null;
         if (cells is null)
         {
-            var greedy = Greedy(geometry, startX, startY, ZoneGeometry.CellOf(toX), ZoneGeometry.CellOf(toY));
-            if (greedy is null || greedy.Count - 1 > MaxWaypoints) return null;
-            var last = greedy[^1];
-            var reachedGoal = last.X == ZoneGeometry.CellOf(toX) && last.Y == ZoneGeometry.CellOf(toY);
+            if (StupidWalk(map, fromX, fromY, toX, toY) is not { Points.Count: > 0 } walk) return null;
+            var walked = new List<(int X, int Y)>(walk.Points.Count + 1) { (startX, startY) };
+            foreach (var point in walk.Points) walked.Add((ZoneGeometry.CellOf(point.X), ZoneGeometry.CellOf(point.Y)));
+            var last = walked[^1];
+            var reachedGoal = last.X == goalCellX && last.Y == goalCellY;
             return new RoutePlan(
-                greedy,
-                reachedGoal && keepsPoint && goalIsFree ? toX : ZoneGeometry.CentreOf(last.X),
-                reachedGoal && keepsPoint && goalIsFree ? toY : ZoneGeometry.CentreOf(last.Y));
+                walked,
+                reachedGoal && keepsPoint && goalIsFree ? toX : walk.EndX,
+                reachedGoal && keepsPoint && goalIsFree ? toY : walk.EndY);
         }
         var destinationX = keepsPoint && goalIsFree ? toX : ZoneGeometry.CentreOf(goalX);
         var destinationY = keepsPoint && goalIsFree ? toY : ZoneGeometry.CentreOf(goalY);
         return new RoutePlan(cells, destinationX, destinationY);
     }
 
-    private static RoutePlan? PlanFromBlockedStart(ZoneGeometry geometry, int startX, int startY, int toX, int toY, bool keepsPoint, bool nearestFree)
+    private static RoutePlan? PlanFromBlockedStart(PathCells map, int startX, int startY, int toX, int toY, bool keepsPoint, bool nearestFree)
     {
-        if (NearestFreeCell(geometry, startX, startY) is not { } exit) return null;
+        if (NearestFreeCell(map, startX, startY) is not { } exit) return null;
         var escape = StraightCells(startX, startY, exit.X, exit.Y);
         var exitCentreX = ZoneGeometry.CentreOf(exit.X);
         var exitCentreY = ZoneGeometry.CentreOf(exit.Y);
@@ -206,13 +231,13 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         {
             return new RoutePlan(escape, exitCentreX, exitCentreY);
         }
-        if (Plan(geometry, exitCentreX, exitCentreY, toX, toY, keepsPoint, nearestFree) is not { } onward) return null;
+        if (Plan(map, exitCentreX, exitCentreY, toX, toY, keepsPoint, nearestFree) is not { } onward) return null;
         var cells = new List<(int X, int Y)>(escape);
         cells.AddRange(onward.Cells.Skip(1));
         return cells.Count - 1 > MaxWaypoints ? null : new RoutePlan(cells, onward.DestinationX, onward.DestinationY);
     }
 
-    private static (int X, int Y)? NearestFreeCell(ZoneGeometry geometry, int cellX, int cellY)
+    private static (int X, int Y)? NearestFreeCell(PathCells map, int cellX, int cellY)
     {
         for (var radius = 1; radius <= BlockedStartRadius; radius++)
         {
@@ -225,7 +250,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
                     if (Math.Max(Math.Abs(offsetX), Math.Abs(offsetY)) != radius) continue;
                     var candidateX = cellX + offsetX;
                     var candidateY = cellY + offsetY;
-                    if (!geometry.ContainsCell(candidateX, candidateY) || !geometry.IsFreeDestination(candidateX, candidateY)) continue;
+                    if (!map.ContainsCell(candidateX, candidateY) || !map.IsFreeDestination(candidateX, candidateY)) continue;
                     var distance = SquaredCellDistance((candidateX, candidateY), cellX, cellY);
                     if (distance >= bestDistance) continue;
                     best = (candidateX, candidateY);
@@ -248,62 +273,107 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         return cells;
     }
 
-    private static bool Closed(ZoneGeometry geometry, int cellX, int cellY) =>
-        !geometry.ContainsCell(cellX, cellY) || geometry.IsBlocked(cellX, cellY);
+    private static bool Closed(PathCells map, int cellX, int cellY) =>
+        !map.ContainsCell(cellX, cellY) || map.IsBlocked(cellX, cellY);
 
     public static (int X, int Y) StraightWalkEnd(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY)
     {
         ArgumentNullException.ThrowIfNull(geometry);
-        var goalX = ZoneGeometry.CellOf(toX);
-        var goalY = ZoneGeometry.CellOf(toY);
-        if (Greedy(geometry, ZoneGeometry.CellOf(fromX), ZoneGeometry.CellOf(fromY), goalX, goalY) is not { Count: > 1 } cells) return (fromX, fromY);
-        var (lastX, lastY) = cells[^1];
-        return (lastX, lastY) == (goalX, goalY) ? (toX, toY) : (ZoneGeometry.CentreOf(lastX), ZoneGeometry.CentreOf(lastY));
+        if (StupidWalk(PathCells.Of(geometry), fromX, fromY, toX, toY) is not { Points.Count: > 0 } walk) return (fromX, fromY);
+        var last = walk.Points[^1];
+        return ZoneGeometry.CellOf(last.X) == ZoneGeometry.CellOf(toX) && ZoneGeometry.CellOf(last.Y) == ZoneGeometry.CellOf(toY)
+            ? (toX, toY)
+            : (walk.EndX, walk.EndY);
     }
 
-    private static List<(int X, int Y)>? Greedy(ZoneGeometry geometry, int startX, int startY, int goalX, int goalY)
+    public const int PathCapacity = 128;
+
+    public sealed record StupidWalkResult(IReadOnlyList<(int X, int Y)> Points, int EndX, int EndY);
+
+    public static StupidWalkResult? StupidWalk(ZoneGeometry geometry, int fromX, int fromY, int toX, int toY) =>
+        StupidWalk(PathCells.Of(geometry), fromX, fromY, toX, toY);
+
+    private static StupidWalkResult? StupidWalk(PathCells map, int fromX, int fromY, int toX, int toY)
     {
-        if (!geometry.ContainsCell(goalX, goalY)) return null;
-        var cells = new List<(int X, int Y)> { (startX, startY) };
-        var current = (X: startX, Y: startY);
-        var previous = current;
-        while (current != (goalX, goalY))
+        ArgumentNullException.ThrowIfNull(map);
+        var start = (X: ZoneGeometry.CellOf(fromX), Y: ZoneGeometry.CellOf(fromY));
+        var goal = (X: ZoneGeometry.CellOf(toX), Y: ZoneGeometry.CellOf(toY));
+        if (start == goal || !map.ContainsCell(goal.X, goal.Y)) return null;
+
+        var path = new List<(int X, int Y)> { (fromX, fromY) };
+        var current = start;
+        var previous = start;
+        var trail = start;
+        var steps = 1;
+        while (current != goal)
         {
-            var deltaX = goalX - current.X;
-            var deltaY = goalY - current.Y;
+            var deltaX = goal.X - current.X;
+            var deltaY = goal.Y - current.Y;
             var signX = Math.Sign(deltaX);
             var signY = Math.Sign(deltaY);
-            var candidate = (X: current.X + signX, Y: current.Y + signY);
-            if (Closed(geometry, candidate.X, candidate.Y))
+            current = (current.X + signX, current.Y + signY);
+            if (Closed(map, current.X, current.Y))
             {
-                candidate = deltaX == 0 ? (current.X - 1, candidate.Y)
-                    : deltaY == 0 ? (candidate.X, current.Y - 1)
-                    : (current.X, candidate.Y);
-                if (Closed(geometry, candidate.X, candidate.Y))
+                current = deltaX == 0 ? (current.X - 1, current.Y)
+                    : deltaY == 0 ? (current.X, current.Y - 1)
+                    : (current.X - signX, current.Y);
+                if (Closed(map, current.X, current.Y))
                 {
-                    candidate = deltaX == 0 ? (current.X + 1, current.Y + signY)
-                        : deltaY == 0 ? (current.X + signX, current.Y + 1)
-                        : (current.X + signX, current.Y);
-                    if (Closed(geometry, candidate.X, candidate.Y)) return cells.Count < 2 ? null : cells;
+                    current = deltaX == 0 ? (current.X + 2, current.Y)
+                        : deltaY == 0 ? (current.X, current.Y + 2)
+                        : (current.X + signX, current.Y - signY);
+                    if (Closed(map, current.X, current.Y))
+                    {
+                        if (steps < 2) return null;
+                        break;
+                    }
                 }
             }
-            if (candidate == previous) return cells.Count < 2 ? null : cells;
-            cells.Add(candidate);
-            previous = current;
-            current = candidate;
-            if (cells.Count > MaxWaypoints + 1) return null;
+            if (previous == current) break;
+            previous = trail;
+            trail = current;
+            if (path.Count < PathCapacity) path.Add((ZoneGeometry.CentreOf(current.X), ZoneGeometry.CentreOf(current.Y)));
+            steps++;
         }
-        return cells;
+
+        while (true)
+        {
+            var front = path[^1];
+            var frontCell = (X: ZoneGeometry.CellOf(front.X), Y: ZoneGeometry.CellOf(front.Y));
+            if (map.ContainsCell(frontCell.X, frontCell.Y) && map.IsFreeDestination(frontCell.X, frontCell.Y))
+            {
+                return Walked(path, ZoneGeometry.CentreOf(frontCell.X), ZoneGeometry.CentreOf(frontCell.Y));
+            }
+
+            path.RemoveAt(path.Count - 1);
+            if (path.Count == 0) return null;
+            var next = path[^1];
+            var shiftX = frontCell.X - ZoneGeometry.CellOf(next.X);
+            var shiftY = frontCell.Y - ZoneGeometry.CellOf(next.Y);
+            var first = shiftX == 0 ? (frontCell.X + 1, frontCell.Y) : shiftY == 0 ? (frontCell.X, frontCell.Y + 1) : (frontCell.X + shiftX, frontCell.Y);
+            var second = shiftX == 0 ? (frontCell.X - 1, frontCell.Y) : shiftY == 0 ? (frontCell.X, frontCell.Y - 1) : (frontCell.X, frontCell.Y + shiftY);
+            foreach (var candidate in new[] { first, second })
+            {
+                if (!map.ContainsCell(candidate.Item1, candidate.Item2) || !map.IsFreeDestination(candidate.Item1, candidate.Item2)) continue;
+                var endX = ZoneGeometry.CentreOf(candidate.Item1);
+                var endY = ZoneGeometry.CentreOf(candidate.Item2);
+                if (path.Count < PathCapacity) path.Add((endX, endY));
+                return Walked(path, endX, endY);
+            }
+        }
     }
 
-    private static bool TryReplaceDestination(ZoneGeometry geometry, ref int cellX, ref int cellY)
+    private static StupidWalkResult Walked(List<(int X, int Y)> path, int endX, int endY) =>
+        new(path.Skip(1).ToList(), endX, endY);
+
+    private static bool TryReplaceDestination(PathCells map, ref int cellX, ref int cellY)
     {
         var column = cellX + ReplacementColumnOffset;
         foreach (var rowOffset in ReplacementRowOffsets)
         {
             var row = cellY + rowOffset;
-            if (!geometry.ContainsCell(column, row)) continue;
-            if (!geometry.IsFreeDestination(column, row)) continue;
+            if (!map.ContainsCell(column, row)) continue;
+            if (!map.IsFreeDestination(column, row)) continue;
             cellX = column;
             cellY = row;
             return true;
@@ -311,7 +381,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         return false;
     }
 
-    private static IEnumerable<(int X, int Y)> NearestFreeCells(ZoneGeometry geometry, int startX, int startY, int blockedX, int blockedY)
+    private static IEnumerable<(int X, int Y)> NearestFreeCells(PathCells map, int startX, int startY, int blockedX, int blockedY)
     {
         for (var radius = 1; radius <= FreeDestinationRadius; radius++)
         {
@@ -323,7 +393,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
                     if (Math.Max(Math.Abs(offsetX), Math.Abs(offsetY)) != radius) continue;
                     var cellX = blockedX + offsetX;
                     var cellY = blockedY + offsetY;
-                    if (geometry.ContainsCell(cellX, cellY) && geometry.IsFreeDestination(cellX, cellY)) ring.Add((cellX, cellY));
+                    if (map.ContainsCell(cellX, cellY) && map.IsFreeDestination(cellX, cellY)) ring.Add((cellX, cellY));
                 }
             }
             if (ring.Count == 0) continue;
@@ -358,9 +428,9 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         public readonly List<SearchNode> Children = new(8);
     }
 
-    private static List<(int X, int Y)>? Search(ZoneGeometry geometry, int startX, int startY, int goalX, int goalY)
+    private static List<(int X, int Y)>? Search(PathCells map, int startX, int startY, int goalX, int goalY)
     {
-        var width = geometry.CellsX;
+        var width = map.CellsX;
         var goal = goalY * width + goalX;
         var nodes = new Dictionary<int, SearchNode>();
         var open = new List<SearchNode>();
@@ -390,9 +460,9 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
                     if (stepX == 0 && stepY == 0) continue;
                     var nextX = current.X + stepX;
                     var nextY = current.Y + stepY;
-                    if (!geometry.ContainsCell(nextX, nextY) || geometry.IsBlocked(nextX, nextY)) continue;
+                    if (!map.ContainsCell(nextX, nextY) || map.IsBlocked(nextX, nextY)) continue;
                     if (nodes.Count >= NodePoolSize) return null;
-                    Relax(geometry, nodes, open, current, nextX, nextY, goalX, goalY);
+                    Relax(map, nodes, open, current, nextX, nextY, goalX, goalY);
                 }
             }
         }
@@ -400,7 +470,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
     }
 
     private static void Relax(
-        ZoneGeometry geometry,
+        PathCells map,
         Dictionary<int, SearchNode> nodes,
         List<SearchNode> open,
         SearchNode current,
@@ -409,8 +479,8 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         int goalX,
         int goalY)
     {
-        var cell = nextY * geometry.CellsX + nextX;
-        var g = StepCost(geometry, current, UnsetNeighbourCell) + current.G;
+        var cell = nextY * map.CellsX + nextX;
+        var g = StepCost(map, current, UnsetNeighbourCell) + current.G;
         if (nodes.TryGetValue(cell, out var known))
         {
             current.Children.Add(known);
@@ -418,7 +488,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
             known.Parent = current;
             known.G = g;
             known.F = g + known.H;
-            if (known.Closed) Propagate(geometry, known);
+            if (known.Closed) Propagate(map, known);
             return;
         }
 
@@ -439,14 +509,14 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
         current.Children.Add(created);
     }
 
-    private static int StepCost(ZoneGeometry geometry, SearchNode from, int toCell)
+    private static int StepCost(PathCells map, SearchNode from, int toCell)
     {
-        var cost = geometry.AttributeAt(toCell % geometry.CellsX, toCell / geometry.CellsX) == 0 ? PlainCellCost : ReservedCellCost;
+        var cost = map.IsOpenGround(toCell % map.CellsX, toCell / map.CellsX) ? PlainCellCost : ReservedCellCost;
         if (from.Parent is { } before && before.Cell - from.Cell != from.Cell - toCell) cost += TurnCost;
         return cost;
     }
 
-    private static void Propagate(ZoneGeometry geometry, SearchNode changed)
+    private static void Propagate(PathCells map, SearchNode changed)
     {
         foreach (var child in changed.Children)
         {
@@ -466,7 +536,7 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
             foreach (var child in node.Children)
             {
                 if (node.G + 1 >= child.G) continue;
-                child.G = StepCost(geometry, node, child.Cell) + node.G;
+                child.G = StepCost(map, node, child.Cell) + node.G;
                 child.F = child.G + child.H;
                 child.Parent = node;
                 pending.Push(child);

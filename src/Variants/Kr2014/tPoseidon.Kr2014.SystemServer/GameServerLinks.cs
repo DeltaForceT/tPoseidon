@@ -59,6 +59,8 @@ public sealed class GameServerLinks
 
     public Func<TridentSessionContext, ReadOnlyMemory<byte>, CancellationToken, Task>? OnGameMasterChat { get; set; }
 
+    public Func<ReadOnlyMemory<byte>, CancellationToken, Task>? OnTimerMonsterNotice { get; set; }
+
     public ushort? ZoneOf(ulong characterId) => _whereabouts.TryGetValue(characterId, out var where) ? where.Zone : null;
 
     public IReadOnlyList<ushort> Zones() => _whereabouts.Values.Select(where => where.Zone).ToArray();
@@ -86,6 +88,7 @@ public sealed class GameServerLinks
                     RegisterNames(ctx);
                     RegisterGuildGames(ctx);
                     RegisterGameMasters(ctx);
+                    RegisterTimerMonsters(ctx);
                     OnConnected?.Invoke(ctx);
                     await ctx.SendFrameAsync(SystemLinkFrames.SystemHello, Array.Empty<byte>(), (byte)Random.Shared.Next(1, 256), innerCt).ConfigureAwait(false);
                     _links[ctx] = 0;
@@ -172,6 +175,12 @@ public sealed class GameServerLinks
             OnGuildMatchResult is { } handle ? handle(payload, ct) : Task.CompletedTask);
         link.Dispatcher.Register(GuildGameOrders.RoomInvalid, (_, payload, ct) =>
             OnGuildRoomInvalid is { } handle ? handle(payload, ct) : Task.CompletedTask);
+    }
+
+    private void RegisterTimerMonsters(TridentSessionContext link)
+    {
+        link.Dispatcher.Register(tPoseidon.Core.Net.World.TimerMonsterFrames.Notice, (_, payload, ct) =>
+            OnTimerMonsterNotice is { } handle ? handle(payload, ct) : Task.CompletedTask);
     }
 
     private void RegisterGameMasters(TridentSessionContext link)

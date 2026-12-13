@@ -169,10 +169,27 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore
     {
         if (slotMax < GuardianStateRules.SlotMaxMin || slotMax > GuardianStateRules.SlotMaxMax) return GuardianStateRules.SlotMaxRangeError;
         using var conn = _dataSource.OpenConnectionForActiveSchema();
-        using var cmd = new NpgsqlCommand("UPDATE char_awakening SET slot_max_count = @m WHERE char_uid = @c", conn);
-        cmd.Parameters.AddWithValue("m", (short)slotMax);
-        cmd.Parameters.AddWithValue("c", unchecked((long)characterId));
-        return cmd.ExecuteNonQuery() == 1 ? GuardianStateRules.SlotMaxOk : GuardianStateRules.SlotMaxUpdateError;
+        using var tx = conn.BeginTransaction();
+        short before;
+        using (var update = new NpgsqlCommand(
+            "UPDATE char_awakening AS a SET slot_max_count = @m FROM (SELECT slot_max_count FROM char_awakening WHERE char_uid = @c FOR UPDATE) AS old WHERE a.char_uid = @c RETURNING old.slot_max_count", conn, tx))
+        {
+            update.Parameters.AddWithValue("m", (short)slotMax);
+            update.Parameters.AddWithValue("c", unchecked((long)characterId));
+            var previous = update.ExecuteScalar();
+            if (previous is null or DBNull) return GuardianStateRules.SlotMaxUpdateError;
+            before = Convert.ToInt16(previous);
+        }
+        using (var log = new NpgsqlCommand(
+            "INSERT INTO char_awakening_slot_update_log (char_uid, before_slot_max_count, after_slot_max_count) VALUES (@c, @b, @m)", conn, tx))
+        {
+            log.Parameters.AddWithValue("c", unchecked((long)characterId));
+            log.Parameters.AddWithValue("b", before);
+            log.Parameters.AddWithValue("m", (short)slotMax);
+            if (log.ExecuteNonQuery() != 1) return GuardianStateRules.SlotMaxUpdateError;
+        }
+        tx.Commit();
+        return GuardianStateRules.SlotMaxOk;
     }
 
     public bool SaveExp(ulong guardianUid, int exp, int gauge)

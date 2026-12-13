@@ -8,6 +8,7 @@ public static class GuardianRuneRules
     public const short DefaultLevel = 1;
     public const int RuneItemSubType = 77;
     public const int SlotLimit = 6;
+    public const int AbilityScanSlots = 5;
 
     public const int MultiMarkAbility = 0x10;
     public const int AutoDefenseAbility = 0x20;
@@ -26,7 +27,7 @@ public static class GuardianRuneRules
         if (guardian is null) return false;
         foreach (var skill in guardian.Skills)
         {
-            if (skill.Type != GuardianSkillType.Special) continue;
+            if (skill.Type != GuardianSkillType.Special || skill.Slot >= AbilityScanSlots) continue;
             foreach (var rune in runes.Values)
             {
                 if (rune.RuneSkillId == skill.SkillId && (rune.RuneAbility & ability) != 0) return true;

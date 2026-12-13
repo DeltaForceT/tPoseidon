@@ -216,6 +216,13 @@ public static class GuardianFrames
         return w.ToArray();
     }
 
+    public static byte[] AwakenResetDone(ushort playerEntityId)
+    {
+        var w = new PacketWriter(sizeof(ushort));
+        w.WriteUInt16(playerEntityId);
+        return w.ToArray();
+    }
+
     public static byte[] OrderRefused(uint code)
     {
         var w = new PacketWriter(sizeof(uint));
@@ -309,7 +316,7 @@ public static class GuardianFrames
         var text = payload[sizeof(ulong)..];
         var end = text.IndexOf((byte)0);
         var field = end < 0 ? text : text[..end];
-        name = encoding.GetString(field[..Math.Min(field.Length, NameBytes - 1)]);
+        name = encoding.GetString(field[..Math.Min(field.Length, NameBytes)]);
         return true;
     }
 

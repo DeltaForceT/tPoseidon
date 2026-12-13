@@ -30,7 +30,7 @@ public static class Md3ZoneGeometryReader
     public static ZoneGeometry? Read(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (tPoseidon.Core.Common.ClientFiles.Locate(path) is not { } found) return null;
+        if (tPoseidon.Core.Common.PatchedClient.Locate(path) is not { } found) return null;
         return Read(File.ReadAllBytes(found));
     }
 

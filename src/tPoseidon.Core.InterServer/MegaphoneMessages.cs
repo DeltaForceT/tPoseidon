@@ -44,7 +44,7 @@ public static class MegaphoneMessages
         ArgumentNullException.ThrowIfNull(text);
         var w = new PacketWriter(16 + post.Message.Length);
         w.WriteUInt64(unchecked((ulong)post.Code));
-        w.WriteUInt16(post.Kind);
+        w.WriteUInt32(post.Kind);
         w.WriteNulTerminated(post.Message, text);
         return w.ToArray();
     }
@@ -53,7 +53,7 @@ public static class MegaphoneMessages
     {
         ArgumentNullException.ThrowIfNull(text);
         var r = new PacketReader(body);
-        return new MegaphonePost(unchecked((long)r.ReadUInt64()), r.ReadUInt16(), r.ReadNulTerminated(text));
+        return new MegaphonePost(unchecked((long)r.ReadUInt64()), unchecked((ushort)r.ReadUInt32()), r.ReadNulTerminated(text));
     }
 
     public static byte[] EncodeAck(long code)

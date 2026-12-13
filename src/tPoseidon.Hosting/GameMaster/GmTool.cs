@@ -95,7 +95,7 @@ public static class GmTool
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(arguments);
         var request = GameMasterToolCommands.Build(command.Name, arguments, GameMasterToolCommands.ClientText())
-            ?? throw new HostingException($"Wrong arguments for '{command.Name}'. Usage: tposeidon gm {command.Name} {command.Arguments}");
+            ?? throw new HostingException(Loc.F(HostStr.HostGmToolWrongArgumentsForUsageTposeidon, command.Name, command.Name, command.Arguments));
         return new GmToolCall(command, request);
     }
 
@@ -107,7 +107,7 @@ public static class GmTool
         var replies = await transport.SendAsync(endpoint, login, call.Request, call.Command.ExpectsReply, ct).ConfigureAwait(false);
         if (replies.Count == 0)
         {
-            throw new HostingException($"No answer: GM login was refused or the system server is not reachable at {endpoint.Host}:{endpoint.Port}.");
+            throw new HostingException(Loc.F(HostStr.HostGmToolNoAnswerGmLoginWas, endpoint.Host, endpoint.Port));
         }
 
         return new GmOutcome(

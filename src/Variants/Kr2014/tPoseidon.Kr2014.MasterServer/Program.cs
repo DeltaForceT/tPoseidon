@@ -65,11 +65,15 @@ IGuardianStateStore? guardianStore = null;
 IHonorTitleStore? honorTitleStore = null;
 IMemoryPortStore? memoryPortStore = null;
 IFortuneStore? fortuneStore = null;
+IPvpStore pvpStore = new InMemoryPvpStore();
 IGmBlockStore? gmBlockStore = null;
 ISoulSeedStateStore? soulSeedStore = null;
 IEquipStatusUpgradeStore? equipUpgradeStore = null;
 IItemRechargeStore? itemRechargeStore = null;
 IUniqueItemStore? uniqueItemStore = null;
+IDrillRankStore? drillRankStore = null;
+ICoupleRulesStore? coupleStore = null;
+IAwakeningStore? awakeningStore = null;
 ISoulStore? soulStore = null;
 IShadowBonusStore? shadowBonusStore = null;
 IJumpUpStore? jumpUpStore = null;
@@ -93,11 +97,15 @@ try
     honorTitleStore = new PostgresHonorTitleStore(pg.DataSource);
     memoryPortStore = new PostgresMemoryPortStore(pg.DataSource);
     fortuneStore = new PostgresFortuneStore(pg.DataSource);
+    pvpStore = new PostgresPvpStore(pg.DataSource);
     gmBlockStore = new PostgresGmBlockStore(pg.DataSource);
     soulSeedStore = new PostgresSoulSeedStateStore(pg.DataSource);
     equipUpgradeStore = new PostgresEquipStatusUpgradeStore(pg.DataSource);
     itemRechargeStore = new PostgresItemRechargeStore(pg.DataSource);
     uniqueItemStore = new PostgresUniqueItemStore(pg.DataSource);
+    drillRankStore = new PostgresDrillRankStore(pg.DataSource);
+    coupleStore = new PostgresCoupleRulesStore(pg.DataSource);
+    awakeningStore = new PostgresAwakeningStore(pg.DataSource);
     soulStore = new PostgresSoulStore(pg.DataSource);
     jumpUpStore = new PostgresJumpUpStore(pg.DataSource);
     shadowBonusStore = new PostgresShadowBonusStore(pg.DataSource);
@@ -116,19 +124,20 @@ await using var host = new MasterServerHost(new IPEndPoint(ServerEndpointConfig.
 var masterContext = new MasterContext(host, ResolveGameServer, bootTime, Log, expectedSiblingPasswords, zoneTable);
 var dispatcher = new InterServerDispatcher(masterContext)
     .Register(InterServerOpcode.McmdSvrLogin, new SvrLoginHandler())
-    .Register(InterServerOpcode.McmdPrepareEnteringZone, new PrepareEnteringZoneHandler())
     .Register(
         new[] { InterServerOpcode.McmdPrepareEnteringZoneAckOk, InterServerOpcode.McmdPrepareEnteringZoneAckCancel },
-        new PrepareEnteringZoneAckRelayHandler())
-    .Register(InterServerOpcode.McmdLeaveZoneAckOk, new LeaveZoneAckHandler(charStore))
+        new PrepareEnteringZoneAckHandler())
+    .Register(InterServerOpcode.McmdLeaveZone, new LeaveZoneHandler(charStore, itemStore, skillStore, awakeningStore, coupleStore))
     .Register(ZoneUserCountHandler.Requests, new ZoneUserCountHandler())
-    .Register(InterServerOpcode.EnterZoneDoneAck, new EnterZoneDoneAckHandler())
+    .Register(InterServerOpcode.EnterZoneDoneAck, new EnterZoneDoneHandler(charStore))
     .Register(
         new[] { InterServerOpcode.TpGuideHistoryLoad, InterServerOpcode.TpGuideHistoryUpsertSystem, InterServerOpcode.TpGuideHistoryUpsertTutorial },
         new GuideHistoryHandler(guideHistoryStore))
     .Register(InterServerOpcode.TpQuestStoreCall, new QuestStoreHandler(questStore, questHistoryStore))
     .Register(InterServerOpcode.TpItemStoreCall, new ItemStoreHandler(itemStore))
-    .Register(InterServerOpcode.TpCharStoreCall, new CharStoreHandler(charStore));
+    .Register(InterServerOpcode.IcmdUseBonusPresentItem, new PresentBoxHandler(itemStore))
+    .Register(InterServerOpcode.TpCharStoreCall, new CharStoreHandler(charStore))
+    .Register(PvpHandler.Requests, new PvpHandler(pvpStore, itemStore, charStore));
 if (partyQuestStore is not null)
 {
     dispatcher.Register(PartyQuestHandler.Requests, new PartyQuestHandler(partyQuestStore));
@@ -159,7 +168,7 @@ if (honorTitleStore is not null)
 }
 if (memoryPortStore is not null)
 {
-    dispatcher.Register(MemoryPortHandler.Requests, new MemoryPortHandler(memoryPortStore));
+    dispatcher.Register(MemoryPortHandler.Requests, new MemoryPortHandler(memoryPortStore, itemStore));
 }
 if (fortuneStore is not null)
 {
@@ -173,6 +182,7 @@ if (shadowBonusStore is not null)
 {
     dispatcher.Register(ShadowHandler.Requests, new ShadowHandler(shadowBonusStore));
 }
+dispatcher.Register(BossAreaHandler.Requests, new BossAreaHandler());
 if (soulSeedStore is not null && guardianStore is not null)
 {
     dispatcher.Register(SoulSeedHandler.Requests, new SoulSeedHandler(soulSeedStore, guardianStore));
@@ -195,6 +205,14 @@ if (guardianStore is not null && equipUpgradeStore is not null)
 if (uniqueItemStore is not null)
 {
     dispatcher.Register(UniqueItemHandler.Requests, new UniqueItemHandler(uniqueItemStore));
+}
+if (drillRankStore is not null)
+{
+    dispatcher.Register(DrillRankHandler.Requests, new DrillRankHandler(drillRankStore));
+}
+if (coupleStore is not null)
+{
+    dispatcher.Register(CoupleSkillHandler.Requests, new CoupleSkillHandler(coupleStore, charStore));
 }
 if (soulStore is not null)
 {
@@ -239,6 +257,24 @@ if (uniqueItemStore is not null && uniqueItemControl)
                     RequestId = 0,
                 },
                 Body = expireBody,
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+    }, async (charUid, taken) =>
+    {
+        var withdrawBody = UniqueItemMessages.EncodeWithdrawAll(charUid, taken);
+        foreach (var sibling in host.Siblings.Where(sibling => sibling.RegisteredServerIndex is not null).ToArray())
+        {
+            await sibling.SendAsync(new InterServerFrame
+            {
+                Opcode = InterServerOpcode.IcmdUniqueItemWithdrawAll,
+                Header = new InterServerHeader
+                {
+                    SourceServerIndex = 0,
+                    DestServerIndex = sibling.RegisteredServerIndex!.Value,
+                    CharUid = charUid,
+                    RequestId = 0,
+                },
+                Body = withdrawBody,
             }, CancellationToken.None).ConfigureAwait(false);
         }
     }, Log);

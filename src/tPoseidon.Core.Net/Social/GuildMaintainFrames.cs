@@ -39,6 +39,8 @@ public static class GuildMaintainFrames
 
     public const byte CancelledForTarget = 1;
     public const byte CancelledForRequester = 0;
+    public const byte CancelledTargetLeft = 2;
+    public const byte CancelledRequesterLeft = 3;
 
     public const byte AnswerDeclinedCode = 2;
     public const byte AnswerLowPointCode = 3;

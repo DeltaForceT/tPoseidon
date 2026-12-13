@@ -7,16 +7,19 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using tPoseidon.Hosting;
 using tPoseidon.LauncherKit;
+using tPoseidon.Hosting.Processes;
 using tPoseidon.Hosting.Servers;
 
 namespace tPoseidon.Panel;
 
-public sealed class MainWindow : Window
+public sealed class MainWindow : GameWindow
 {
     private const int OffscreenFloor = -30000;
     public const string ColumnLayout = "30,96,52,*,104,64,92";
@@ -34,18 +37,19 @@ public sealed class MainWindow : Window
     private readonly TextBlock[] _activity = Enumerable.Range(0, 4).Select(_ => new TextBlock { FontFamily = Tokens.MonoFont, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis }).ToArray();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Banner _toast = new() { Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = 560 };
-    private readonly Button _client = Tokens.ToolbarButton(Glyph.Client, "Client", "Launch the game client");
-    private readonly Button _playAccount = new() { Height = 26, MinHeight = 0, Padding = new Thickness(6, 0), Margin = new Thickness(-4, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center, IsVisible = false };
-    private readonly MenuItem _reduce = new() { Header = "Reduce animations", ToggleType = MenuItemToggleType.CheckBox };
-    private readonly MenuItem _showWhatsNew = new() { Header = "Show What's new after updates", ToggleType = MenuItemToggleType.CheckBox };
+    private readonly Button _client = Tokens.ToolbarButton(Glyph.Client, Loc.T(Str.BubbleModelPlay), Loc.T(Str.BubbleModelLaunchTheGameClient));
+    private readonly Button _playArrow = PlayArrow();
+    private readonly Button _gmLink = new();
+    private readonly Dictionary<PanelGroup, Button> _groupButtons = [];
     private const double BubbleIconSize = 12;
     private const double TitleRoom = 180;
+    private const double WidestTitleRoom = 280;
+    private const double EmblemRoom = 52;
     private readonly List<TextBlock> _toolbarLabels = [];
+    private Button _languageButton = null!;
     private StackPanel _toolbar = new();
     private Grid _headerRow = new();
     private const double BubbleIconRim = 1.5;
-    private const string BubbleToggleTip = "Quick-access bubble: when on, minimising the panel turns it into a bubble with the server tools";
-    private readonly ToggleButton _bubbleToggle = BubbleToggle();
     private readonly List<Control> _bubbleCovered = [];
     private IDisposable? _toastTimer;
     private bool _held;
@@ -60,9 +64,9 @@ public sealed class MainWindow : Window
         _host = host;
         _preferences = preferences;
         Tools = new PanelTools(host, this, OpenSetup);
-        Title = "tPoseidon Control Panel";
-        Width = SplashLayout.MainWidth;
-        Height = SplashLayout.MainHeight;
+        Title = Loc.T(Str.MainWindowTposeidonControlPanel);
+        Width = IntroLayout.MainWidth;
+        Height = IntroLayout.MainHeight;
         MinWidth = 640;
         MinHeight = 440;
         FontFamily = Tokens.UiFont;
@@ -140,6 +144,15 @@ public sealed class MainWindow : Window
 
     public void Exit() => Close();
 
+    public void ReplayIntro()
+    {
+        var replay = new IntroWindow(_ => { });
+        replay.Bind(this, false);
+        replay.PlaceOverScreenCenter();
+        replay.Show();
+        replay.Aim();
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -192,6 +205,7 @@ public sealed class MainWindow : Window
     {
         base.OnClosed(e);
         _clock.Stop();
+        Tools.Dispose();
         _host.End();
     }
 
@@ -228,157 +242,65 @@ public sealed class MainWindow : Window
 
     private Border BuildHeader()
     {
-        var header = new Avalonia.Controls.Panel();
-        header.Children.Add(new SeaHost(new HeaderSeaHandler(), _motion));
+        var header = new Avalonia.Controls.Panel { Background = Tokens.Surface1 };
 
-        var startAll = Tokens.IconButton(Glyph.Play, "Start all servers, one by one", Tokens.Accent);
+        var startAll = Tokens.IconButton(Glyph.Play, Loc.T(Str.BubbleModelStartAllServersOneBy), Tokens.Success);
         startAll.Click += async (_, _) => await Tools.StartAllAsync().ConfigureAwait(true);
-        var stopAll = Tokens.IconButton(Glyph.Stop, "Stop all servers. Postgres keeps running", Tokens.Danger);
+        var stopAll = Tokens.IconButton(Glyph.Stop, Loc.T(Str.BubbleModelStopAllServersPostgresKeeps), Tokens.Danger);
         stopAll.Click += async (_, _) => await _host.StopAllAsync().ConfigureAwait(true);
-        var restartAll = Tokens.IconButton(Glyph.Restart, "Stop and start all servers");
+        var restartAll = Tokens.IconButton(Glyph.Restart, Loc.T(Str.BubbleModelStopAndStartAllServers));
         restartAll.Click += async (_, _) => await _host.RestartAllAsync().ConfigureAwait(true);
-        var logs = Tokens.ToolbarButton(Glyph.Log, "Logs", "Show or hide the log window (Ctrl+L)");
-        logs.Click += (_, _) => LogWindow.Toggle();
-        var security = Tokens.ToolbarButton(Glyph.Shield, "Security", "Blocked addresses, incidents and bans from the connection guard");
-        security.Click += (_, _) => SecurityWindow.Toggle(_host.Paths);
-        var gameMaster = Tokens.ToolbarButton(Glyph.Admin, "GM", "Game master tools: players, spawns, events, guilds and GM accounts");
-        gameMaster.Click += (_, _) => GmWindow.Toggle(_host.Paths);
-        var shops = Tokens.ToolbarButton(Glyph.Shop, "Shops", "Shops: what every NPC seller on every map sells and at which prices, and the My Shop goods");
-        shops.Click += (_, _) => Tools.OpenShops();
-        _client.Click += (_, _) => _host.LaunchClient();
-        _playAccount.Classes.Add("flat");
-        ToolTip.SetTip(_playAccount, "The account Play logs in with. Click to pick another one.");
-        _playAccount.Click += async (_, _) => await PickPlayAccountAsync().ConfigureAwait(true);
+        _client.Click += async (_, _) => await _host.LaunchClientAsync().ConfigureAwait(true);
+        _playArrow.Classes.Add("flat");
+        _playArrow.Click += async (_, _) => await OpenPlayMenuAsync().ConfigureAwait(true);
         ShowPlayAccount();
-
-        var menu = Tokens.IconButton(Glyph.More, "Settings, setup and theme");
-        _reduce.IsChecked = _motion.Reduced;
-        _reduce.Click += (_, _) => SetReduced(_reduce.IsChecked);
-        _showWhatsNew.IsChecked = _preferences.ShowWhatsNew;
-        _showWhatsNew.Click += (_, _) => SetShowWhatsNew(_showWhatsNew.IsChecked);
-        var whatsNew = new MenuItem { Header = "What's new" };
-        whatsNew.Click += (_, _) => OpenWhatsNew();
-        var changelog = new MenuItem { Header = "Changelog history" };
-        changelog.Click += (_, _) => OpenWhatsNew(WhatsNewMode.History);
-        var helpDrawer = new MenuItem { Header = "Help", Items = { whatsNew, changelog } };
-        var setup = new MenuItem { Header = "Run first-time setup..." };
-        setup.Click += (_, _) => OpenSetup();
-        var backup = new MenuItem { Header = "Back up the database" };
-        backup.Click += async (_, _) => await _host.BackupAsync().ConfigureAwait(true);
-        var share = new MenuItem { Header = "Share a server file for friends..." };
-        share.Click += (_, _) => Tools.ShareServerFile();
-        var launcher = new MenuItem { Header = "Make a launcher for your players..." };
-        launcher.Click += (_, _) => Tools.MakeLauncher();
-        var channel = new MenuItem { Header = "Edit launcher news and updates..." };
-        channel.Click += (_, _) => Tools.EditLauncherChannel();
-        var publish = new MenuItem { Header = "Publish launcher update" };
-        publish.Click += async (_, _) => await _host.PublishLauncherUpdateAsync().ConfigureAwait(true);
-        var launcherDrawer = new MenuItem { Header = "Launcher", Items = { launcher, channel, publish } };
-        var checkUpdates = new MenuItem { Header = "Check for updates now" };
-        checkUpdates.Click += async (_, _) => await _host.Updater.CheckAsync(manual: true).ConfigureAwait(true);
-        var updateSettings = new MenuItem { Header = "Update settings..." };
-        updateSettings.Click += (_, _) => Tools.EditUpdateSettings();
-        var updatesDrawer = new MenuItem { Header = "Updates", Items = { checkUpdates, updateSettings } };
-        var language = new MenuItem { Header = "Client language" };
-        foreach (var choice in Tools.Languages)
-        {
-            language.Items.Add(choice.Item);
-        }
-
-        var gameWindow = new MenuItem { Header = "Game window (Play)" };
-        foreach (var item in Tools.DisplayItems)
-        {
-            gameWindow.Items.Add(item);
-        }
-
-        var guildCoins = new MenuItem { Header = "Guild coins per win..." };
-        guildCoins.Click += (_, _) => Tools.EditGuildCoins();
-        var serverOptions = new MenuItem { Header = "Server options (Jump Up, bank limit)..." };
-        serverOptions.Click += (_, _) => Tools.EditServerOptions();
-        var characterSlots = new MenuItem { Header = "Character slots per account..." };
-        characterSlots.Click += (_, _) => Tools.EditCharacterSlots();
-        var folder = new MenuItem { Header = "Open the data folder" };
-        folder.Click += async (_, _) => await Tools.OpenDataFolderAsync().ConfigureAwait(true);
-        var splash = new MenuItem { Header = "Replay startup splash" };
-        splash.Click += (_, _) =>
-        {
-            var replay = new SplashWindow(_ => { });
-            replay.Bind(this, false);
-            replay.PlaceOverScreenCenter();
-            replay.Show();
-            replay.Aim();
-        };
-        var exit = new MenuItem { Header = "Exit tPoseidon" };
-        exit.Click += (_, _) => Exit();
-        var firstDivider = new Separator();
-        var lastDivider = new Separator();
-        _bubbleToggle.IsCheckedChanged += (_, _) => SetBubble(_bubbleToggle.IsChecked == true);
-        _bubbleToggle.IsChecked = _preferences.BubbleEnabled;
-        var contextMenu = new ContextMenu
-        {
-            Items =
-            {
-                setup,
-                backup,
-                share,
-                launcherDrawer,
-                updatesDrawer,
-                language,
-                gameWindow,
-                guildCoins,
-                characterSlots,
-                serverOptions,
-                folder,
-                helpDrawer,
-                firstDivider,
-                _reduce,
-                _showWhatsNew,
-                splash,
-                lastDivider,
-                exit,
-            },
-        };
-        _bubbleCovered.AddRange([logs, security, backup, share, folder, firstDivider, lastDivider, exit]);
-        contextMenu.Opening += (_, _) =>
-        {
-            backup.IsEnabled = _host.IsSetUp;
-            share.IsEnabled = _host.IsSetUp;
-            launcher.IsEnabled = _host.IsSetUp;
-            channel.IsEnabled = _host.IsSetUp;
-            publish.IsEnabled = _host.IsSetUp;
-            updatesDrawer.IsEnabled = _host.IsSetUp;
-            guildCoins.IsEnabled = _host.IsSetUp;
-            characterSlots.IsEnabled = _host.IsSetUp;
-            serverOptions.IsEnabled = _host.IsSetUp;
-            shops.IsEnabled = _host.IsSetUp;
-            language.IsEnabled = _host.IsSetUp;
-            Tools.MarkLanguages();
-            gameWindow.IsEnabled = _host.IsSetUp;
-            Tools.MarkDisplays();
-            splash.IsEnabled = !_motion.Reduced;
-        };
-        menu.ContextMenu = contextMenu;
-        menu.Click += (_, _) => contextMenu.Open(menu);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
         right.Children.Add(startAll);
         right.Children.Add(stopAll);
         right.Children.Add(restartAll);
-        var divider = new Border { Width = 1, Height = 16, Margin = new Thickness(4, 0), Background = Tokens.BorderSubtle };
-        right.Children.Add(divider);
-        right.Children.Add(_client);
-        right.Children.Add(_playAccount);
-        right.Children.Add(logs);
-        right.Children.Add(security);
-        right.Children.Add(gameMaster);
-        right.Children.Add(shops);
-        right.Children.Add(_bubbleToggle);
-        right.Children.Add(menu);
-        _toolbar = right;
-        foreach (var labelled in new ContentControl[] { _client, logs, security, gameMaster, shops, _bubbleToggle })
+        right.Children.Add(new Border { Width = 1, Height = 16, Margin = new Thickness(4, 0), Background = Tokens.BorderSubtle });
+        var play = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+        play.Children.Add(_client);
+        play.Children.Add(_playArrow);
+        right.Children.Add(play);
+        right.Children.Add(new Border { Width = 1, Height = 16, Margin = new Thickness(4, 0), Background = Tokens.BorderSubtle });
+        var labelled = new List<ContentControl>();
+        foreach (var group in Enum.GetValues<PanelGroup>())
         {
-            if (labelled.Content is StackPanel content)
+            var button = Tokens.ToolbarButton(PanelPages.Glyph(group), PanelPages.Title(group), PanelPages.Hint(group));
+            var target = group;
+            if (group == PanelGroup.Tools)
             {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                var content = (StackPanel)button.Content!;
+                button.Content = null;
+                line.Children.Add(content);
+                line.Children.Add(Chevron());
+                button.Content = line;
+                button.Click += (_, _) => (ToolsMenu = Tools.BuildToolsMenu()).Open(button);
+            }
+            else
+            {
+                button.Click += (_, _) => Tools.OpenGroup(target);
+            }
+
+            _groupButtons[group] = button;
+            right.Children.Add(button);
+            labelled.Add(button);
+        }
+
+        _languageButton = Tokens.ToolbarButton(Glyph.Language, LanguageShort, Loc.T(Str.MiscPagesLanguage));
+        Loc.Changed += ShowLanguage;
+        Closed += (_, _) => Loc.Changed -= ShowLanguage;
+        _languageButton.Click += (_, _) => BuildLanguageMenu().Open(_languageButton);
+        right.Children.Add(_languageButton);
+        _toolbar = right;
+        foreach (var item in labelled)
+        {
+            if (item.Content is StackPanel content)
+            {
+                _toolbarLabels.AddRange(content.Children.OfType<StackPanel>().SelectMany(inner => inner.Children.OfType<TextBlock>()));
                 _toolbarLabels.AddRange(content.Children.OfType<TextBlock>());
             }
         }
@@ -393,16 +315,17 @@ public sealed class MainWindow : Window
         };
         _summary.FontSize = Tokens.FontSizeCaption;
         _summary.TextTrimming = TextTrimming.CharacterEllipsis;
+        _summary.TextWrapping = TextWrapping.NoWrap;
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 0 };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        titleRow.Children.Add(new TextBlock { Text = "tPoseidon", FontWeight = FontWeight.SemiBold, FontSize = 14 });
+        titleRow.Children.Add(new TextBlock { Text = Loc.T(Str.AskWindowTposeidon), FontWeight = FontWeight.SemiBold, FontSize = 14 });
         titleRow.Children.Add(new Border
         {
             Background = Tokens.AccentSoft,
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(6, 1),
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = "Original", FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = Tokens.Accent },
+            Child = new TextBlock { Text = Loc.T(Str.MainWindowOriginal), FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextPrimary },
         });
         titles.Children.Add(titleRow);
         titles.Children.Add(_summary);
@@ -423,7 +346,7 @@ public sealed class MainWindow : Window
     private static Border BuildColumnHeader()
     {
         var grid = new Grid { Margin = new Thickness(12, 0, 8, 0), Height = 24, ColumnDefinitions = new ColumnDefinitions(ColumnLayout) };
-        string[] labels = ["", "Service", "Port", "Status", "CPU", "Memory", ""];
+        string[] labels = ["", Loc.T(Str.MainWindowService), Loc.T(Str.MainWindowPort), Loc.T(Str.MainWindowStatus), "CPU", Loc.T(Str.MainWindowMemory), ""];
         for (var i = 0; i < labels.Length; i++)
         {
             var text = Tokens.Caption(labels[i]);
@@ -439,7 +362,6 @@ public sealed class MainWindow : Window
     private Avalonia.Controls.Panel BuildList()
     {
         var area = new Avalonia.Controls.Panel();
-        area.Children.Add(new SeaHost(new ListSeaHandler(), _motion));
         area.Children.Add(new ScrollViewer { Content = _rowStack, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto });
         _toast.PointerPressed += (_, _) => _toast.Hide();
         area.Children.Add(_toast);
@@ -448,17 +370,38 @@ public sealed class MainWindow : Window
         return area;
     }
 
+    private static Button StripButton(string text, string tip)
+    {
+        var button = new Button { Content = text, FontSize = Tokens.FontSizeCaption, Padding = new Thickness(8, 0), Height = 20, MinHeight = 0, VerticalContentAlignment = VerticalAlignment.Center };
+        button.Classes.Add("secondary");
+        ToolTip.SetTip(button, tip);
+        return button;
+    }
+
+    public IReadOnlyList<Button> StripButtons => _stripButtons;
+
+    private Button[] _stripButtons = [];
+
     private Border BuildActivity()
     {
-        var title = Tokens.Caption("Recent activity");
+        var title = Tokens.Caption(Loc.T(Str.MainWindowRecentActivity));
         title.FontWeight = FontWeight.SemiBold;
-        title.Foreground = Tokens.TextMuted;
-        var open = new Button { Content = "Open logs", FontSize = Tokens.FontSizeCaption, Padding = new Thickness(6, 0), Height = 20, MinHeight = 0, Foreground = Tokens.Accent };
-        open.Classes.Add("flat");
-        open.Click += (_, _) => LogWindow.Open(null);
-        DockPanel.SetDock(open, Dock.Right);
+        title.Foreground = Tokens.OnNavyPanel;
+        var logs = StripButton(Loc.T(Str.MainWindowLogs), Loc.T(Str.MainWindowShowOrHideTheLog));
+        logs.Click += (_, _) => LogWindow.Toggle();
+        var backup = StripButton(Loc.T(Str.MainWindowBackUp), Loc.T(Str.BubbleModelBackUpTheDatabase));
+        backup.Click += async (_, _) => await _host.BackupAsync().ConfigureAwait(true);
+        var folder = StripButton(Loc.T(Str.MainWindowDataFolder), Loc.T(Str.MainWindowOpenTheDataFolder));
+        folder.Click += async (_, _) => await Tools.OpenDataFolderAsync().ConfigureAwait(true);
+        _bubbleCovered.AddRange([logs, backup]);
+        _stripButtons = [logs, backup, folder];
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        buttons.Children.Add(logs);
+        buttons.Children.Add(backup);
+        buttons.Children.Add(folder);
+        DockPanel.SetDock(buttons, Dock.Right);
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-        head.Children.Add(open);
+        head.Children.Add(buttons);
         head.Children.Add(title);
         var stack = new StackPanel { Spacing = 1 };
         stack.Children.Add(head);
@@ -469,7 +412,7 @@ public sealed class MainWindow : Window
 
         return new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#E61B1F26")),
+            Background = Tokens.NavyPanel,
             BorderBrush = Tokens.BorderSubtle,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(12, 6, 8, 6),
@@ -481,8 +424,20 @@ public sealed class MainWindow : Window
     {
         DockPanel.SetDock(_readout, Dock.Right);
         _statusLeft.TextTrimming = TextTrimming.CharacterEllipsis;
+        _gmLink.Classes.Add("flat");
+        _gmLink.FontSize = Tokens.FontSizeCaption;
+        _gmLink.Height = 20;
+        _gmLink.MinHeight = 0;
+        _gmLink.Padding = new Thickness(6, 0);
+        _gmLink.VerticalContentAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(_gmLink, Loc.T(Str.MainWindowTheGmLinkPlayersWorld));
+        _gmLink.Click += (_, _) => OnGmLinkClicked();
+        DockPanel.SetDock(_gmLink, Dock.Right);
+        Tools.GmChanged += ShowGmLink;
+        ShowGmLink();
         var dock = new DockPanel { LastChildFill = true };
         dock.Children.Add(_readout);
+        dock.Children.Add(_gmLink);
         dock.Children.Add(_statusLeft);
         return new Border
         {
@@ -494,48 +449,55 @@ public sealed class MainWindow : Window
         };
     }
 
+    public Button GmLinkButton => _gmLink;
+
+    private void ShowGmLink()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            _gmLink.Content = Tools.GmStatus;
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => _gmLink.Content = Tools.GmStatus);
+        }
+    }
+
+    private void OnGmLinkClicked()
+    {
+        if (Tools.Gm.Link.Connected)
+        {
+            Tools.Gm.Disconnect();
+        }
+        else
+        {
+            Tools.ConnectGm();
+        }
+    }
+
     private void ShowPlayAccount()
     {
         var name = _host.PlayAccountName;
-        _playAccount.IsVisible = _host.IsSetUp;
-        _playAccount.Content = new TextBlock
-        {
-            Text = name.Length == 0 ? "no account" : $"as {name}",
-            FontSize = Tokens.FontSizeCaption,
-            Foreground = name.Length == 0 ? Tokens.Warning : Tokens.TextSecondary,
-            MaxWidth = 140,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
+        _playArrow.IsVisible = _host.IsSetUp;
+        ToolTip.SetTip(_playArrow, name.Length == 0 ? Loc.T(Str.MainWindowNoPlayAccountIsChosen) : Loc.F(Str.MainWindowPlayingAsChangeTheAccount, name));
         FitToolbar();
     }
 
-    private static ToggleButton BubbleToggle()
+    private static Avalonia.Controls.Shapes.Path Chevron() => new()
     {
-        var icon = new Avalonia.Controls.Shapes.Ellipse
-        {
-            Width = BubbleIconSize,
-            Height = BubbleIconSize,
-            StrokeThickness = BubbleIconRim,
-            Stroke = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(Color.Parse("#C4B5FD"), 0), new GradientStop(Color.Parse("#7DD3FC"), 0.5), new GradientStop(Color.Parse("#5EEAD4"), 1) },
-            },
-            Fill = new RadialGradientBrush
-            {
-                GradientStops = { new GradientStop(Color.Parse("#00FFFFFF"), 0.55), new GradientStop(Color.Parse("#407DD3FC"), 1) },
-            },
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        content.Children.Add(icon);
-        content.Children.Add(new TextBlock { Text = "Bubble", VerticalAlignment = VerticalAlignment.Center });
-        var toggle = new ToggleButton { Content = content, Height = 26, MinHeight = 0, Padding = new Thickness(8, 0), VerticalContentAlignment = VerticalAlignment.Center };
-        toggle.Classes.Add("chip");
-        ToolTip.SetTip(toggle, BubbleToggleTip);
-        return toggle;
+        Data = Geometry.Parse("M2,4 L6,8 L10,4"),
+        Stroke = Tokens.TextPrimary,
+        StrokeThickness = 1.6,
+        StrokeLineCap = PenLineCap.Round,
+        StrokeJoin = PenLineJoin.Round,
+        Width = 12,
+        Height = 12,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private static Button PlayArrow()
+    {
+        return new Button { Content = Chevron(), Width = 18, Height = 22, MinHeight = 0, MinWidth = 0, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
     }
 
     private void ApplyBubbleMode()
@@ -548,19 +510,45 @@ public sealed class MainWindow : Window
         FitToolbar();
     }
 
+    public IReadOnlyList<bool> ToolbarLabelsVisible => _toolbarLabels.Select(label => label.IsVisible).ToList();
+
     public bool ToolbarLabelsShown => _toolbarLabels.TrueForAll(label => label.IsVisible);
 
     private void FitToolbar()
     {
-        var room = _headerRow.Bounds.Width - TitleRoom;
+        var room = _headerRow.Bounds.Width - Math.Clamp(EmblemRoom + SummaryWidth(), TitleRoom, WidestTitleRoom);
         if (room <= 0)
         {
             return;
         }
 
         SetToolbarLabels(true);
+        MeasureToolbar();
+        for (var i = _toolbarLabels.Count - 1; i >= 0 && _toolbar.DesiredSize.Width > room; i--)
+        {
+            _toolbarLabels[i].IsVisible = false;
+            MeasureToolbar();
+        }
+    }
+
+    private void MeasureToolbar()
+    {
+        foreach (var label in _toolbarLabels)
+        {
+            for (Visual? part = label; part is not null && part != _toolbar; part = part.GetVisualParent())
+            {
+                (part as Layoutable)?.InvalidateMeasure();
+            }
+        }
+
+        _toolbar.InvalidateMeasure();
         _toolbar.Measure(Size.Infinity);
-        SetToolbarLabels(_toolbar.DesiredSize.Width <= room);
+    }
+
+    private double SummaryWidth()
+    {
+        using var layout = new TextLayout(_summary.Text ?? string.Empty, new Typeface(_summary.FontFamily, _summary.FontStyle, _summary.FontWeight), _summary.FontSize, _summary.Foreground);
+        return layout.WidthIncludingTrailingWhitespace;
     }
 
     private void SetToolbarLabels(bool shown)
@@ -573,27 +561,39 @@ public sealed class MainWindow : Window
 
     public void SetBubble(bool enabled)
     {
-        if (_preferences.BubbleEnabled == enabled && _bubbleToggle.IsChecked == enabled)
+        if (_preferences.BubbleEnabled == enabled)
         {
             return;
         }
 
         _preferences.BubbleEnabled = enabled;
         _preferences.TrySave();
-        _bubbleToggle.IsChecked = enabled;
         ApplyBubbleMode();
         BubbleModeChanged?.Invoke();
     }
 
-    private async Task PickPlayAccountAsync()
+    private async Task OpenPlayMenuAsync()
     {
-        var names = await _host.ListAccountsAsync().ConfigureAwait(true);
-        if (names.Count == 0)
+        var menu = new ContextMenu();
+        var account = new MenuItem { Header = Loc.T(Str.MainWindowPlayAs), IsEnabled = false };
+        var language = new MenuItem { Header = Loc.T(Str.MainWindowClientLanguage) };
+        foreach (var choice in Tools.BuildLanguageItems())
         {
-            return;
+            language.Items.Add(choice);
         }
 
-        var menu = new ContextMenu();
+        var window = new MenuItem { Header = Loc.T(Str.MainWindowGameWindow) };
+        foreach (var item in Tools.BuildDisplayItems())
+        {
+            window.Items.Add(item);
+        }
+
+        menu.Items.Add(account);
+        menu.Items.Add(language);
+        menu.Items.Add(window);
+        PlayMenu = menu;
+        menu.Open(_playArrow);
+        var names = await _host.ListAccountsAsync().ConfigureAwait(true);
         foreach (var name in names)
         {
             var item = new MenuItem
@@ -602,11 +602,47 @@ public sealed class MainWindow : Window
                 Icon = string.Equals(name, _host.PlayAccountName, StringComparison.Ordinal) ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null,
             };
             item.Click += async (_, _) => await _host.ChoosePlayAccountAsync(name).ConfigureAwait(true);
+            account.Items.Add(item);
+        }
+
+        account.IsEnabled = names.Count > 0;
+    }
+
+    public ContextMenu? PlayMenu { get; private set; }
+
+    public ContextMenu? ToolsMenu { get; private set; }
+
+    public Button LanguageButton => _languageButton;
+
+    private static string LanguageShort => Loc.Language[..2].ToUpperInvariant();
+
+    private void ShowLanguage()
+    {
+        if (_languageButton.Content is StackPanel content && content.Children.OfType<TextBlock>().LastOrDefault() is { } text)
+        {
+            text.Text = LanguageShort;
+        }
+    }
+
+    public ContextMenu BuildLanguageMenu()
+    {
+        var saved = Preferences.Language is { } code && Loc.IsKnown(code) ? Loc.Info(code).Code : null;
+        var menu = new ContextMenu();
+        foreach (var (label, value) in Loc.Languages.Select(language => (language.NativeName, (string?)language.Code)).Append((Loc.T(Str.MiscPagesLanguageAutomatic), null)))
+        {
+            var item = new MenuItem { Header = label, Icon = saved == value ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null };
+            item.Click += (_, _) => SetLanguage(value);
             menu.Items.Add(item);
         }
 
-        menu.Open(_playAccount);
+        return menu;
     }
+
+    public Button PlayArrowButton => _playArrow;
+
+    public Button PlayButton => _client;
+
+    public IReadOnlyDictionary<PanelGroup, Button> GroupButtons => _groupButtons;
 
     private void RebuildRows()
     {
@@ -619,7 +655,7 @@ public sealed class MainWindow : Window
             _rowStack.Children.Add(row);
         }
 
-        LogWindow.Sources = ["All", .. _host.Services.Select(service => service.Name), LogHub.PanelSource];
+        LogWindow.Sources = [Loc.T(Str.LogWindowAll), .. _host.Services.Select(service => service.Name), LogHub.PanelSource];
         _client.IsEnabled = _host.IsSetUp;
         OnRowsChanged();
     }
@@ -639,25 +675,26 @@ public sealed class MainWindow : Window
         var services = _host.Services;
         var running = services.Count(service => service.Status == ServerStatus.Running);
         var crashed = services.FirstOrDefault(service => service.Status == ServerStatus.Crashed);
-        var state = !_host.IsSetUp ? "Not set up yet"
-            : crashed is not null ? $"{crashed.Name} {(crashed.IsDatabase ? "is not reachable" : "crashed")}"
-            : running == services.Count ? $"All {services.Count} services up"
-            : running == 0 ? "All services stopped"
-            : $"{running} of {services.Count} services up";
-        _summary.Text = $"v{ServerStartup.CurrentVersion}  ·  {state}";
+        var state = !_host.IsSetUp ? Loc.T(Str.BubbleWindowNotSetUpYet)
+            : crashed is not null ? $"{crashed.Name} {(crashed.IsDatabase ? Loc.T(Str.MainWindowIsNotReachable) : Loc.T(Str.MainWindowCrashed))}"
+            : running == services.Count ? Loc.F(Str.MainWindowAllServicesUp, services.Count)
+            : running == 0 ? Loc.T(Str.MainWindowAllServicesStopped)
+            : Loc.F(Str.MainWindowOfServicesUp, running, services.Count);
+        var summary = $"v{ServerStartup.CurrentVersion}  ·  {state}";
+        var changed = summary != _summary.Text;
+        _summary.Text = summary;
         _summary.Foreground = crashed is not null ? Tokens.Danger : running == services.Count ? Tokens.Success : Tokens.TextSecondary;
-        _statusLeft.Text = $"{running} of {services.Count} running  ·  data folder {ShortPath(_host.Paths.Root)}";
+        _statusLeft.Text = Loc.F(Str.MainWindowOfRunningDataFolder, running, services.Count, ShortPath(_host.Paths.Root));
+        if (changed)
+        {
+            FitToolbar();
+        }
     }
 
     private void OnClock()
     {
         var sample = _meter.Sample();
-        var motion = _motion.Reduced ? "reduced" : _motion.Ambient ? $"{sample.Fps:0} fps" : "paused";
-        _readout.Text = $"CPU {sample.CpuMachinePercent:0.0} %  ·  RAM {sample.WorkingSetMb:0} MB  ·  {motion}";
-        foreach (var row in _rows)
-        {
-            row.Refresh(ServiceTransition.Refreshed);
-        }
+        _readout.Text = Loc.F(Str.MainWindowCpuRamMb, sample.CpuMachinePercent, sample.WorkingSetMb);
     }
 
     private void RefreshActivity()
@@ -675,7 +712,7 @@ public sealed class MainWindow : Window
 
             var line = lines[index];
             box.Text = $"{line.Time:HH:mm:ss}  {line.Server,-9}{LogHub.HidePaths(line.Message)}";
-            box.Foreground = line.Level switch { LogLevel.Error => Tokens.Danger, LogLevel.Warn => Tokens.Warning, _ => Tokens.TextSecondary };
+            box.Foreground = line.Level switch { LogLevel.Error => Tokens.NavyError, LogLevel.Warn => Tokens.NavyWarn, _ => Tokens.NavyInfo };
         }
     }
 
@@ -686,13 +723,20 @@ public sealed class MainWindow : Window
         _toastTimer = DispatcherTimer.RunOnce(_toast.Hide, ToastLength);
     }
 
-    private void SetShowWhatsNew(bool show)
+    public void SetShowWhatsNew(bool show)
     {
         _preferences.ShowWhatsNew = show;
         _preferences.TrySave();
     }
 
-    private void SetReduced(bool reduced)
+    public void SetLanguage(string? code)
+    {
+        _preferences.Language = code;
+        _preferences.TrySave();
+        Loc.SetLanguage(Loc.Resolve(code));
+    }
+
+    public void SetReduced(bool reduced)
     {
         _motion.SetReduced(reduced);
         _preferences.ReduceAnimations = reduced;
@@ -802,28 +846,24 @@ public sealed class MainWindow : Window
     }
 }
 
-public sealed record MeterSample(double CpuMachinePercent, double CpuCorePercent, double WorkingSetMb, double PrivateMb, double Fps);
+public sealed record MeterSample(double CpuMachinePercent, double CpuCorePercent, double WorkingSetMb, double PrivateMb);
 
 public sealed class ResourceMeter
 {
     private readonly Process _process = Process.GetCurrentProcess();
     private TimeSpan _lastCpu;
     private long _lastStamp;
-    private int _lastFrames;
 
     public MeterSample Sample()
     {
-        _process.Refresh();
+        var memory = ProcessMemory.Of(_process);
         var cpu = _process.TotalProcessorTime;
         var stamp = Stopwatch.GetTimestamp();
-        var frames = HeaderSeaHandler.Frames;
         var elapsed = _lastStamp == 0 ? 0 : (stamp - _lastStamp) / (double)Stopwatch.Frequency;
         var core = elapsed > 0 ? (cpu - _lastCpu).TotalSeconds / elapsed * 100 : 0;
-        var fps = elapsed > 0 ? (frames - _lastFrames) / elapsed : 0;
         _lastCpu = cpu;
         _lastStamp = stamp;
-        _lastFrames = frames;
-        return new MeterSample(core / Environment.ProcessorCount, core, _process.WorkingSet64 / 1048576.0, _process.PrivateMemorySize64 / 1048576.0, fps);
+        return new MeterSample(core / Environment.ProcessorCount, core, memory.WorkingSet / 1048576.0, memory.Private / 1048576.0);
     }
 }
 
@@ -832,7 +872,7 @@ public sealed class ServiceRow : Border
     private const double CpuBarWidth = 80;
     private const double CpuBarFull = 25;
 
-    private readonly SeaHost _shell;
+    private readonly StatusGem _gem;
     private readonly TextBlock _state = Tokens.Caption();
     private readonly TextBlock _port = Tokens.Caption();
     private readonly TextBlock _cpuText = Tokens.Caption();
@@ -852,16 +892,16 @@ public sealed class ServiceRow : Border
         BorderBrush = Tokens.BorderSubtle;
         BorderThickness = new Thickness(0, 0, 0, 1);
 
-        _shell = new SeaHost(new ShellBadgeHandler(), motion) { Width = 30, Height = 30, Margin = new Thickness(-6, 0, -2, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        _gem = new StatusGem(motion) { Margin = new Thickness(0, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock { Text = service.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         ToolTip.SetTip(title, service.Title);
         _state.TextTrimming = TextTrimming.CharacterEllipsis;
 
-        _toggle = Tokens.IconButton(Glyph.Play, "Start", Tokens.Accent);
+        _toggle = Tokens.IconButton(Glyph.Play, Loc.T(Str.MainWindowStart), Tokens.Accent);
         _toggle.Click += async (_, _) => await ToggleAsync().ConfigureAwait(true);
-        var restart = Tokens.IconButton(Glyph.Restart, "Restart");
+        var restart = Tokens.IconButton(Glyph.Restart, Loc.T(Str.MainWindowRestart));
         restart.Click += async (_, _) => await _host.RestartAsync(Service).ConfigureAwait(true);
-        var log = Tokens.IconButton(Glyph.Log, "Open the log window for this server");
+        var log = Tokens.IconButton(Glyph.Log, Loc.T(Str.MainWindowOpenTheLogWindowFor));
         log.Click += (_, _) => openLog(service.Name);
         _hoverActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Opacity = 0, Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(140) }] };
         _hoverActions.Children.Add(restart);
@@ -873,7 +913,7 @@ public sealed class ServiceRow : Border
         {
             restart.IsVisible = false;
             _toggle.IsVisible = false;
-            ToolTip.SetTip(log, "Open the log window for the database checks");
+            ToolTip.SetTip(log, Loc.T(Str.MainWindowOpenTheLogWindowFor2));
         }
 
         var cpu = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
@@ -882,7 +922,7 @@ public sealed class ServiceRow : Border
         cpu.Children.Add(cpuTrack);
 
         var grid = new Grid { Margin = new Thickness(12, 0, 8, 0), ColumnDefinitions = new ColumnDefinitions(MainWindow.ColumnLayout) };
-        Place(grid, _shell, 0);
+        Place(grid, _gem, 0);
         Place(grid, title, 1);
         Place(grid, _port, 2);
         Place(grid, _state, 3);
@@ -913,7 +953,7 @@ public sealed class ServiceRow : Border
         if (ripple || shake || service.Status != _shownStatus)
         {
             _shownStatus = service.Status;
-            _shell.Send(new BadgeState(service.Status, ripple, shake));
+            _gem.Set(service.Status, ripple, shake);
         }
 
         _port.Text = service.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -923,13 +963,13 @@ public sealed class ServiceRow : Border
         _cpuText.Text = measured ? $"{service.Cpu:0.0} %" : "—";
         _cpuText.Foreground = measured ? Tokens.TextPrimary : Tokens.TextMuted;
         _cpuFill.Width = measured ? Math.Max(2, CpuBarWidth * Math.Min(1, service.Cpu / CpuBarFull)) : 0;
-        _ramText.Text = measured ? $"{service.RamMb:0} MB" : "—";
+        _ramText.Text = measured ? Loc.F(Str.MainWindowMb, service.RamMb) : "—";
         _ramText.Foreground = measured ? Tokens.TextPrimary : Tokens.TextMuted;
         var stoppable = service.Status is ServerStatus.Running or ServerStatus.Starting;
         var glyph = (GlyphView)_toggle.Content!;
         glyph.Symbol = stoppable ? Glyph.Stop : Glyph.Play;
         glyph.Foreground = stoppable ? Tokens.Danger : Tokens.Accent;
-        ToolTip.SetTip(_toggle, stoppable ? "Stop" : "Start");
+        ToolTip.SetTip(_toggle, stoppable ? Loc.T(Str.MainWindowStop) : Loc.T(Str.MainWindowStart));
         _toggle.IsEnabled = _host.IsSetUp && !service.Busy;
     }
 
@@ -949,23 +989,23 @@ public sealed class ServiceRow : Border
     {
         if (!_host.IsSetUp)
         {
-            return ("Not set up", Tokens.TextMuted);
+            return (Loc.T(Str.MainWindowNotSetUp), Tokens.TextMuted);
         }
 
         if (service.Busy && service.StopRequested && service.Status == ServerStatus.Running)
         {
-            return ("Stopping...", Tokens.TextSecondary);
+            return (Loc.T(Str.MainWindowStopping), Tokens.TextSecondary);
         }
 
         return service.Status switch
         {
-            ServerStatus.Running when service.IsDatabase => (service.Detail ?? "Reachable", Tokens.Success),
-            ServerStatus.Running => (service.StartedUtc is { } started ? $"Up {FormatUptime(DateTime.UtcNow - started)}" : "Up", Tokens.Success),
-            ServerStatus.Starting => ("Starting...", Tokens.Accent),
-            ServerStatus.Crashed when service.IsDatabase => ("Not reachable", Tokens.Danger),
-            ServerStatus.Crashed => ("Crashed", Tokens.Danger),
-            _ when service.IsDatabase => (service.Detail is null ? "Checking..." : "Not reachable", Tokens.TextMuted),
-            _ => ("Stopped", Tokens.TextMuted),
+            ServerStatus.Running when service.IsDatabase => (service.Detail ?? Loc.T(Str.MainWindowReachable), Tokens.Success),
+            ServerStatus.Running => (service.StartedUtc is { } started ? Loc.F(Str.MainWindowUp, FormatUptime(DateTime.UtcNow - started)) : Loc.T(Str.MainWindowUp2), Tokens.Success),
+            ServerStatus.Starting => (Loc.T(Str.MainWindowStarting), Tokens.Accent),
+            ServerStatus.Crashed when service.IsDatabase => (Loc.T(Str.MainWindowNotReachable), Tokens.Danger),
+            ServerStatus.Crashed => (Loc.T(Str.MainWindowCrashed), Tokens.Danger),
+            _ when service.IsDatabase => (service.Detail is null ? Loc.T(Str.MainWindowChecking) : Loc.T(Str.MainWindowNotReachable), Tokens.TextMuted),
+            _ => (Loc.T(Str.MainWindowStopped), Tokens.TextMuted),
         };
     }
 
@@ -976,5 +1016,5 @@ public sealed class ServiceRow : Border
     }
 
     private static string FormatUptime(TimeSpan span) =>
-        span.TotalHours >= 1 ? $"{(int)span.TotalHours}h {span.Minutes:00}m" : span.TotalMinutes >= 1 ? $"{span.Minutes}m {span.Seconds:00}s" : $"{Math.Max(0, span.Seconds)}s";
+        span.TotalHours >= 1 ? Loc.F(Str.MainWindowHM, (int)span.TotalHours, span.Minutes) : span.TotalMinutes >= 1 ? Loc.F(Str.MainWindowMS, span.Minutes, span.Seconds) : $"{Math.Max(0, span.Seconds)}s";
 }

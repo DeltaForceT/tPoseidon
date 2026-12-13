@@ -21,7 +21,7 @@ public sealed class MasterCashBox
     {
         var reply = await CallAsync(charUid, InterServerOpcode.IcmdPsgRetrieveItem, InterServerOpcode.IcmdPsgRetrieveItemAckOk,
             InterServerOpcode.IcmdPsgRetrieveItemAckCancel, CashBoxMessages.EncodeList(accountId), ct).ConfigureAwait(false);
-        return reply is { Ok: true } ok ? CashBoxMessages.DecodeRows(ok.Body) : null;
+        return reply is { Ok: true } ok ? CashBoxMessages.DecodeRows(charUid, ok.Body) : null;
     }
 
     public async Task<ChargedItemMoveResult> MoveAsync(ChargedItemMove move, CancellationToken ct)

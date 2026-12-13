@@ -3,7 +3,7 @@ using tPoseidon.Core.Net;
 
 namespace tPoseidon.Core.InterServer;
 
-public sealed record GuardianOrderChange(ulong GuardianUid, int SkillId, byte Slot, bool Remove);
+public sealed record GuardianOrderChange(ulong GuardianUid, GuardianSkill Skill, bool Remove);
 
 public sealed record GuardianStatusUpdate(ulong GuardianUid, short Level, int SkillPoint, IReadOnlyList<short> StatPoints);
 
@@ -60,18 +60,9 @@ public static class GuardianMessages
         return new GuardianLogin(awakened, slotMax, guardians, ReadOptionalState(ref r));
     }
 
-    public static byte[] EncodeState(GuardianState? state)
-    {
-        var w = new PacketWriter(128);
-        WriteOptionalState(w, state);
-        return w.ToArray();
-    }
+    public static byte[] EncodeState(GuardianState state) => GuardianEquipBlock.Encode(state);
 
-    public static GuardianState? DecodeState(ReadOnlySpan<byte> body)
-    {
-        var r = new PacketReader(body);
-        return ReadOptionalState(ref r);
-    }
+    public static GuardianState? DecodeState(ReadOnlySpan<byte> body) => GuardianEquipBlock.Decode(body);
 
     public static byte[] EncodeRename(GuardianRename rename)
     {
@@ -149,34 +140,79 @@ public static class GuardianMessages
     public static byte[] EncodeCardSave(GuardianCardSave save)
     {
         ArgumentNullException.ThrowIfNull(save);
-        var w = new PacketWriter(32 + save.Cards.Count * 9);
+        var w = new PacketWriter(32 + save.Cards.Count * 12);
         w.WriteUInt64(save.GuardianUid);
-        w.WriteInt32(save.SkillPoint);
-        w.WriteInt32(save.UpdateCount);
-        w.WriteByte((byte)save.Cards.Count);
-        foreach (var card in save.Cards)
-        {
-            w.WriteInt32(card.SkillId);
-            w.WriteByte(card.FType);
-            w.WriteInt16(card.Level);
-            w.WriteByte(card.Slot);
-        }
-        w.WriteBytes(EquipStatusUpgradeMessages.EncodeRequest(save.Items));
+        w.WriteUInt32((uint)save.SkillPoint);
+        w.WriteUInt32((uint)save.UpdateCount);
+        w.WriteNulTerminated(string.Join("||", save.Cards.Select(card => $"{card.FType}|{card.SkillId}|{card.Level}|{card.Slot}")), System.Text.Encoding.ASCII);
+        WriteCardInfos(w, save.Items.Items);
         return w.ToArray();
     }
 
-    public static GuardianCardSave DecodeCardSave(ReadOnlySpan<byte> body)
+    public static GuardianCardSave DecodeCardSave(ulong charUid, ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
         var guardianUid = r.ReadUInt64();
-        var skillPoint = r.ReadInt32();
-        var updateCount = r.ReadInt32();
-        var cards = new GuardianSkill[r.ReadByte()];
-        for (var i = 0; i < cards.Length; i++)
+        var skillPoint = checked((int)r.ReadUInt32());
+        var updateCount = checked((int)r.ReadUInt32());
+        var list = r.ReadNulTerminated(System.Text.Encoding.ASCII);
+        var cards = new List<GuardianSkill>();
+        foreach (var entry in list.Split("||", StringSplitOptions.RemoveEmptyEntries))
         {
-            cards[i] = new GuardianSkill(r.ReadInt32(), GuardianSkillType.Card, r.ReadByte(), r.ReadInt16(), r.ReadByte());
+            var fields = entry.Split('|');
+            if (fields.Length != 4) throw new InvalidDataException($"card slot entry '{entry}' does not have four fields");
+            cards.Add(new GuardianSkill(int.Parse(fields[1]), GuardianSkillType.Card, byte.Parse(fields[0]), short.Parse(fields[2]), byte.Parse(fields[3])));
         }
-        return new GuardianCardSave(guardianUid, skillPoint, updateCount, cards, EquipStatusUpgradeMessages.DecodeRequest(body[r.Position..]));
+        var items = ReadCardInfos(ref r);
+        return new GuardianCardSave(guardianUid, skillPoint, updateCount, cards,
+            new EquipStatusUpgrade(charUid, 0, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, items));
+    }
+
+    public static byte[] EncodeCardAnswer(IReadOnlyList<EquipUpgradeItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var w = new PacketWriter(1 + items.Count * 24);
+        WriteCardInfos(w, items);
+        return w.ToArray();
+    }
+
+    public static IReadOnlyList<EquipUpgradeItem> DecodeCardAnswer(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        return ReadCardInfos(ref r);
+    }
+
+    private static void WriteCardInfos(PacketWriter w, IReadOnlyList<EquipUpgradeItem> items)
+    {
+        w.WriteByte((byte)items.Count);
+        foreach (var item in items)
+        {
+            var op = item.Action switch
+            {
+                EquipUpgradeAction.Update => MasterItemOp.Update,
+                EquipUpgradeAction.Delete => MasterItemOp.Delete,
+                _ => throw new ArgumentException("a card save changes or removes bag items and never creates one", nameof(items)),
+            };
+            new MasterItemInfo(op, item.ItemClass, checked((uint)item.ItemIndex), item.ItemUid, item.Count, (byte)item.RefineType, item.RefineLevel, item.RefineState, item.Slot).WriteTo(w);
+        }
+    }
+
+    private static List<EquipUpgradeItem> ReadCardInfos(ref PacketReader r)
+    {
+        var count = r.ReadByte();
+        var items = new List<EquipUpgradeItem>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var info = MasterItemInfo.ReadFrom(ref r);
+            var action = info.Op switch
+            {
+                MasterItemOp.Update => EquipUpgradeAction.Update,
+                MasterItemOp.Delete => EquipUpgradeAction.Delete,
+                _ => throw new InvalidDataException($"a card save carries update or delete records, not op {(byte)info.Op}"),
+            };
+            items.Add(new EquipUpgradeItem(action, info.ItemUid, checked((int)info.ItemIndex), info.ItemClass, info.ItemAttr, info.ItemSlot, info.RefineType, info.RefineLevel, info.RefineState));
+        }
+        return items;
     }
 
     public static byte[] EncodeUid(ulong guardianUid)
@@ -188,13 +224,23 @@ public static class GuardianMessages
 
     public static ulong DecodeUid(ReadOnlySpan<byte> body) => new PacketReader(body).ReadUInt64();
 
+    public const int SkillRecordSize = 9;
+    public const int StatPointCount = 12;
+
+    public static byte[] EncodeSkillRecord(GuardianSkill skill)
+    {
+        ArgumentNullException.ThrowIfNull(skill);
+        var w = new PacketWriter(SkillRecordSize);
+        WriteSkillRecord(w, skill);
+        return w.ToArray();
+    }
+
     public static byte[] EncodeOrder(GuardianOrderChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var w = new PacketWriter(16);
+        var w = new PacketWriter(sizeof(ulong) + SkillRecordSize + 1);
         w.WriteUInt64(change.GuardianUid);
-        w.WriteInt32(change.SkillId);
-        w.WriteByte(change.Slot);
+        WriteSkillRecord(w, change.Skill);
         w.WriteByte(change.Remove ? (byte)1 : (byte)0);
         return w.ToArray();
     }
@@ -202,46 +248,78 @@ public static class GuardianMessages
     public static GuardianOrderChange DecodeOrder(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        return new GuardianOrderChange(r.ReadUInt64(), r.ReadInt32(), r.ReadByte(), r.ReadByte() != 0);
+        var guardianUid = r.ReadUInt64();
+        var skill = ReadSkillRecord(ref r);
+        return new GuardianOrderChange(guardianUid, skill, r.ReadByte() != 0);
     }
 
-    public static byte[] EncodeStatus(GuardianStatusUpdate update)
+    public static byte[] EncodeOrderAck(GuardianOrderChange change)
     {
-        ArgumentNullException.ThrowIfNull(update);
-        var w = new PacketWriter(40);
-        w.WriteUInt64(update.GuardianUid);
-        w.WriteInt16(update.Level);
-        w.WriteInt32(update.SkillPoint);
-        w.WriteByte((byte)update.StatPoints.Count);
-        foreach (var point in update.StatPoints) w.WriteInt16(point);
+        ArgumentNullException.ThrowIfNull(change);
+        var w = new PacketWriter(SkillRecordSize + 1);
+        WriteSkillRecord(w, change.Skill);
+        w.WriteByte(change.Remove ? (byte)1 : (byte)0);
         return w.ToArray();
     }
 
-    public static GuardianStatusUpdate DecodeStatus(ReadOnlySpan<byte> body)
-    {
-        var r = new PacketReader(body);
-        var uid = r.ReadUInt64();
-        var level = r.ReadInt16();
-        var skillPoint = r.ReadInt32();
-        var points = new short[r.ReadByte()];
-        for (var i = 0; i < points.Length; i++) points[i] = r.ReadInt16();
-        return new GuardianStatusUpdate(uid, level, skillPoint, points);
-    }
-
-    public static byte[] EncodeStateUpdate(GuardianStateUpdate update)
+    public static byte[] EncodeStatus(ulong characterId, GuardianStatusUpdate update)
     {
         ArgumentNullException.ThrowIfNull(update);
-        var w = new PacketWriter(16);
+        var w = new PacketWriter(8 + 8 + 2 + 1 + StatPointCount * sizeof(short));
+        w.WriteUInt64(characterId);
+        w.WriteUInt64(update.GuardianUid);
+        w.WriteInt16(update.Level);
+        w.WriteByte((byte)Math.Clamp(update.SkillPoint, 0, byte.MaxValue));
+        for (var i = 0; i < StatPointCount; i++) w.WriteInt16(i < update.StatPoints.Count ? update.StatPoints[i] : (short)0);
+        return w.ToArray();
+    }
+
+    public static (ulong CharacterId, GuardianStatusUpdate Update) DecodeStatus(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        var characterId = r.ReadUInt64();
+        var uid = r.ReadUInt64();
+        var level = r.ReadInt16();
+        var skillPoint = r.ReadByte();
+        var points = new short[StatPointCount];
+        for (var i = 0; i < points.Length; i++) points[i] = r.ReadInt16();
+        return (characterId, new GuardianStatusUpdate(uid, level, skillPoint, points));
+    }
+
+    public static byte[] EncodeStateUpdate(ulong characterId, GuardianStateUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        var w = new PacketWriter(24);
+        w.WriteUInt64(characterId);
         w.WriteUInt64(update.GuardianUid);
         w.WriteInt32(update.Exp);
         w.WriteInt32(update.Gauge);
         return w.ToArray();
     }
 
-    public static GuardianStateUpdate DecodeStateUpdate(ReadOnlySpan<byte> body)
+    public static (ulong CharacterId, GuardianStateUpdate Update) DecodeStateUpdate(ReadOnlySpan<byte> body)
     {
         var r = new PacketReader(body);
-        return new GuardianStateUpdate(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
+        var characterId = r.ReadUInt64();
+        return (characterId, new GuardianStateUpdate(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32()));
+    }
+
+    private static void WriteSkillRecord(PacketWriter w, GuardianSkill skill)
+    {
+        w.WriteInt32(skill.SkillId);
+        w.WriteByte((byte)skill.Type);
+        w.WriteByte(skill.FType);
+        w.WriteInt16(skill.Level);
+        w.WriteByte(skill.Slot);
+    }
+
+    private static GuardianSkill ReadSkillRecord(ref PacketReader r)
+    {
+        var skillId = r.ReadInt32();
+        var type = (GuardianSkillType)r.ReadByte();
+        var fType = r.ReadByte();
+        var level = r.ReadInt16();
+        return new GuardianSkill(skillId, type, fType, level, r.ReadByte());
     }
 
     private static void WriteOptionalState(PacketWriter w, GuardianState? state)

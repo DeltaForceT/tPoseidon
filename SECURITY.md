@@ -24,7 +24,7 @@ Plain gameplay exploits, like duplicating items or skipping a quest step, are no
 
 We'll reply within a week to say we got it. Then we'll tell you whether we could reproduce it and how we plan to fix it. When the fix ships we publish an advisory, with your name on it if you want.
 
-During the beta, only the latest release gets fixes, so please check you're on it before you report.
+Only the latest release gets fixes, so please check you're on it before you report.
 
 ## If you host a server
 

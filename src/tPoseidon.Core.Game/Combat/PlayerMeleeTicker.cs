@@ -74,8 +74,8 @@ public sealed class PlayerMeleeTicker
                 var elemental = ElementalAttack.Apply(
                     outcome.Damage,
                     attacker.ElementAttack ?? Array.Empty<int>(),
-                    element => Skills.SkillActions.ResistOf(definition, element) - monster.ResistLoss(element),
-                    definition.PhysicalR - monster.ResistLoss(Skills.SkillActions.NoElement));
+                    element => MonsterElements.ResistTotal(definition, monster, element),
+                    MonsterElements.ResistTotal(definition, monster, Skills.SkillActions.NoElement));
                 outcome = outcome with { Damage = elemental.Damage };
                 elementMask = elemental.ElementMask;
                 absorbed = elemental.Absorbed;

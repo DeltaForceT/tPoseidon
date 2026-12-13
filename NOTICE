@@ -1,6 +1,7 @@
 tPoseidon
 Copyright (c) 2026 the tPoseidon authors.
-Licensed under the tPoseidon Beta License; see LICENSE.
+Licensed under the GNU General Public License, version 3 or (at your option)
+any later version; see LICENSE.
 
 The game and its assets
 -----------------------
@@ -27,6 +28,14 @@ not bundled; server hosts install it themselves.
 - ZstdSharp.Port: MIT License, (c) Oleg Stepanischev.
 - System.Text.Encoding.CodePages: MIT License, (c) .NET Foundation and
   contributors.
+- Noto Sans KR, SC and JP subsets (panel only): SIL Open Font License 1.1,
+  (c) 2014-2021 Adobe and the Noto Project Authors. Used for Hangul, Hanzi
+  and Kana in the panel. The license text is OFL-notocjk.txt next to the
+  fonts in the panel assets.
+- Cinzel Decorative (panel only): SIL Open Font License 1.1, (c) 2012 Natanael
+  Gama.
+- Crimson Text (panel only): SIL Open Font License 1.1, (c) 2010 the Crimson
+  Text Project Authors.
 - SharpPcap (control panel only): MIT License, (c) the SharpPcap
   contributors.
 - PacketDotNet (control panel only): Mozilla Public License 2.0, (c) the

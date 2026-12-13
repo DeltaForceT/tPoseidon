@@ -13,7 +13,14 @@ internal readonly record struct PlayerAttackGate(bool DropsTarget, bool HoldsMov
     public static PlayerAttackGate Of(int condition, bool puzzleHeld, bool ownerAttackBlocked)
     {
         var movementHeld = MonsterSkills.BlocksMovement(condition);
-        return new PlayerAttackGate(puzzleHeld || (ownerAttackBlocked && movementHeld), movementHeld, MonsterSkills.BlocksNormalAttack(condition));
+        var drops = puzzleHeld || (ownerAttackBlocked && movementHeld);
+        return new PlayerAttackGate(drops, movementHeld, (ownerAttackBlocked && !drops) || MonsterSkills.BlocksNormalAttack(condition));
+    }
+
+    public static bool ShotHeld(int condition, bool puzzleHeld, bool ownerAttackBlocked)
+    {
+        var gate = Of(condition, puzzleHeld, ownerAttackBlocked);
+        return gate.DropsTarget || gate.SkipsSwing;
     }
 
     public static bool WalkStartRefused(int condition, bool puzzleHeld) =>

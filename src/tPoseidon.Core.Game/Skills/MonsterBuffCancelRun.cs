@@ -4,6 +4,10 @@ public readonly record struct BuffCancelEntry(int ActionId, long Damage);
 
 public sealed record BuffCancelRun(DateTimeOffset Due, ushort MapId, ushort MonsterId, ushort VictimId, IReadOnlyList<BuffCancelEntry> Entries, int IntervalMs)
 {
+    public tPoseidon.Core.Data.MonsterEntity? Caster { get; init; }
+
+    public tPoseidon.Core.Data.MonsterEntity? CasterFor(tPoseidon.Core.Data.MonsterEntity? held) => held ?? Caster;
+
     public static BuffCancelRun? Start(
         DateTimeOffset now, ushort mapId, ushort monsterId, ushort victimId, IReadOnlyList<int> actionIds,
         long power, long step, int bonusRange, int intervalMs, Random rng)

@@ -44,5 +44,5 @@ public sealed class ManifestTrust
     }
 
     private static PlayFailure Refuse(SignatureVerdict verdict) =>
-        new(PlayFailureReason.UpdatesNotTrusted, ManifestSignature.Describe(verdict), "Nothing was downloaded. Ask the server owner for a new launcher, and do not play on this server until you did.", null);
+        new(PlayFailureReason.UpdatesNotTrusted, ManifestSignature.Describe(verdict), Loc.T(LauncherStr.LauncherManifestTrustNothingWasDownloadedAskThe), null);
 }

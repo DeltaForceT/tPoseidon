@@ -60,7 +60,7 @@ public sealed partial class UpdateStager
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             UpdateWork.DeleteFolder(_work.Staging);
-            throw new HostingException($"The update was not installed: the package could not be unpacked ({ex.Message}).", "Nothing was changed.", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateStagerTheUpdateWasNotInstalled, ex.Message), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), ex);
         }
 
         File.Delete(packagePath);
@@ -82,13 +82,13 @@ public sealed partial class UpdateStager
 
             if (parts.Any(part => part is ".." or "." || part.Contains(':', StringComparison.Ordinal)) || Path.IsPathRooted(entryName))
             {
-                throw new InvalidDataException($"the package has an unsafe path ({entryName}).");
+                throw new InvalidDataException(Loc.F(HostStr.HostUpdateStagerUnsafePath, entryName));
             }
 
             top ??= parts[0];
             if (!string.Equals(top, parts[0], StringComparison.Ordinal))
             {
-                throw new InvalidDataException("the package has more than one top folder.");
+                throw new InvalidDataException(Loc.T(HostStr.HostUpdateStagerMoreThanOneTopFolder));
             }
 
             if (parts.Length == 1)
@@ -97,7 +97,7 @@ public sealed partial class UpdateStager
             }
 
             var full = Path.GetFullPath(Path.Combine(target, string.Join(Path.DirectorySeparatorChar, parts.Skip(1))));
-            return full.StartsWith(root, StringComparison.Ordinal) ? full : throw new InvalidDataException($"the package has an unsafe path ({entryName}).");
+            return full.StartsWith(root, StringComparison.Ordinal) ? full : throw new InvalidDataException(Loc.F(HostStr.HostUpdateStagerUnsafePath, entryName));
         }
 
         if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -153,7 +153,7 @@ public sealed partial class UpdateStager
 
             if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
             {
-                throw new InvalidDataException($"the package has an entry that is not a plain file ({entry.Name}).");
+                throw new InvalidDataException(Loc.F(HostStr.HostUpdateStagerNotAPlainFile, entry.Name));
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -170,7 +170,7 @@ public sealed partial class UpdateStager
         var program = Path.Combine(staging, "app", InstallPaths.Executable("tposeidon"));
         if (!File.Exists(program))
         {
-            throw new InvalidDataException("it has no app/tposeidon program.");
+            throw new InvalidDataException(Loc.T(HostStr.HostUpdateStagerNoProgram));
         }
     }
 
@@ -184,17 +184,17 @@ public sealed partial class UpdateStager
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength > limit)
             {
-                throw new HostingException($"The update was not installed: {url.Segments[^1]} is too large.", "Nothing was changed.", null);
+                throw new HostingException(Loc.F(HostStr.HostUpdateStagerTheUpdateWasNotInstalled2, url.Segments[^1]), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), null);
             }
 
             var content = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             return content.Length > limit
-                ? throw new HostingException($"The update was not installed: {url.Segments[^1]} is too large.", "Nothing was changed.", null)
+                ? throw new HostingException(Loc.F(HostStr.HostUpdateStagerTheUpdateWasNotInstalled2, url.Segments[^1]), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), null)
                 : content;
         }
         catch (HttpRequestException ex)
         {
-            throw new HostingException($"The update could not be downloaded: {ex.Message}", "Nothing was changed.", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateStagerTheUpdateCouldNotBe, ex.Message), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), ex);
         }
     }
 
@@ -209,7 +209,7 @@ public sealed partial class UpdateStager
             var total = response.Content.Headers.ContentLength ?? expectedSize;
             if (total > MaxPackageBytes)
             {
-                throw new HostingException("The update was not installed: the package is far larger than expected.", "Nothing was changed.", null);
+                throw new HostingException(Loc.T(HostStr.HostUpdateStagerTheUpdateWasNotInstalled3), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), null);
             }
 
             await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -223,7 +223,7 @@ public sealed partial class UpdateStager
                 done += read;
                 if (done > MaxPackageBytes)
                 {
-                    throw new HostingException("The update was not installed: the package is far larger than expected.", "Nothing was changed.", null);
+                    throw new HostingException(Loc.T(HostStr.HostUpdateStagerTheUpdateWasNotInstalled3), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), null);
                 }
 
                 if (total > 0)
@@ -234,7 +234,7 @@ public sealed partial class UpdateStager
         }
         catch (HttpRequestException ex)
         {
-            throw new HostingException($"The update could not be downloaded: {ex.Message}", "Nothing was changed.", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateStagerTheUpdateCouldNotBe, ex.Message), Loc.T(HostStr.HostReleaseVerifierNothingWasChanged), ex);
         }
     }
 }

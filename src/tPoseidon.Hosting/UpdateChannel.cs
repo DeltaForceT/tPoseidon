@@ -18,7 +18,7 @@ public static class UpdateChannel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not read the client folder {settings.ClientFolder}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotReadTheClient, settings.ClientFolder, ex.Message), ex);
         }
     }
 
@@ -39,7 +39,7 @@ public static class UpdateChannel
         ArgumentNullException.ThrowIfNull(settings);
         if (note is { Length: > PublishHistory.MaxNoteLength })
         {
-            throw new HostingException($"The note can be at most {PublishHistory.MaxNoteLength} characters.");
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelTheNoteCanBeAt, PublishHistory.MaxNoteLength));
         }
 
         Directory.CreateDirectory(Path.Combine(paths.Updates, ManifestBuilder.ClientFolder));
@@ -65,11 +65,11 @@ public static class UpdateChannel
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not publish the update folder {paths.Updates}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotPublishTheUpdate, paths.Updates, ex.Message), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new HostingException($"Could not publish the update folder {paths.Updates}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotPublishTheUpdate, paths.Updates, ex.Message), ex);
         }
 
         var record = PublishRecord.From(DateTimeOffset.UtcNow, note, manifest, changes);
@@ -86,28 +86,29 @@ public static class UpdateChannel
         }
         catch (InvalidDataException ex)
         {
-            throw new HostingException($"The launcher update information in {paths.Updates} is not valid: {ex.Message}", "Choose the launcher zip again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelTheLauncherUpdateInformationIn, paths.Updates, ex.Message), Loc.T(HostStr.HostUpdateChannelChooseTheLauncherZipAgain), ex);
         }
     }
 
     private static LauncherManifest Build(InstallPaths paths, HostSettings settings)
     {
         ClientGoodsStep.Refresh(paths, settings);
+        tPoseidon.Hosting.Content.ContentClientStep.Refresh(paths, settings);
         try
         {
             return ManifestBuilder.Build(paths.Updates, settings.Launch.WorldName, BuildIdentity.Current.Version);
         }
         catch (InvalidDataException ex)
         {
-            throw new HostingException($"The update folder {paths.Updates} cannot be published: {ex.Message}", "Fix the file named above and publish again.", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelTheUpdateFolderCannotBe, paths.Updates, ex.Message), Loc.T(HostStr.HostUpdateChannelFixTheFileNamedAbove), ex);
         }
         catch (IOException ex)
         {
-            throw new HostingException($"Could not read the update folder {paths.Updates}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotReadTheUpdate, paths.Updates, ex.Message), ex);
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new HostingException($"Could not read the update folder {paths.Updates}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotReadTheUpdate, paths.Updates, ex.Message), ex);
         }
     }
 
@@ -129,7 +130,7 @@ public static class UpdateChannel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new HostingException($"Could not read the published manifest {path}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostUpdateChannelCouldNotReadThePublished, path, ex.Message), ex);
         }
     }
 }

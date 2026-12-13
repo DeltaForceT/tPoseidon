@@ -30,16 +30,12 @@ public static class GmMembership
     public const string OffWord = "off";
     public const string ListWord = "list";
 
-    public static IReadOnlyList<string> Help { get; } = new[]
-    {
-        $"  {Name,-20} <account> {OnWord}|{OffWord}",
-        "                       Give an account the original's membership bonus (+20 percent walk, run and chase",
-        "                       speed, and the PC-room EXP and TM rates) or take it away. It starts at the next",
-        "                       login or zone change of the account's characters.",
-        $"                       tposeidon gm {Name} player1 {OnWord}",
-        $"  {Name,-20} {ListWord}",
-        "                       Show the member accounts.",
-    };
+    public static IReadOnlyList<string> Help => HelpText.Join(
+        [$"  {Name,-20} <account> {OnWord}|{OffWord}"],
+        HelpText.Lines(Loc.T(HostStr.HostGmMembershipHelp)),
+        [$"                       tposeidon gm {Name} player1 {OnWord}"],
+        [$"  {Name,-20} {ListWord}"],
+        HelpText.Lines(Loc.T(HostStr.HostGmMembershipListHelp)));
 
     public static GmOutcome Run(IMembershipStore book, IReadOnlyList<string> arguments)
     {
@@ -52,12 +48,12 @@ public static class GmMembership
 
         if (arguments.Count != 2 || !TryParseSwitch(arguments[1], out var member))
         {
-            throw new HostingException($"Usage: tposeidon gm {Name} <account> {OnWord}|{OffWord}  or  tposeidon gm {Name} {ListWord}");
+            throw new HostingException(Loc.F(HostStr.HostGmMembershipUsageTposeidonGmAccountOr, Name, OnWord, OffWord, Name, ListWord));
         }
 
         return book.SetMember(arguments[0], member)
-            ? new GmOutcome(GmOutcome.Done, new[] { $"Account '{arguments[0]}' is {(member ? "now" : "no longer")} a member; it applies at the next login or zone change." })
-            : new GmOutcome(GmOutcome.NotDone, new[] { $"There is no account named '{arguments[0]}'." }, Refused: true);
+            ? new GmOutcome(GmOutcome.Done, new[] { Loc.F(member ? HostStr.HostGmMembershipAccountIsAMemberIt : HostStr.HostGmMembershipAccountIsNoLongerAMember, arguments[0]) })
+            : new GmOutcome(GmOutcome.NotDone, new[] { Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, arguments[0]) }, Refused: true);
     }
 
     public static bool TryParseSwitch(string word, out bool member)
@@ -70,7 +66,7 @@ public static class GmMembership
     private static GmOutcome List(IMembershipStore book)
     {
         var members = book.Members();
-        var lines = new List<string> { members.Count == 0 ? "No account is a member." : "Member accounts:" };
+        var lines = new List<string> { members.Count == 0 ? Loc.T(HostStr.HostGmMembershipNoAccountIsAMember) : Loc.T(HostStr.HostGmMembershipMemberAccounts) };
         lines.AddRange(members.Select(name => $"  {name}"));
         return new GmOutcome(GmOutcome.Done, lines);
     }

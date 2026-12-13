@@ -57,6 +57,10 @@ public static class EquipMergeRules
         return chance;
     }
 
+    public static int Roll(Random rng) => KrRand.Scaled(rng, 0, RollRange);
+
+    public static int Between(Random rng, int low, int high) => high <= low ? low : KrRand.Below(rng, high - low) + low;
+
     public static bool Succeeds(int chance, int roll) => chance * (RollRange / MaxRatio) >= roll;
 
     public static long Cost(ItemParamEntry main)

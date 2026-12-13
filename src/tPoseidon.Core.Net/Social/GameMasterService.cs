@@ -387,6 +387,24 @@ public sealed class GameMasterService
         return SetLevel(receiver, level);
     }
 
+    public static GameMasterOutbox? SetTmLevel(ulong gameMaster, string name, ushort level, Func<string, ulong?> online)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(online);
+        if (level == 0) return null;
+        var outbox = new GameMasterOutbox();
+        if ((name.Length == 0 ? gameMaster : online(name)) is not { } receiver)
+        {
+            outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.SetTmLevelFail, new[] { (byte)GameMasterFrames.AckLevelNotOnline }));
+            outbox.Notes.Add($"set TM level {level} for '{name}' refused: not online");
+            return outbox;
+        }
+
+        outbox.Orders.Add(new PartyOrder(receiver, GameMasterFrames.OrderSetTmLevel, 0, GameMasterFrames.SetLevelOrder(receiver, level)));
+        outbox.Notes.Add($"set TM level {level} for 0x{receiver:X}");
+        return outbox;
+    }
+
     public static GameMasterOutbox? SetLevel(ulong receiver, ushort level)
     {
         if (level == 0) return null;
@@ -423,6 +441,7 @@ public sealed class GameMasterService
             GameMasterFrames.OrderCharInfo => (GameMasterFrames.CharInfoMissing, (byte)0, "character info"),
             GameMasterFrames.OrderLearnSkill => (GameMasterFrames.LearnSkillFail, (byte)GameMasterFrames.AckLearnNotOnline, "learn skill"),
             GameMasterFrames.OrderSetLevel => (GameMasterFrames.SetLevelFail, (byte)GameMasterFrames.AckLevelNotOnline, "set level"),
+            GameMasterFrames.OrderSetTmLevel => (GameMasterFrames.SetTmLevelFail, (byte)GameMasterFrames.AckLevelNotOnline, "set TM level"),
             GameMasterFrames.OrderSetFlight => (GameMasterFrames.FlyFail, (byte)GameMasterFrames.AckFlightNotInGame, "flying form"),
             _ => (default(ushort), (byte)0, string.Empty),
         };
@@ -527,6 +546,7 @@ public sealed class GameMasterService
             GameMasterFrames.ReportSummonNpc => (GameMasterFrames.SummonNpcOk, GameMasterFrames.SummonNpcFail, "summon NPC"),
             GameMasterFrames.ReportLearnSkill => (GameMasterFrames.LearnSkillOk, GameMasterFrames.LearnSkillFail, "learn skill"),
             GameMasterFrames.ReportSetLevel => (GameMasterFrames.SetLevelOk, GameMasterFrames.SetLevelFail, "set level"),
+            GameMasterFrames.ReportSetTmLevel => (GameMasterFrames.SetTmLevelOk, GameMasterFrames.SetTmLevelFail, "set TM level"),
             _ => (default(ushort), default(ushort), string.Empty),
         };
         if (label.Length == 0) return null;

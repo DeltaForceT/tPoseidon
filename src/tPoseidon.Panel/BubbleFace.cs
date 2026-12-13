@@ -24,6 +24,7 @@ public static class BubbleMotion
     public const double GulpCycles = 2.5;
     public const double SquashShare = 0.85;
     public const double Overshoot = 1.70158;
+    public const double RestMargin = 0.1;
 
     public static BubblePose Sample(double now, double appearStart, double gulpStart, bool reduced)
     {
@@ -53,6 +54,12 @@ public static class BubbleMotion
         return new BubblePose(appear, scaleX, scaleY, flash, glint, now * IdleRate);
     }
 
+    public static bool IsLively(double now, double appearStart, double gulpStart) =>
+        (appearStart >= 0 && now - appearStart < AppearLength)
+        || (gulpStart >= 0 && now - gulpStart < GulpLength)
+        || now % GlintPeriod < GlintLength
+        || now % GlintPeriod > GlintPeriod - RestMargin;
+
     public static double OutBack(double x)
     {
         var c = Overshoot + 1;
@@ -64,6 +71,7 @@ public static class BubbleMotion
 public sealed class BubbleFace : Control
 {
     private static readonly TimeSpan FrameStep = TimeSpan.FromMilliseconds(33);
+    private static readonly TimeSpan RestStep = TimeSpan.FromMilliseconds(100);
 
     private readonly BubbleArt _art = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -127,6 +135,12 @@ public sealed class BubbleFace : Control
     private void Advance()
     {
         var pose = Pose;
+        var step = BubbleMotion.IsLively(_clock.Elapsed.TotalSeconds, _appearStart, _gulpStart) ? FrameStep : RestStep;
+        if (_timer.Interval != step)
+        {
+            _timer.Interval = step;
+        }
+
         Scaled?.Invoke(pose.Appear * (pose.ScaleX + pose.ScaleY) / 2);
         InvalidateVisual();
     }

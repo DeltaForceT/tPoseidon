@@ -10,6 +10,10 @@ public sealed partial class ItemSystemTables
     private readonly Lazy<IReadOnlyList<SpeedItemParamEntry>> _speedItemParam;
     private readonly Lazy<IReadOnlyList<PresentItemEntry>> _presentItems;
     private readonly Lazy<IReadOnlyDictionary<int, ExpBoostEntry>> _expBoosts;
+    private readonly Lazy<IReadOnlyList<EquipSpecialAbilityEntry>> _equipSpecialAbilities;
+    private readonly Lazy<IReadOnlyList<EquipAbilityLimitEntry>> _equipAbilityLimits;
+    private readonly Lazy<IReadOnlyList<ProtectionSetEntry>> _protectionSets;
+    private readonly Lazy<IReadOnlyList<ItemPropToSkillEntry>> _itemPropToSkills;
     private readonly Lazy<BoxTables> _boxTables;
     private readonly Lazy<SpecialPortTables> _specialPortTables;
     private readonly Lazy<FortuneTables> _fortuneTables;
@@ -40,6 +44,10 @@ public sealed partial class ItemSystemTables
         _speedItemParam = new Lazy<IReadOnlyList<SpeedItemParamEntry>>(reader.LoadSpeedItemParam);
         _presentItems = new Lazy<IReadOnlyList<PresentItemEntry>>(reader.LoadPresentItems);
         _expBoosts = new Lazy<IReadOnlyDictionary<int, ExpBoostEntry>>(reader.LoadExpBoosts);
+        _equipSpecialAbilities = new Lazy<IReadOnlyList<EquipSpecialAbilityEntry>>(reader.LoadEquipSpecialAbilities);
+        _equipAbilityLimits = new Lazy<IReadOnlyList<EquipAbilityLimitEntry>>(reader.LoadEquipAbilityLimits);
+        _protectionSets = new Lazy<IReadOnlyList<ProtectionSetEntry>>(reader.LoadProtectionSets);
+        _itemPropToSkills = new Lazy<IReadOnlyList<ItemPropToSkillEntry>>(reader.LoadItemPropToSkills);
         _boxTables = new Lazy<BoxTables>(reader.LoadBoxTables);
         _specialPortTables = new Lazy<SpecialPortTables>(reader.LoadSpecialPortTables);
         _fortuneTables = new Lazy<FortuneTables>(reader.LoadFortuneTables);
@@ -70,6 +78,14 @@ public sealed partial class ItemSystemTables
     public IReadOnlyList<PresentItemEntry> PresentItems => _presentItems.Value;
 
     public IReadOnlyDictionary<int, ExpBoostEntry> ExpBoosts => _expBoosts.Value;
+
+    public IReadOnlyList<EquipSpecialAbilityEntry> EquipSpecialAbilities => _equipSpecialAbilities.Value;
+
+    public IReadOnlyList<EquipAbilityLimitEntry> EquipAbilityLimits => _equipAbilityLimits.Value;
+
+    public IReadOnlyList<ProtectionSetEntry> ProtectionSets => _protectionSets.Value;
+
+    public IReadOnlyList<ItemPropToSkillEntry> ItemPropToSkills => _itemPropToSkills.Value;
 
     public BoxTables BoxTables => _boxTables.Value;
 

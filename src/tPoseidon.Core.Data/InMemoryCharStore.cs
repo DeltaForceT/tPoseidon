@@ -12,14 +12,14 @@ public sealed class InMemoryCharStore : ICharStore
         var list = new List<Character>();
         foreach (var c in _byId.Values)
         {
-            if (c.OwnerAccountId == accountId) list.Add(c);
+            if (c.OwnerAccountId == accountId && c.CharAuthority != CharacterAuthorities.Sleeping) list.Add(c);
         }
         list.Sort((a, b) => a.Slot.CompareTo(b.Slot));
         return list;
     }
 
     public Character? GetCharacterById(ulong characterId) =>
-        _byId.TryGetValue(characterId, out var c) ? c : null;
+        _byId.TryGetValue(characterId, out var c) && c.CharAuthority != CharacterAuthorities.Sleeping ? c : null;
 
     public void AddCharacter(Character character)
     {
@@ -57,6 +57,13 @@ public sealed class InMemoryCharStore : ICharStore
     {
         if (!_byId.TryGetValue(characterId, out var existing)) return false;
         var updated = CloneWith(existing, home: homeMapId);
+        return _byId.TryUpdate(characterId, updated, existing);
+    }
+
+    public bool SetTutorialStep(ulong characterId, byte counter)
+    {
+        if (!_byId.TryGetValue(characterId, out var existing)) return false;
+        var updated = CloneWith(existing, tutorialStep: counter);
         return _byId.TryUpdate(characterId, updated, existing);
     }
 
@@ -100,6 +107,7 @@ public sealed class InMemoryCharStore : ICharStore
         ushort? positionY = null,
         CharacterStatsSnapshot? stats = null,
         ushort? home = null,
+        byte? tutorialStep = null,
         CharacterEdit? edit = null) => new()
     {
         CharacterId = src.CharacterId,
@@ -166,6 +174,7 @@ public sealed class InMemoryCharStore : ICharStore
         Hair3 = HairSlotValue(edit, 3, src.Hair3),
         JobState = src.JobState,
         CharState = src.CharState,
+        TutorialStep = tutorialStep ?? src.TutorialStep,
         Home = home ?? src.Home,
         CharAuthority = src.CharAuthority,
         GuildState = src.GuildState,

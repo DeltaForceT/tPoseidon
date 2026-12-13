@@ -110,4 +110,74 @@ public sealed class PostgresServerRegistryStore : IServerRegistryStore
             return null;
         }
     }
+
+    public IReadOnlyList<LobbyWorldRow> GetLobbyWorlds(int gameCode)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            """
+            SELECT (NOW() - I.island_heart_beat) <= INTERVAL '60 seconds',
+                   I.world_code, I.island_code, W.world_name, I.island_name,
+                   I.island_user_max, I.island_user_cur, I.island_visible
+            FROM tbl_island AS I
+            INNER JOIN tbl_world AS W ON W.game_code = I.game_code AND W.world_code = I.world_code
+            WHERE W.game_code = @g AND W.world_enable = TRUE AND I.island_enable = TRUE
+            ORDER BY W.area_code, I.world_code, I.island_code
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("g", gameCode);
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<LobbyWorldRow>();
+        while (reader.Read())
+        {
+            rows.Add(new LobbyWorldRow(
+                reader.GetBoolean(0),
+                (ushort)reader.GetInt16(1),
+                (ushort)reader.GetInt16(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                (ushort)Math.Clamp(reader.GetInt32(5), 0, ushort.MaxValue),
+                (ushort)Math.Clamp(reader.GetInt32(6), 0, ushort.MaxValue),
+                reader.GetBoolean(7)));
+        }
+        return rows;
+    }
+
+    public bool IsLobbyOpen(int svrNo)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand("SELECT fls_opened FROM tbl_parm_server WHERE svr_no = @n", conn);
+        cmd.Parameters.AddWithValue("n", svrNo);
+        return cmd.ExecuteScalar() is true;
+    }
+
+    public int CountIslandUsers(int worldCode, int islandCode)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM accounts WHERE acc_game_state IN (3, 4) AND acc_game_latest_world = @w AND acc_game_latest_island = @i",
+            conn);
+        cmd.Parameters.AddWithValue("w", (short)worldCode);
+        cmd.Parameters.AddWithValue("i", (short)islandCode);
+        return Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public bool ReportIslandUsers(int gameCode, int worldCode, int islandCode, int userCount)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            """
+            UPDATE tbl_island
+               SET island_user_maxjoin = GREATEST(island_user_maxjoin, @u),
+                   island_user_cur     = @u,
+                   island_heart_beat   = NOW()
+             WHERE game_code = @g AND world_code = @w AND island_code = @i
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("g", gameCode);
+        cmd.Parameters.AddWithValue("w", worldCode);
+        cmd.Parameters.AddWithValue("i", islandCode);
+        cmd.Parameters.AddWithValue("u", userCount);
+        return cmd.ExecuteNonQuery() == 1;
+    }
 }

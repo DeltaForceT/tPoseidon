@@ -46,14 +46,14 @@ public sealed class SetupState
 
 public static class OsHint
 {
-    public static string Name => OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
+    public static string Name => OperatingSystem.IsWindows() ? Loc.T(Str.SetupWizardWindows) : OperatingSystem.IsMacOS() ? "macOS" : Loc.T(Str.SetupWizardLinux);
 
     public static string Firewall(IReadOnlyList<int> ports) =>
-        OperatingSystem.IsWindows() ? "Windows Defender Firewall > Advanced settings > Inbound Rules > New Rule > Port > TCP."
-        : OperatingSystem.IsMacOS() ? "System Settings > Network > Firewall > Options: allow incoming connections for tPoseidon."
-        : $"For ufw: sudo ufw allow {string.Join(',', ports)}/tcp";
+        OperatingSystem.IsWindows() ? Loc.T(Str.SetupWizardWindowsDefenderFirewallAdvancedSetti)
+        : OperatingSystem.IsMacOS() ? Loc.T(Str.SetupWizardSystemSettingsNetworkFirewallOptions)
+        : Loc.F(Str.SetupWizardForUfwSudoUfwAllow, string.Join(',', ports));
 
-    public const string InstallGuide = "If it isn't installed yet, see docs/install/postgresql.md.";
+    public static string InstallGuide => Loc.T(Str.SetupWizardIfItIsnTInstalled);
 }
 
 public sealed class ChoiceCard : Border
@@ -86,7 +86,7 @@ public sealed class ChoiceCard : Border
     {
         set
         {
-            Background = value ? Tokens.AccentSoft : Tokens.Surface1;
+            Background = value ? Tokens.Selection : Tokens.Surface1;
             BorderBrush = value ? Tokens.Accent : Tokens.BorderSubtle;
             _ring.BorderBrush = value ? Tokens.Accent : Tokens.TextMuted;
             _dot.Background = value ? Tokens.Accent : Brushes.Transparent;
@@ -108,7 +108,7 @@ public abstract class WizardPage : StackPanel
 
     public virtual string? StepName => null;
 
-    public virtual string NextText => "Next";
+    public virtual string NextText => Loc.T(Str.LauncherWizardWindowNext);
 
     public virtual bool CanContinue => true;
 
@@ -132,7 +132,7 @@ public abstract class WizardPage : StackPanel
 
     internal static TextBox Box(string text, string? watermark = null, bool password = false, double width = double.NaN)
     {
-        var box = new TextBox { Text = text, Watermark = watermark, Height = 30, MinHeight = 0, Padding = new Thickness(9, 5), VerticalContentAlignment = VerticalAlignment.Center, Width = width };
+        var box = new TextBox { Text = text, Watermark = watermark, Height = 24, MinHeight = 0, Padding = new Thickness(6, 2), VerticalContentAlignment = VerticalAlignment.Center, Width = width, HorizontalAlignment = double.IsNaN(width) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left };
         if (password)
         {
             box.PasswordChar = '●';
@@ -180,26 +180,26 @@ public sealed class WelcomePage : WizardPage
         _state = state;
         Spacing = 16;
         Children.Add(new Image { Source = new Bitmap(AssetLoader.Open(PanelAssets.Uri("logo-1024.png"))), Width = 330, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) });
-        Children.Add(new TextBlock { Text = "A few questions, then your server is ready. It takes about five minutes.", TextWrapping = TextWrapping.Wrap, FontSize = 14 });
+        Children.Add(new TextBlock { Text = Loc.T(Str.SetupWizardAFewQuestionsThenYour), TextWrapping = TextWrapping.Wrap, FontSize = 14 });
         var needs = new StackPanel { Spacing = 8 };
-        needs.Children.Add(Need("Your own game client folder", "tPoseidon reads the game data from it."));
-        needs.Children.Add(Need($"PostgreSQL {DatabaseAdmin.MinimumMajorVersion} or newer", "It stores accounts and characters. The admin login is used once and never saved."));
-        needs.Children.Add(Need("A name and password for your first account", "You can add a GM character afterwards."));
+        needs.Children.Add(Need(Loc.T(Str.SetupWizardYourOwnGameClientFolder), Loc.T(Str.SetupWizardTposeidonReadsTheGameData)));
+        needs.Children.Add(Need(Loc.F(Str.SetupWizardPostgresqlOrNewer, DatabaseAdmin.MinimumMajorVersion), Loc.T(Str.SetupWizardItStoresAccountsAndCharacters)));
+        needs.Children.Add(Need(Loc.T(Str.SetupWizardANameAndPasswordFor), Loc.T(Str.SetupWizardYouCanAddAGm)));
         Children.Add(new Border { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12), Child = needs });
         Children.Add(_result);
     }
 
-    public override string Title => "Welcome";
+    public override string Title => Loc.T(Str.SetupWizardWelcome);
 
-    public override string Subtitle => "Set up your own server";
+    public override string Subtitle => Loc.T(Str.SetupWizardSetUpYourOwnServer);
 
-    public override string NextText => "Get started";
+    public override string NextText => Loc.T(Str.SetupWizardGetStarted);
 
     public override Task<bool> LeaveAsync()
     {
         if (new ServerSupervisor(_state.Paths, _state.Settings).AnyRunning())
         {
-            _result.Show(BannerKind.Error, "The servers are running.", "Stop them from the panel before changing the setup.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardTheServersAreRunning), Loc.T(Str.SetupWizardStopThemFromThePanel));
             return Task.FromResult(false);
         }
 
@@ -236,10 +236,10 @@ public sealed class ClientPage : WizardPage
         _scan.ContextSource = CurrentContext;
         _path = Box(state.Settings.ClientFolder);
         _path.TextChanged += (_, _) => { _result.Hide(); Mark(_path, false); };
-        var browse = new Button { Content = "Browse...", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var browse = new Button { Content = Loc.T(Str.SetupWizardBrowse), Height = 22, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
         browse.Classes.Add("secondary");
         browse.Click += async (_, _) => await BrowseAsync().ConfigureAwait(true);
-        var check = new Button { Content = "Check folder", Height = 30, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var check = new Button { Content = Loc.T(Str.SetupWizardCheckFolder), Height = 22, MinHeight = 0, Padding = new Thickness(14, 0), VerticalContentAlignment = VerticalAlignment.Center };
         check.Classes.Add("secondary");
         check.Click += async (_, _) => await ValidateAndScanAsync().ConfigureAwait(true);
         var row = new DockPanel { LastChildFill = true };
@@ -249,18 +249,18 @@ public sealed class ClientPage : WizardPage
         DockPanel.SetDock(buttons, Dock.Right);
         row.Children.Add(buttons);
         row.Children.Add(_path);
-        Children.Add(Labeled("Client folder", row, "The folder that contains the game's executable and its data files."));
+        Children.Add(Labeled(Loc.T(Str.SetupWizardClientFolder), row, Loc.T(Str.SetupWizardTheFolderThatContainsThe)));
         Children.Add(_result);
         Children.Add(_scan);
     }
 
     public ClientScanView Scan => _scan;
 
-    public override string Title => "Game client";
+    public override string Title => Loc.T(Str.PanelPagesGameClient);
 
-    public override string Subtitle => "tPoseidon reads the game data from your own KR 2014 client folder.";
+    public override string Subtitle => Loc.T(Str.SetupWizardTposeidonReadsTheGameData2);
 
-    public override string StepName => "Game client";
+    public override string StepName => Loc.T(Str.PanelPagesGameClient);
 
     public bool Validate()
     {
@@ -268,7 +268,7 @@ public sealed class ClientPage : WizardPage
         if (text.Length == 0)
         {
             Mark(_path, true);
-            _result.Show(BannerKind.Error, "Choose your client folder.", "Paste the folder path, or use Browse.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardChooseYourClientFolder), Loc.T(Str.SetupWizardPasteTheFolderPathOr));
             return false;
         }
 
@@ -280,7 +280,7 @@ public sealed class ClientPage : WizardPage
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
             Mark(_path, true);
-            _result.Show(BannerKind.Error, "That is not a folder path.", ex.Message);
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardThatIsNotAFolder), ex.Message);
             return false;
         }
 
@@ -289,14 +289,14 @@ public sealed class ClientPage : WizardPage
         {
             Mark(_path, true);
             var problems = string.Join("; ", check.Problems);
-            _result.Show(BannerKind.Error, "That does not look like the KR 2014 client.", $"{char.ToUpperInvariant(problems[0])}{problems[1..]}. Pick the folder you installed the game into.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardThatDoesNotLookLike), Loc.F(Str.SetupWizardPickTheFolderYouInstalled, char.ToUpperInvariant(problems[0]), problems[1..]));
             return false;
         }
 
         Mark(_path, false);
         _state.Settings.ClientFolder = full;
         _state.Settings.ClientExecutable = check.Executable;
-        _result.Show(BannerKind.Success, "Found the client.", $"{check.Executable} and the data folder are present.");
+        _result.Show(BannerKind.Success, Loc.T(Str.SetupWizardFoundTheClient), Loc.F(Str.SetupWizardAndTheDataFolderAre, check.Executable));
         return true;
     }
 
@@ -320,7 +320,7 @@ public sealed class ClientPage : WizardPage
                 {
                     ServerClientData.Ensure(_state.Paths, _state.Settings);
                     var restored = ServerClientData.RestoreClient(_state.Settings);
-                    _result.Show(BannerKind.Info, restored.Message, "The server keeps its own copy of the game data, so the client stays as installed.");
+                    _result.Show(BannerKind.Info, restored.Message, Loc.T(Str.SetupWizardTheServerKeepsItsOwn));
                 }
                 catch (PlayFailure failure)
                 {
@@ -342,7 +342,7 @@ public sealed class ClientPage : WizardPage
             return;
         }
 
-        var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose your game client folder", AllowMultiple = false }).ConfigureAwait(true);
+        var picked = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T(Str.SetupWizardChooseYourGameClientFolder), AllowMultiple = false }).ConfigureAwait(true);
         if (picked.Count > 0 && picked[0].TryGetLocalPath() is { } local)
         {
             _path.Text = local;
@@ -361,11 +361,11 @@ public sealed class PlayersPage : WizardPage
         Children.Add(_editor);
     }
 
-    public override string Title => "Who will play";
+    public override string Title => Loc.T(Str.SetupWizardWhoWillPlay);
 
-    public override string Subtitle => "This decides which address the servers give to the game client.";
+    public override string Subtitle => Loc.T(Str.SetupWizardThisDecidesWhichAddressThe);
 
-    public override string StepName => "Players";
+    public override string StepName => Loc.T(Str.SetupWizardPlayers);
 
     public void Select(PlayerAudience audience) => _editor.Select(audience);
 
@@ -382,9 +382,9 @@ public sealed class DatabasePage : WizardPage
     private readonly TextBox _port;
     private readonly TextBox _name;
     private readonly TextBox _adminUser = Box(DefaultAdminLogin);
-    private readonly TextBox _adminPassword = Box("", "Admin password", true);
+    private readonly TextBox _adminPassword = Box("", Loc.T(Str.SetupWizardAdminPassword), true);
     private readonly Banner _result = new();
-    private readonly Button _test = new() { Content = "Test connection", Height = 30, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _test = new() { Content = Loc.T(Str.SettingsPagesTestConnection), Height = 22, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center };
     private bool _passed;
 
     public DatabasePage(SetupState state)
@@ -397,16 +397,16 @@ public sealed class DatabasePage : WizardPage
         _port = Box(previous.Port.ToString(CultureInfo.InvariantCulture), null, false, 90);
         _name = Box(previous.Database ?? DatabaseSettings.DefaultDatabaseName);
         var server = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,90,12,*") };
-        Put(server, Labeled("PostgreSQL host", _host), 0);
-        Put(server, Labeled("Port", _port), 2);
-        Put(server, Labeled("Database name", _name), 4);
+        Put(server, Labeled(Loc.T(Str.SettingsPagesPostgresqlHost), _host), 0);
+        Put(server, Labeled(Loc.T(Str.MainWindowPort), _port), 2);
+        Put(server, Labeled(Loc.T(Str.SettingsPagesDatabaseName), _name), 4);
         Children.Add(server);
 
         var admin = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
-        Put(admin, Labeled("Admin login", _adminUser), 0);
-        Put(admin, Labeled("Admin password", _adminPassword), 2);
+        Put(admin, Labeled(Loc.T(Str.SetupWizardAdminLogin), _adminUser), 0);
+        Put(admin, Labeled(Loc.T(Str.SetupWizardAdminPassword), _adminPassword), 2);
         Children.Add(admin);
-        Children.Add(Note("tPoseidon creates its own database and a limited login that can only use that database. The admin login is used once for this and the password is never saved."));
+        Children.Add(Note(Loc.T(Str.SetupWizardTposeidonCreatesItsOwnDatabase)));
 
         _test.Classes.Add("primary");
         _test.Click += async (_, _) => await RunTestAsync().ConfigureAwait(true);
@@ -420,11 +420,11 @@ public sealed class DatabasePage : WizardPage
         }
     }
 
-    public override string Title => "Database";
+    public override string Title => Loc.T(Str.SettingsPagesDatabase);
 
-    public override string Subtitle => $"tPoseidon stores accounts and characters in PostgreSQL {DatabaseAdmin.MinimumMajorVersion} or newer.";
+    public override string Subtitle => Loc.F(Str.SetupWizardTposeidonStoresAccountsAndCharacters, DatabaseAdmin.MinimumMajorVersion);
 
-    public override string StepName => "Database";
+    public override string StepName => Loc.T(Str.SettingsPagesDatabase);
 
     private static void Put(Grid grid, Control control, int column)
     {
@@ -440,33 +440,33 @@ public sealed class DatabasePage : WizardPage
         if (host.Length == 0)
         {
             Mark(_host, true);
-            _result.Show(BannerKind.Error, "Enter the PostgreSQL host.", "Use localhost if PostgreSQL runs on this computer.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SettingsPagesEnterThePostgresqlHost), Loc.T(Str.SetupWizardUseLocalhostIfPostgresqlRuns));
             return Fail();
         }
 
         if (!int.TryParse(_port.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
         {
             Mark(_port, true);
-            _result.Show(BannerKind.Error, $"'{_port.Text}' is not a valid port.", $"Use a number from 1 to 65535. PostgreSQL normally listens on {DefaultPostgresPort}.");
+            _result.Show(BannerKind.Error, Loc.F(Str.SetupWizardIsNotAValidPort, _port.Text), Loc.F(Str.SetupWizardUseANumberFromTo, DefaultPostgresPort));
             return Fail();
         }
 
         if (name.Length == 0)
         {
             Mark(_name, true);
-            _result.Show(BannerKind.Error, "Enter a database name.", $"tPoseidon creates it for you. The default is {DatabaseSettings.DefaultDatabaseName}.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardEnterADatabaseName), Loc.F(Str.SetupWizardTposeidonCreatesItForYou, DatabaseSettings.DefaultDatabaseName));
             return Fail();
         }
 
         if (login.Length == 0)
         {
             Mark(_adminUser, true);
-            _result.Show(BannerKind.Error, "Enter the admin login.", $"It is usually {DefaultAdminLogin}.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardEnterTheAdminLogin), Loc.F(Str.SetupWizardItIsUsually, DefaultAdminLogin));
             return Fail();
         }
 
         _test.IsEnabled = false;
-        _result.Show(BannerKind.Info, $"Connecting to {host}:{port}...");
+        _result.Show(BannerKind.Info, Loc.F(Str.SetupWizardConnectingTo, host, port));
         var admin = DatabaseAdmin.AdminConnection(host, port, login, _adminPassword.Text ?? "");
         try
         {
@@ -475,7 +475,7 @@ public sealed class DatabasePage : WizardPage
             _state.DatabaseName = name;
             _state.DatabaseServer = $"{host}:{port}";
             _passed = true;
-            _result.Show(BannerKind.Success, $"Connected to PostgreSQL {version.Major}.{version.Minor}.", $"Database '{name}' and a limited login will be created when you continue. They can only use that database.");
+            _result.Show(BannerKind.Success, Loc.F(Str.SettingsPagesConnectedToPostgresql, version.Major, version.Minor), Loc.F(Str.SetupWizardDatabaseAndALimitedLogin, name));
             RaiseState();
             return true;
         }
@@ -565,15 +565,15 @@ public sealed class PortsPage : WizardPage
         }
 
         Children.Add(new Border { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 14), Child = grid });
-        Children.Add(Note("The defaults work for most setups. Change a port only if another program already uses it."));
+        Children.Add(Note(Loc.T(Str.SetupWizardTheDefaultsWorkForMost)));
         Children.Add(_result);
     }
 
-    public override string Title => "Ports";
+    public override string Title => Loc.T(Str.SetupWizardPorts);
 
-    public override string Subtitle => "Each server listens on its own TCP port.";
+    public override string Subtitle => Loc.T(Str.SetupWizardEachServerListensOnIts);
 
-    public override string StepName => "Ports";
+    public override string StepName => Loc.T(Str.SetupWizardPorts);
 
     public bool Validate()
     {
@@ -604,11 +604,11 @@ public sealed class AccountPage : WizardPage
 {
     private readonly SetupState _state;
     private readonly TextBox _name;
-    private readonly TextBox _password = Box("", "Password", true);
-    private readonly TextBox _confirm = Box("", "Repeat the password", true);
+    private readonly TextBox _password = Box("", Loc.T(Str.GmPlayersPagePassword), true);
+    private readonly TextBox _confirm = Box("", Loc.T(Str.SetupWizardRepeatThePassword), true);
     private readonly TextBox _other = Box("");
-    private readonly ChoiceCard _playCreated = new("The account I'm creating", "Play starts the game client logged in with this account.");
-    private readonly ChoiceCard _playOther = new("Another account", "One that already exists in the database.");
+    private readonly ChoiceCard _playCreated = new(Loc.T(Str.SetupWizardTheAccountIMCreating), Loc.T(Str.SetupWizardPlayStartsTheGameClient));
+    private readonly ChoiceCard _playOther = new(Loc.T(Str.SetupWizardAnotherAccount), Loc.T(Str.SetupWizardOneThatAlreadyExistsIn));
     private readonly Control _otherBox;
     private readonly Banner _result = new();
     private bool _playsOther;
@@ -617,19 +617,19 @@ public sealed class AccountPage : WizardPage
     {
         _state = state;
         _name = Box(state.Account);
-        _otherBox = Labeled("Existing account name", _other);
+        _otherBox = Labeled(Loc.T(Str.SetupWizardExistingAccountName), _other);
         _other.Text = state.PlayWith;
         _playsOther = state.PlayWith.Length > 0;
-        Children.Add(Labeled("Account name", _name));
+        Children.Add(Labeled(Loc.T(Str.GmBlocksPageAccountName), _name));
         var passwords = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*") };
-        var a = Labeled("Password", _password);
-        var b = Labeled("Repeat the password", _confirm);
+        var a = Labeled(Loc.T(Str.GmPlayersPagePassword), _password);
+        var b = Labeled(Loc.T(Str.SetupWizardRepeatThePassword), _confirm);
         Grid.SetColumn(b, 2);
         passwords.Children.Add(a);
         passwords.Children.Add(b);
         Children.Add(passwords);
-        Children.Add(Note("To make one of its characters the GM character, create the character in game first, then run: tposeidon gm register --character <name>"));
-        Children.Add(new TextBlock { Text = "Play logs in with", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
+        Children.Add(Note(Loc.T(Str.SetupWizardToMakeOneOfIts)));
+        Children.Add(new TextBlock { Text = Loc.T(Str.SetupWizardPlayLogsInWith), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) });
         _playCreated.Chosen += () => SelectPlay(false);
         _playOther.Chosen += () => SelectPlay(true);
         Children.Add(_playCreated);
@@ -643,11 +643,11 @@ public sealed class AccountPage : WizardPage
         }
     }
 
-    public override string Title => "Your game account";
+    public override string Title => Loc.T(Str.SetupWizardYourGameAccount);
 
-    public override string Subtitle => "The first account, used to sign in to your server.";
+    public override string Subtitle => Loc.T(Str.SetupWizardTheFirstAccountUsedTo);
 
-    public override string StepName => "Account";
+    public override string StepName => Loc.T(Str.GmBlocksPageAccount);
 
     public void SelectPlay(bool other)
     {
@@ -666,28 +666,28 @@ public sealed class AccountPage : WizardPage
         if (_playsOther && playWith.Length == 0)
         {
             Mark(_other, true);
-            _result.Show(BannerKind.Error, "Type the name of the account Play should use.", "Or choose the account you are creating.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardTypeTheNameOfThe), Loc.T(Str.SetupWizardOrChooseTheAccountYou));
             return false;
         }
 
         if (name.Length == 0)
         {
             Mark(_name, true);
-            _result.Show(BannerKind.Error, "The account name cannot be empty.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardTheAccountNameCannotBe));
             return false;
         }
 
         if (password.Length == 0)
         {
             Mark(_password, true);
-            _result.Show(BannerKind.Error, "Choose a password for the account.", "If the account already exists, its password is kept.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardChooseAPasswordForThe), Loc.T(Str.SetupWizardIfTheAccountAlreadyExists));
             return false;
         }
 
         if (password != _confirm.Text)
         {
             Mark(_confirm, true);
-            _result.Show(BannerKind.Error, "The passwords did not match.", "Type the same password in both fields and try again.");
+            _result.Show(BannerKind.Error, Loc.T(Str.SetupWizardThePasswordsDidNotMatch), Loc.T(Str.SetupWizardTypeTheSamePasswordIn));
             return false;
         }
 
@@ -715,9 +715,9 @@ public sealed class CashPage : WizardPage
         _start = Box(state.Settings.ShopStartingCash.ToString(CultureInfo.InvariantCulture), null, false, 160);
         _cards =
         [
-            ("free", new ChoiceCard("Free", "Every item costs nothing.")),
-            ("balance", new ChoiceCard("Balance", "Each account has cash that you hand out with the cash command.")),
-            ("disabled", new ChoiceCard("Disabled", "The shop can be browsed but not used.")),
+            ("free", new ChoiceCard(Loc.T(Str.SetupWizardFree), Loc.T(Str.SetupWizardEveryItemCostsNothing))),
+            ("balance", new ChoiceCard(Loc.T(Str.SetupWizardBalance), Loc.T(Str.SetupWizardEachAccountHasCashThat))),
+            ("disabled", new ChoiceCard(Loc.T(Str.SetupWizardDisabled), Loc.T(Str.SetupWizardTheShopCanBeBrowsed))),
         ];
         foreach (var (mode, card) in _cards)
         {
@@ -725,18 +725,18 @@ public sealed class CashPage : WizardPage
             Children.Add(card);
         }
 
-        _startBox = Labeled("Cash every account starts with", _start);
+        _startBox = Labeled(Loc.T(Str.SetupWizardCashEveryAccountStartsWith), _start);
         Children.Add(_startBox);
         Children.Add(_result);
         _start.TextChanged += (_, _) => { _result.Hide(); Mark(_start, false); };
         Select(_cards.Any(card => card.Mode == state.Settings.ShopCash) ? state.Settings.ShopCash : "free");
     }
 
-    public override string Title => "Item shop cash";
+    public override string Title => Loc.T(Str.SetupWizardItemShopCash);
 
-    public override string Subtitle => "A hosting choice: the original shop billed real money elsewhere.";
+    public override string Subtitle => Loc.T(Str.SetupWizardAHostingChoiceTheOriginal);
 
-    public override string StepName => "Cash shop";
+    public override string StepName => Loc.T(Str.SetupWizardCashShop);
 
     public void Select(string mode)
     {
@@ -756,7 +756,7 @@ public sealed class CashPage : WizardPage
         if (_mode == "balance" && !(long.TryParse(_start.Text, NumberStyles.None, CultureInfo.InvariantCulture, out amount) && amount >= 0))
         {
             Mark(_start, true);
-            _result.Show(BannerKind.Error, $"'{_start.Text}' is not an amount.", "Use a whole number of zero or more.");
+            _result.Show(BannerKind.Error, Loc.F(Str.SetupWizardIsNotAnAmount, _start.Text), Loc.T(Str.SetupWizardUseAWholeNumberOf));
             return Task.FromResult(false);
         }
 
@@ -780,23 +780,23 @@ public sealed class GuildCoinsPage : WizardPage
     {
         _state = state;
         _coins = Box(state.Settings.GuildCoinsPerWin.ToString(CultureInfo.InvariantCulture), null, false, 160);
-        Children.Add(Labeled("Coins a guild earns for each guild game it wins", _coins, "Guilds spend coins in the guild shop. Use 0 to give none; you can also add coins by hand with the guild-coins command."));
+        Children.Add(Labeled(Loc.T(Str.SetupWizardCoinsAGuildEarnsFor), _coins, Loc.T(Str.SetupWizardGuildsSpendCoinsInThe)));
         Children.Add(_result);
         _coins.TextChanged += (_, _) => { _result.Hide(); Mark(_coins, false); };
     }
 
-    public override string Title => "Guild coins";
+    public override string Title => Loc.T(Str.SetupWizardGuildCoins);
 
-    public override string Subtitle => "A hosting choice: the original servers have no rule for guild coins.";
+    public override string Subtitle => Loc.T(Str.SetupWizardAHostingChoiceTheOriginal2);
 
-    public override string StepName => "Guild coins";
+    public override string StepName => Loc.T(Str.SetupWizardGuildCoins);
 
     public override Task<bool> LeaveAsync()
     {
         if (!(int.TryParse(_coins.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) && GuildCoinRules.IsValid(amount)))
         {
             Mark(_coins, true);
-            _result.Show(BannerKind.Error, $"'{_coins.Text}' is not a number of coins.", $"Use a whole number from 0 to {GuildCoinRules.MaxPerWin}.");
+            _result.Show(BannerKind.Error, Loc.F(Str.SetupWizardIsNotANumberOf, _coins.Text), Loc.F(Str.SetupWizardUseAWholeNumberFrom, GuildCoinRules.MaxPerWin));
             return Task.FromResult(false);
         }
 
@@ -815,23 +815,23 @@ public sealed class CharacterSlotsPage : WizardPage
     {
         _state = state;
         _slots = Box(state.Settings.CharacterSlots.ToString(CultureInfo.InvariantCulture), null, false, 160);
-        Children.Add(Labeled("Characters each account can have", _slots, $"A whole number from {CharacterSlotRules.Min} to {CharacterSlotRules.Max}. The original servers allow {CharacterSlotRules.Default}; the game client shows {CharacterSlotRules.Max} character cards. Lowering it later never removes characters."));
+        Children.Add(Labeled(Loc.T(Str.SetupWizardCharactersEachAccountCanHave), _slots, Loc.F(Str.SetupWizardAWholeNumberFromTo, CharacterSlotRules.Min, CharacterSlotRules.Max, CharacterSlotRules.Default, CharacterSlotRules.Max)));
         Children.Add(_result);
         _slots.TextChanged += (_, _) => { _result.Hide(); Mark(_slots, false); };
     }
 
-    public override string Title => "Character slots";
+    public override string Title => Loc.T(Str.SetupWizardCharacterSlots);
 
-    public override string Subtitle => "A hosting choice: how many characters one account can hold.";
+    public override string Subtitle => Loc.T(Str.SetupWizardAHostingChoiceHowMany);
 
-    public override string StepName => "Character slots";
+    public override string StepName => Loc.T(Str.SetupWizardCharacterSlots);
 
     public override Task<bool> LeaveAsync()
     {
         if (!(int.TryParse(_slots.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var count) && CharacterSlotRules.IsValid(count)))
         {
             Mark(_slots, true);
-            _result.Show(BannerKind.Error, $"'{_slots.Text}' is not a number of character slots.", $"Use a whole number from {CharacterSlotRules.Min} to {CharacterSlotRules.Max}.");
+            _result.Show(BannerKind.Error, Loc.F(Str.SetupWizardIsNotANumberOf2, _slots.Text), Loc.F(Str.SetupWizardUseAWholeNumberFrom2, CharacterSlotRules.Min, CharacterSlotRules.Max));
             return Task.FromResult(false);
         }
 
@@ -855,7 +855,7 @@ public sealed class DataPage : WizardPage
     private readonly TextBlock _dataPercent = new() { FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextSecondary };
     private readonly TextBlock _migratePercent = new() { FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextSecondary };
     private readonly Banner _result = new();
-    private readonly Button _retry = new() { Content = "Try again", Height = 30, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Button _retry = new() { Content = Loc.T(Str.SetupWizardTryAgain), Height = 22, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Dictionary<ProgressBar, (double Target, TextBlock Percent)> _targets = [];
     private readonly DispatcherTimer _tween = new() { Interval = TweenFrame };
     private bool _running;
@@ -864,22 +864,22 @@ public sealed class DataPage : WizardPage
     public DataPage(SetupState state)
     {
         _state = state;
-        Children.Add(Section("Game data from your client", _data, _dataLabel, _dataPercent));
-        Children.Add(Section("Database tables", _migrate, _migrateLabel, _migratePercent));
+        Children.Add(Section(Loc.T(Str.SetupWizardGameDataFromYourClient), _data, _dataLabel, _dataPercent));
+        Children.Add(Section(Loc.T(Str.SetupWizardDatabaseTables), _migrate, _migrateLabel, _migratePercent));
         Children.Add(_result);
         _retry.Classes.Add("secondary");
         _retry.Click += (_, _) => Begin();
         Children.Add(_retry);
-        _dataLabel.Text = "Waiting";
-        _migrateLabel.Text = "Waiting";
+        _dataLabel.Text = Loc.T(Str.SetupWizardWaiting);
+        _migrateLabel.Text = Loc.T(Str.SetupWizardWaiting);
         _tween.Tick += (_, _) => StepTween();
     }
 
-    public override string Title => "Preparing your server";
+    public override string Title => Loc.T(Str.SetupWizardPreparingYourServer);
 
-    public override string Subtitle => "tPoseidon generates the game data and prepares the database. This runs once.";
+    public override string Subtitle => Loc.T(Str.SetupWizardTposeidonGeneratesTheGameData);
 
-    public override string StepName => "Game data";
+    public override string StepName => Loc.T(Str.SetupWizardGameData);
 
     public override bool CanContinue => _done;
 
@@ -917,8 +917,8 @@ public sealed class DataPage : WizardPage
         _result.Hide();
         SetNow(_data, _dataPercent, 0);
         SetNow(_migrate, _migratePercent, 0);
-        _dataLabel.Text = "Waiting";
-        _migrateLabel.Text = "Waiting";
+        _dataLabel.Text = Loc.T(Str.SetupWizardWaiting);
+        _migrateLabel.Text = Loc.T(Str.SetupWizardWaiting);
         await RunAsync().ConfigureAwait(true);
     }
 
@@ -937,9 +937,9 @@ public sealed class DataPage : WizardPage
             });
             await Task.Run(() => ServerDataStep.Run(paths, settings, dataProgress)).ConfigureAwait(true);
             MoveTo(_data, _dataPercent, 100);
-            _dataLabel.Text = "Game data generated.";
+            _dataLabel.Text = Loc.T(Str.SetupWizardGameDataGenerated);
 
-            _migrateLabel.Text = "Creating the database and login...";
+            _migrateLabel.Text = Loc.T(Str.SetupWizardCreatingTheDatabaseAndLogin);
             MoveTo(_migrate, _migratePercent, 2);
             var login = await DatabaseAdmin.ProvisionOwnLoginAsync(_state.AdminConnection, _state.DatabaseName, CancellationToken.None).ConfigureAwait(true);
             settings.Database.Connection = login.Connection;
@@ -948,24 +948,24 @@ public sealed class DataPage : WizardPage
 
             var migrationProgress = new Progress<MigrationStep>(step =>
             {
-                _migrateLabel.Text = $"Applying {step.Name} ({step.Index} of {step.Count})...";
+                _migrateLabel.Text = Loc.F(Str.SetupWizardApplyingOf, step.Name, step.Index, step.Count);
                 MoveTo(_migrate, _migratePercent, ProvisionShare + (MigrationShare - ProvisionShare) * step.Index / step.Count);
             });
             await DatabaseAdmin.ApplyMigrationsAsync(paths, settings.Database, migrationProgress, CancellationToken.None).ConfigureAwait(true);
             MoveTo(_migrate, _migratePercent, MigrationShare);
 
-            _migrateLabel.Text = $"Creating the account '{_state.Account}'...";
+            _migrateLabel.Text = Loc.F(Str.SetupWizardCreatingTheAccount, _state.Account);
             var account = await Task.Run(() => DatabaseAdmin.EnsureAccount(settings.Database, _state.Account, _state.Password)).ConfigureAwait(true);
             MoveTo(_migrate, _migratePercent, AccountShare);
-            AccountOutcome = account.Created ? $"Created account '{_state.Account}'." : $"Account '{_state.Account}' already exists; kept its password.";
+            AccountOutcome = account.Created ? Loc.F(Str.SetupWizardCreatedAccount, _state.Account) : Loc.F(Str.SetupWizardAccountAlreadyExistsKeptIts, _state.Account);
             var wanted = _state.PlayWith.Length == 0 ? _state.Account : _state.PlayWith;
             var playAccount = await Task.Run(() => PlayAccount.Choose(settings, new DatabaseAccountDirectory(settings.Database), wanted)).ConfigureAwait(true);
-            AccountOutcome += $" Play logs in with '{playAccount}'.";
+            AccountOutcome += Loc.F(Str.SetupWizardPlayLogsInWith2, playAccount);
             settings.Save(paths);
 
             MoveTo(_migrate, _migratePercent, 100);
-            _migrateLabel.Text = "Up to date.";
-            _result.Show(BannerKind.Success, "Everything is ready.", $"Game data is generated and the database tables are up to date. {AccountOutcome}");
+            _migrateLabel.Text = Loc.T(Str.SetupWizardUpToDate);
+            _result.Show(BannerKind.Success, Loc.T(Str.SetupWizardEverythingIsReady), Loc.F(Str.SetupWizardGameDataIsGeneratedAnd, AccountOutcome));
             _done = true;
         }
         catch (HostingException ex)
@@ -974,7 +974,7 @@ public sealed class DataPage : WizardPage
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            Failed("Reading the client or writing the server data failed.", ex.Message);
+            Failed(Loc.T(Str.SetupWizardReadingTheClientOrWriting), ex.Message);
         }
         finally
         {
@@ -1036,31 +1036,51 @@ public sealed class FinishPage : WizardPage
     private readonly DataPage _data;
     private readonly StackPanel _summary = new() { Spacing = 8 };
 
-    public FinishPage(SetupState state, DataPage data, Action<bool> finish)
+    public FinishPage(SetupState state, DataPage data, Action<bool> finish, bool installer = false)
     {
         _state = state;
         _data = data;
         var badge = new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(28), Background = Tokens.SuccessTint, BorderBrush = Tokens.Success, BorderThickness = new Thickness(2), HorizontalAlignment = HorizontalAlignment.Left, Child = Tokens.Glyphs(Glyph.Check, 24, Tokens.Success) };
         Children.Add(badge);
         Children.Add(new Border { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 14), Child = _summary });
-        var start = new Button { Content = "Start servers", Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
+        if (installer)
+        {
+            AddInstallerEnd(finish);
+            return;
+        }
+
+        var start = new Button { Content = Loc.T(Str.SetupWizardStartServers), Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
         start.Classes.Add("primary");
         start.Click += (_, _) => finish(true);
-        var open = new Button { Content = "Open panel", Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        var open = new Button { Content = Loc.T(Str.SetupWizardOpenPanel), Height = 34, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center };
         open.Classes.Add("secondary");
         open.Click += (_, _) => finish(false);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         row.Children.Add(start);
         row.Children.Add(open);
         Children.Add(row);
-        Children.Add(Note($"Settings are saved in {_state.Paths.SettingsFile}. They include the database password, so keep that folder private."));
+        Children.Add(Note(Loc.F(Str.SetupWizardSettingsAreSavedInThey, _state.Paths.SettingsFile)));
     }
 
-    public override string Title => "You're all set";
+    public CheckBox StartAndOpen { get; } = new() { Content = Loc.T(Str.SetupWizardStartAndOpen), IsChecked = true };
 
-    public override string Subtitle => "tPoseidon is ready to run your server.";
+    public Button FinishButton { get; } = new() { Content = Loc.T(Str.SetupWizardFinishButton), Height = 30, MinHeight = 0, Padding = new Thickness(26, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
 
-    public override string StepName => "Finish";
+    private void AddInstallerEnd(Action<bool> finish)
+    {
+        FinishButton.Classes.Add("primary");
+        FinishButton.Click += (_, _) => finish(StartAndOpen.IsChecked == true);
+        Children.Add(StartAndOpen);
+        Children.Add(FinishButton);
+        Children.Add(Note(Loc.T(Str.SetupWizardFindItLater)));
+        Children.Add(Note(Loc.F(Str.SetupWizardSettingsAreSavedInThey, _state.Paths.SettingsFile)));
+    }
+
+    public override string Title => Loc.T(Str.SetupWizardYouReAllSet);
+
+    public override string Subtitle => Loc.T(Str.SetupWizardTposeidonIsReadyToRun);
+
+    public override string StepName => Loc.T(Str.SetupWizardFinish);
 
     public override bool HidesFooter => true;
 
@@ -1068,18 +1088,19 @@ public sealed class FinishPage : WizardPage
     {
         var settings = _state.Settings;
         _summary.Children.Clear();
-        Add("Game client", settings.ClientFolder);
-        Add("Players", settings.Network.Audience switch
+        Add(Loc.T(Str.PanelPagesGameClient), settings.ClientFolder);
+        Add(Loc.T(Str.SetupWizardPlayers), settings.Network.Audience switch
         {
-            PlayerAudience.Local => "Only this computer (127.0.0.1)",
-            PlayerAudience.Lan => $"Local network ({settings.Network.PublicAddress})",
-            _ => $"Internet ({settings.Network.PublicAddress})",
+            PlayerAudience.Local => Loc.T(Str.SetupWizardOnlyThisComputer),
+            PlayerAudience.Lan => Loc.F(Str.SetupWizardLocalNetwork, settings.Network.PublicAddress),
+            _ => Loc.F(Str.SetupWizardInternet, settings.Network.PublicAddress),
         });
-        Add("Database", $"{_state.DatabaseName} on {_state.DatabaseServer}");
-        Add("Account", _data.AccountOutcome.Length > 0 ? _data.AccountOutcome : _state.Account);
-        Add("Item shop", settings.ShopCash == "balance" ? $"balance, {settings.ShopStartingCash.ToString("N0", CultureInfo.InvariantCulture)} to start" : settings.ShopCash);
-        Add("Guild coins", $"{settings.GuildCoinsPerWin.ToString("N0", CultureInfo.InvariantCulture)} for each guild game win");
-        Add("Character slots", $"{settings.CharacterSlots.ToString(CultureInfo.InvariantCulture)} for each account");
+        Add(Loc.T(Str.SettingsPagesDatabase), Loc.F(Str.SetupWizardOn, _state.DatabaseName, _state.DatabaseServer));
+        Add(Loc.T(Str.GmBlocksPageAccount), _data.AccountOutcome.Length > 0 ? _data.AccountOutcome : _state.Account);
+        Add(Loc.T(Str.RatesTitle), ServerRatesPanel.Summary(new ServerRatesFile(ServerRatesFile.For(_state.Paths))));
+        Add(Loc.T(Str.SetupWizardItemShop), settings.ShopCash == "balance" ? Loc.F(Str.SetupWizardBalanceToStart, settings.ShopStartingCash.ToString("N0", CultureInfo.InvariantCulture)) : Loc.T(settings.ShopCash == "free" ? Str.SetupWizardFree : Str.SetupWizardDisabled));
+        Add(Loc.T(Str.SetupWizardGuildCoins), Loc.F(Str.SetupWizardForEachGuildGameWin, settings.GuildCoinsPerWin.ToString("N0", CultureInfo.InvariantCulture)));
+        Add(Loc.T(Str.SetupWizardCharacterSlots), Loc.F(Str.SetupWizardForEachAccount, settings.CharacterSlots.ToString(CultureInfo.InvariantCulture)));
     }
 
     private void Add(string label, string value)
@@ -1094,7 +1115,7 @@ public sealed class FinishPage : WizardPage
     }
 }
 
-public sealed class SetupWindow : Window
+public sealed class SetupWindow : GameWindow
 {
     private readonly SetupState _state;
     private readonly List<WizardPage> _pages = [];
@@ -1102,17 +1123,17 @@ public sealed class SetupWindow : Window
     private readonly ContentControl _host = new();
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _subtitle = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _back = new() { Content = "Back", Height = 32, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Button _back = new() { Content = Loc.T(Str.LauncherWizardWindowBack), Height = 22, MinHeight = 0, Padding = new Thickness(18, 0), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly Button _next = new() { Height = 32, MinHeight = 0, Padding = new Thickness(22, 0), VerticalContentAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
     private readonly Border _footer;
     private readonly Transitions _pageTransitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220) }, new ThicknessTransition { Property = MarginProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new Avalonia.Animation.Easings.CubicEaseOut() }];
     private int _index = -1;
     private bool _moving;
 
-    public SetupWindow(InstallPaths paths)
+    public SetupWindow(InstallPaths paths, bool installer = false)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        Title = "tPoseidon setup";
+        Title = Loc.T(Str.SetupWizardTposeidonSetup);
         Width = 800;
         Height = 580;
         MinWidth = 720;
@@ -1127,7 +1148,7 @@ public sealed class SetupWindow : Window
 
         _state = new SetupState(paths, LoadExisting(paths));
         var data = new DataPage(_state);
-        _pages.AddRange([new WelcomePage(_state), new ClientPage(_state), new PlayersPage(_state), new DatabasePage(_state), new PortsPage(_state), new AccountPage(_state), new CashPage(_state), new GuildCoinsPage(_state), new CharacterSlotsPage(_state), data, new FinishPage(_state, data, OnFinish)]);
+        _pages.AddRange([new WelcomePage(_state), new ClientPage(_state), new PlayersPage(_state), new DatabasePage(_state), new PortsPage(_state), new AccountPage(_state), new RatesPage(_state), new CashPage(_state), new GuildCoinsPage(_state), new CharacterSlotsPage(_state), data, new FinishPage(_state, data, OnFinish, installer)]);
         foreach (var page in _pages)
         {
             page.StateChanged += UpdateFooter;
@@ -1168,6 +1189,8 @@ public sealed class SetupWindow : Window
 
     public event Action<bool>? Completed;
 
+    public IReadOnlyList<WizardPage> Pages => _pages;
+
     private static HostSettings LoadExisting(InstallPaths paths)
     {
         try
@@ -1176,7 +1199,7 @@ public sealed class SetupWindow : Window
         }
         catch (HostingException ex)
         {
-            LogHub.Write(LogHub.PanelSource, LogLevel.Warn, $"{ex.Summary} Setup starts from the defaults.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Warn, Loc.F(Str.SetupWizardSetupStartsFromTheDefaults, ex.Summary));
             return new HostSettings();
         }
     }
@@ -1184,13 +1207,12 @@ public sealed class SetupWindow : Window
     private Border BuildSidebar()
     {
         var panel = new Avalonia.Controls.Panel { Background = Tokens.Surface1 };
-        panel.Children.Add(new SeaHost(new ListSeaHandler(), Motion.Shared));
         var stack = new StackPanel { Margin = new Thickness(20, 22, 12, 16), Spacing = 0 };
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 0, 0, 22) };
         brand.Children.Add(new Image { Source = new Bitmap(AssetLoader.Open(PanelAssets.Uri("emblem-48.png"))), Width = 34, Height = 34 });
         var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        names.Children.Add(new TextBlock { Text = "tPoseidon", FontWeight = FontWeight.SemiBold, FontSize = 15 });
-        names.Children.Add(Tokens.Caption("First-time setup"));
+        names.Children.Add(new TextBlock { Text = Loc.T(Str.AskWindowTposeidon), FontWeight = FontWeight.SemiBold, FontSize = 15 });
+        names.Children.Add(Tokens.Caption(Loc.T(Str.MiscPagesFirstTimeSetup)));
         brand.Children.Add(names);
         stack.Children.Add(brand);
         var number = 0;

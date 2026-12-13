@@ -41,9 +41,9 @@ internal sealed class StartCommand
         }
 
         Console.WriteLine();
-        Console.WriteLine($"tPoseidon is running. Players connect to {settings.Network.PublicAddress}.");
-        Console.WriteLine($"Logs: {_paths.Logs}");
-        Console.WriteLine("Start the game with 'tposeidon play'. Stop everything with 'tposeidon stop'.");
+        Console.WriteLine(Loc.F(CliStr.CliStartCommandTposeidonIsRunningPlayersConnect, settings.Network.PublicAddress));
+        Console.WriteLine(Loc.F(CliStr.CliStartCommandLogs, _paths.Logs));
+        Console.WriteLine(Loc.T(CliStr.CliStartCommandStartTheGameWithTposeidon));
         return 0;
     }
 
@@ -56,13 +56,13 @@ internal sealed class StartCommand
 
         if (_commandLine.NoBackup)
         {
-            Console.WriteLine($"This database was last used by tPoseidon {settings.LastStartedVersion}; this is {VersionCommand.Current}. Starting without a backup (--no-backup).");
+            Console.WriteLine(Loc.F(CliStr.CliStartCommandThisDatabaseWasLastUsed, settings.LastStartedVersion, VersionCommand.Current));
             return;
         }
 
-        Console.WriteLine($"This database was last used by tPoseidon {settings.LastStartedVersion}; this is {VersionCommand.Current}.");
-        Console.WriteLine("A new version can change how data is stored, and the change can't be undone without a backup.");
-        if (!_prompt.Confirm("Back up the database first?", defaultValue: true))
+        Console.WriteLine(Loc.F(CliStr.CliStartCommandThisDatabaseWasLastUsed2, settings.LastStartedVersion, VersionCommand.Current));
+        Console.WriteLine(Loc.T(CliStr.CliStartCommandANewVersionCanChange));
+        if (!_prompt.Confirm(Loc.T(CliStr.CliStartCommandBackUpTheDatabaseFirst), defaultValue: true))
         {
             return;
         }
@@ -73,62 +73,92 @@ internal sealed class StartCommand
         }
         catch (HostingException ex)
         {
-            Console.WriteLine("The database could not be backed up:");
+            Console.WriteLine(Loc.T(CliStr.CliStartCommandTheDatabaseCouldNotBe));
             Console.WriteLine(ex.Message);
             if (!_prompt.Interactive)
             {
-                throw new CliException("The servers were not started because the backup failed. Run 'tposeidon start --no-backup' to start without a backup.", ex);
+                throw new CliException(Loc.T(CliStr.CliStartCommandTheServersWereNotStarted), ex);
             }
 
-            if (!_prompt.Confirm("Start without a backup?", defaultValue: false))
+            if (!_prompt.Confirm(Loc.T(CliStr.CliStartCommandStartWithoutABackup), defaultValue: false))
             {
-                throw new CliException("The servers were not started. Fix the backup, or run 'tposeidon start --no-backup' to start without one.", ex);
+                throw new CliException(Loc.T(CliStr.CliStartCommandTheServersWereNotStarted2), ex);
             }
         }
     }
 
     private sealed class ConsoleStartupObserver : IStartupObserver
     {
-        private bool _pendingLine;
+        private readonly object _gate = new();
+        private ServerDefinition? _pending;
 
-        public void CheckingDatabase(string database) => Console.WriteLine($"Checking the database ({database})...");
+        public void CheckingDatabase(string database) => Console.WriteLine(Loc.F(CliStr.CliStartCommandCheckingTheDatabase, database));
 
-        public void UpdatingTables() => Console.WriteLine("Updating the database tables...");
+        public void UpdatingTables() => Console.WriteLine(Loc.T(CliStr.CliStartCommandUpdatingTheDatabaseTables));
 
-        public void RebuildingServerData() => Console.WriteLine("Rebuilding the server data from your client after the update (once, takes a minute)...");
+        public void RebuildingServerData() => Console.WriteLine(Loc.T(CliStr.CliStartCommandRebuildingTheServerDataFrom));
 
-        public void StartingServers() => Console.WriteLine("Starting the servers:");
+        public void StartingServers() => Console.WriteLine(Loc.T(CliStr.CliStartCommandStartingTheServers));
 
         public void RollingBack()
         {
             EndPendingLine();
-            Console.WriteLine("Stopping the servers that did start...");
+            Console.WriteLine(Loc.T(CliStr.CliStartCommandStoppingTheServersThatDid));
+        }
+
+        public void Failed(ServerDefinition server)
+        {
         }
 
         public void Report(ServerStartReport value)
         {
+            lock (_gate)
+            {
+                Write(value);
+            }
+        }
+
+        private void Write(ServerStartReport value)
+        {
             switch (value.Stage)
             {
                 case ServerStartStage.AlreadyRunning:
-                    Console.WriteLine($"  {value.Server.Title,-16} already running (pid {value.ProcessId})");
+                    BreakLine();
+                    Console.WriteLine(Loc.F(CliStr.CliStartCommandAlreadyRunningPid, value.Server.Title, value.ProcessId));
                     break;
                 case ServerStartStage.Starting:
-                    Console.Write($"  {value.Server.Title,-16} starting on port {value.Port}...");
-                    _pendingLine = true;
+                    BreakLine();
+                    Console.Write(Loc.F(CliStr.CliStartCommandStartingOnPort, value.Server.Title, value.Port));
+                    _pending = value.Server;
                     break;
                 case ServerStartStage.Up:
-                    Console.WriteLine($" up (pid {value.ProcessId})");
-                    _pendingLine = false;
+                    if (_pending != value.Server)
+                    {
+                        BreakLine();
+                        Console.Write(Loc.F(CliStr.CliStartCommandStartingOnPort, value.Server.Title, value.Port));
+                    }
+
+                    Console.WriteLine(Loc.F(CliStr.CliStartCommandUpPid, value.ProcessId));
+                    _pending = null;
                     break;
+            }
+        }
+
+        private void BreakLine()
+        {
+            if (_pending is not null)
+            {
+                Console.WriteLine();
+                _pending = null;
             }
         }
 
         public void EndPendingLine()
         {
-            if (_pendingLine)
+            if (_pending is not null)
             {
-                Console.WriteLine(" failed");
-                _pendingLine = false;
+                Console.WriteLine(Loc.T(CliStr.CliStartCommandFailed));
+                _pending = null;
             }
         }
     }

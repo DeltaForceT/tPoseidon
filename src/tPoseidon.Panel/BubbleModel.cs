@@ -39,10 +39,10 @@ public static class BubbleStatus
         var servers = services.Where(service => !service.IsDatabase).ToList();
         return state switch
         {
-            BubbleState.Running => $"All {servers.Count} servers running",
-            BubbleState.Partial => $"{servers.Count(service => service.Status == ServerStatus.Running)} of {servers.Count} servers running",
-            BubbleState.Failed => $"{servers.First(service => service.Status == ServerStatus.Crashed).Name} failed",
-            _ => "Servers stopped",
+            BubbleState.Running => Loc.F(Str.BubbleModelAllServersRunning, servers.Count),
+            BubbleState.Partial => Loc.F(Str.BubbleModelOfServersRunning, servers.Count(service => service.Status == ServerStatus.Running), servers.Count),
+            BubbleState.Failed => Loc.F(Str.BubbleModelFailed, servers.First(service => service.Status == ServerStatus.Crashed).Name),
+            _ => Loc.T(Str.BubbleModelServersStopped),
         };
     }
 }
@@ -104,18 +104,15 @@ public static class BubbleCatalog
     public const string StopAll = "stop-all";
     public const string RestartAll = "restart-all";
     public const string Logs = "logs";
-    public const string GameMaster = "game-master";
-    public const string Shops = "shops";
-    public const string Language = "language";
-    public const string Play = "play";
-    public const string ShareFile = "share-file";
-    public const string Launcher = "launcher";
-    public const string LauncherNews = "launcher-news";
-    public const string PublishUpdate = "publish-update";
-    public const string OpenPanel = "open-panel";
-    public const string Security = "security";
     public const string Backup = "backup";
-    public const string DataFolder = "data-folder";
+    public const string Play = "play";
+    public const string Gm = "gm";
+    public const string Tools = "tools";
+    public const string Launcher = "launcher";
+    public const string Security = "security";
+    public const string Settings = "settings";
+    public const string Help = "help";
+    public const string OpenPanel = "open-panel";
     public const string Exit = "exit";
 
     public static IReadOnlyList<BubbleGroup> Build(PanelTools tools, Action openPanel, Action exit)
@@ -125,36 +122,32 @@ public static class BubbleCatalog
         ArgumentNullException.ThrowIfNull(exit);
         Func<bool> setUp = () => tools.Host.IsSetUp;
         Func<bool> always = () => true;
+        BubbleTool Group(string id, PanelGroup group, bool needsSetup) =>
+            new(id, PanelPages.Glyph(group), PanelPages.Hint(group), needsSetup ? setUp : always, Sync(_ => tools.OpenGroup(group)), true);
         return
         [
-            new BubbleGroup("Servers",
+            new BubbleGroup(Loc.T(Str.BubbleModelServers),
             [
-                new BubbleTool(StartAll, Glyph.Play, "Start all servers, one by one", setUp, _ => tools.StartAllAsync(), false),
-                new BubbleTool(StopAll, Glyph.Stop, "Stop all servers. Postgres keeps running", setUp, _ => tools.Host.StopAllAsync(), false),
-                new BubbleTool(RestartAll, Glyph.Restart, "Stop and start all servers", setUp, _ => tools.Host.RestartAllAsync(), false),
-                new BubbleTool(Logs, Glyph.Log, "Show the logs", always, Sync(_ => PanelTools.OpenLogs()), true),
+                new BubbleTool(StartAll, Glyph.Play, Loc.T(Str.BubbleModelStartAllServersOneBy), setUp, _ => tools.StartAllAsync(), false),
+                new BubbleTool(StopAll, Glyph.Stop, Loc.T(Str.BubbleModelStopAllServersPostgresKeeps), setUp, _ => tools.Host.StopAllAsync(), false),
+                new BubbleTool(RestartAll, Glyph.Restart, Loc.T(Str.BubbleModelStopAndStartAllServers), setUp, _ => tools.Host.RestartAllAsync(), false),
+                new BubbleTool(Logs, Glyph.Log, Loc.T(Str.BubbleModelShowTheLogs), always, Sync(_ => PanelTools.OpenLogs()), true),
+                new BubbleTool(Backup, Glyph.Backup, Loc.T(Str.BubbleModelBackUpTheDatabase), setUp, _ => tools.Host.BackupAsync(), false),
             ]),
-            new BubbleGroup("Game",
+            new BubbleGroup(Loc.T(Str.BubbleModelPanel),
             [
-                new BubbleTool(GameMaster, Glyph.Admin, "Game master tools: players, spawns, events, guilds and GM accounts", always, Sync(_ => tools.OpenGameMaster()), true),
-                new BubbleTool(Shops, Glyph.Shop, "Shops: what every NPC seller on every map sells and at which prices, and the My Shop goods", setUp, Sync(_ => tools.OpenShops()), true),
-                new BubbleTool(Language, Glyph.Language, "Client language", setUp, Sync(tools.OpenLanguageMenu), false),
-                new BubbleTool(Play, Glyph.Client, "Launch the game client", setUp, Sync(_ => tools.Host.LaunchClient()), false),
+                Group(Gm, PanelGroup.Gm, true),
+                new BubbleTool(Tools, PanelPages.Glyph(PanelGroup.Tools), PanelPages.Hint(PanelGroup.Tools), setUp, Sync(source => tools.BuildToolsMenu(() => (TopLevel.GetTopLevel(source) as BubbleWindow)?.Collapse()).Open(source)), false),
+                Group(Launcher, PanelGroup.Launcher, true),
+                Group(Security, PanelGroup.Security, false),
+                Group(Settings, PanelGroup.Settings, false),
+                Group(Help, PanelGroup.Help, false),
             ]),
-            new BubbleGroup("Players",
+            new BubbleGroup(Loc.T(Str.BubbleModelPlay),
             [
-                new BubbleTool(ShareFile, Glyph.Share, "Share a server file for friends", setUp, Sync(_ => tools.ShareServerFile()), true),
-                new BubbleTool(Launcher, Glyph.Launcher, "Make a launcher for your players", setUp, Sync(_ => tools.MakeLauncher()), true),
-                new BubbleTool(LauncherNews, Glyph.News, "Edit launcher news and updates", setUp, Sync(_ => tools.EditLauncherChannel()), true),
-                new BubbleTool(PublishUpdate, Glyph.Publish, "Publish launcher update", setUp, _ => tools.Host.PublishLauncherUpdateAsync(), false),
-            ]),
-            new BubbleGroup("Panel",
-            [
-                new BubbleTool(OpenPanel, Glyph.Panel, "Open the panel", always, Sync(_ => openPanel()), true),
-                new BubbleTool(Security, Glyph.Shield, "Blocked addresses, incidents and bans from the connection guard", always, Sync(_ => tools.OpenSecurity()), true),
-                new BubbleTool(Backup, Glyph.Backup, "Back up the database", setUp, _ => tools.Host.BackupAsync(), false),
-                new BubbleTool(DataFolder, Glyph.Folder, "Open the data folder", always, _ => tools.OpenDataFolderAsync(), false),
-                new BubbleTool(Exit, Glyph.Exit, "Exit tPoseidon. The servers keep running", always, Sync(_ => exit()), true),
+                new BubbleTool(Play, Glyph.Client, Loc.T(Str.BubbleModelLaunchTheGameClient), setUp, _ => tools.Host.LaunchClientAsync(), false),
+                new BubbleTool(OpenPanel, Glyph.Panel, Loc.T(Str.BubbleModelOpenThePanel), always, Sync(_ => openPanel()), true),
+                new BubbleTool(Exit, Glyph.Exit, Loc.T(Str.BubbleModelExitTposeidonTheServersKeep), always, Sync(_ => exit()), true),
             ]),
         ];
     }

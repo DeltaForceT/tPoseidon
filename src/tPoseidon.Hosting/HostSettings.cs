@@ -71,11 +71,11 @@ public sealed class HostSettings
         try
         {
             settings = JsonSerializer.Deserialize<HostSettings>(json, JsonOptions)
-                ?? throw new HostingException($"{paths.SettingsFile} is empty or not valid settings.");
+                ?? throw new HostingException(Loc.F(HostStr.HostHostSettingsIsEmptyOrNotValid, paths.SettingsFile));
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"{paths.SettingsFile} is not valid settings: {ex.Message}", "Fix the file, or run tposeidon setup again to write a new one.", ex);
+            throw new HostingException(Loc.F(HostStr.HostHostSettingsIsNotValidSettings, paths.SettingsFile, ex.Message), Loc.T(HostStr.HostHostSettingsFixTheFileOrRun), ex);
         }
 
         settings.Security ??= new GuardSettings();
@@ -86,40 +86,40 @@ public sealed class HostSettings
         if (problems.Count > 0)
         {
             throw new HostingException(
-                $"{paths.SettingsFile} has security settings that do not work: {string.Join(" ", problems)}",
-                "Fix them, or remove the \"security\" section to go back to the defaults.",
+                Loc.F(HostStr.HostHostSettingsHasSecuritySettingsThatDo, paths.SettingsFile, string.Join(" ", problems)),
+                Loc.T(HostStr.HostHostSettingsFixThemOrRemoveThe),
                 null);
         }
 
         if (settings.Updates.Problems() is { Count: > 0 } updateProblems)
         {
             throw new HostingException(
-                $"{paths.SettingsFile} has update settings that do not work: {string.Join(" ", updateProblems)}",
-                "Fix them, or remove the \"updates\" section to go back to the defaults.",
+                Loc.F(HostStr.HostHostSettingsHasUpdateSettingsThatDo, paths.SettingsFile, string.Join(" ", updateProblems)),
+                Loc.T(HostStr.HostHostSettingsFixThemOrRemoveThe2),
                 null);
         }
 
         if (!GuildCoinRules.IsValid(settings.GuildCoinsPerWin))
         {
             throw new HostingException(
-                $"{paths.SettingsFile} has guildCoinsPerWin {settings.GuildCoinsPerWin}, which does not work.",
-                $"Use a whole number from 0 to {GuildCoinRules.MaxPerWin}.",
+                Loc.F(HostStr.HostHostSettingsHasGuildcoinsperwinWhichDoesNot, paths.SettingsFile, settings.GuildCoinsPerWin),
+                Loc.F(HostStr.HostHostSettingsUseAWholeNumberFrom, GuildCoinRules.MaxPerWin),
                 null);
         }
 
         if (settings.Launch.Display is { IsOffered: false } display)
         {
             throw new HostingException(
-                $"{paths.SettingsFile} has a game window of {display.Resolution.Label}, which the client does not offer.",
-                "Use 800 x 600 or 1024 x 768, or remove the \"display\" line to keep the client's own setting.",
+                Loc.F(HostStr.HostHostSettingsHasAGameWindowOf, paths.SettingsFile, display.Resolution.Label),
+                Loc.T(HostStr.HostHostSettingsUseXOrXOr),
                 null);
         }
 
         if (!CharacterSlotRules.IsValid(settings.CharacterSlots))
         {
             throw new HostingException(
-                $"{paths.SettingsFile} has characterSlots {settings.CharacterSlots}, which does not work.",
-                $"Use a whole number from {CharacterSlotRules.Min} to {CharacterSlotRules.Max}.",
+                Loc.F(HostStr.HostHostSettingsHasCharacterslotsWhichDoesNot, paths.SettingsFile, settings.CharacterSlots),
+                Loc.F(HostStr.HostHostSettingsUseAWholeNumberFrom2, CharacterSlotRules.Min, CharacterSlotRules.Max),
                 null);
         }
 
@@ -130,7 +130,7 @@ public sealed class HostSettings
     {
         ArgumentNullException.ThrowIfNull(paths);
         return Load(paths)
-            ?? throw new HostingException($"tPoseidon is not set up yet in {paths.Root}. Run 'tposeidon setup' first.");
+            ?? throw new HostingException(Loc.F(HostStr.HostHostSettingsTposeidonIsNotSetUp, paths.Root));
     }
 
     public void Upgrade()

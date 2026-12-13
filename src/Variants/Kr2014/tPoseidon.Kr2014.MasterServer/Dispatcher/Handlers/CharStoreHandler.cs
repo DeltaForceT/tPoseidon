@@ -46,6 +46,11 @@ public sealed class CharStoreHandler : IInterServerHandler
             return;
         }
 
+        if (subOp == CharStoreSubOp.RecordCharacterLoad)
+        {
+            ctx.Characters.Load(charUid, _chars);
+        }
+
         await ReplyOkAsync(session, frame, responseBody, ct).ConfigureAwait(false);
     }
 
@@ -125,6 +130,16 @@ public sealed class CharStoreHandler : IInterServerHandler
                 var payload = new PacketWriter(1);
                 payload.WriteByte((byte)(ok ? 1 : 0));
                 return payload.ToArray();
+            }
+
+            case CharStoreSubOp.SetTutorialStep:
+            {
+                var step = new PacketReader(body).ReadByte();
+                if (!_chars.SetTutorialStep(charUid, step))
+                {
+                    Console.Error.WriteLine($"[master] SetTutorialStep: the tutorial step of character 0x{charUid:X16} could not be stored");
+                }
+                return Array.Empty<byte>();
             }
 
             case CharStoreSubOp.RecordCharacterLoad:

@@ -6,7 +6,7 @@ namespace tPoseidon.Core.LibConfig;
 public static class ReferencedRows
 {
     public const string Id = "referenced-rows";
-    public const string Title = "Add the item, skill and drop rows that the client data names but does not define";
+    public const string Title = "Add the item, skill, drop, monster and map rows that the client data names but does not define";
     private const string ResourceName = "ReferencedRows.json";
     private const int FingerprintLength = 8;
 

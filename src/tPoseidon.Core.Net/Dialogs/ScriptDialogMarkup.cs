@@ -5,7 +5,7 @@ namespace tPoseidon.Core.Net.Dialogs;
 
 public static class ScriptDialogMarkup
 {
-    public const string LineBreak = "<br/>";
+    public const string LineJoin = " ";
     public const char Separator = '\\';
     public const string NextLabel = "Next";
     public const string CloseLabel = "Close";
@@ -17,14 +17,14 @@ public static class ScriptDialogMarkup
     {
         ArgumentNullException.ThrowIfNull(page);
         var text = new StringBuilder();
-        text.Append(string.Join(LineBreak, page.Lines.Select(Clean)));
+        text.Append(string.Join(LineJoin, page.Lines.Select(Clean)));
         switch (page.Kind)
         {
             case PageKind.Next:
                 AppendLink(text, NextLabel, ContinueIndex);
                 break;
             case PageKind.Menu:
-                for (var i = 0; i < page.Options.Count; i++) AppendLink(text, page.Options[i], i + 1);
+                for (var i = page.Options.Count - 1; i >= 0; i--) AppendLink(text, page.Options[i], i + 1);
                 break;
             default:
                 text.Append(Separator).Append(CloseLabel).Append(Separator).Append(ExitFunction);

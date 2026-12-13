@@ -71,7 +71,7 @@ public sealed class ClientScanContext
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or XmlException)
         {
-            throw new HostingException($"A libconfig file in {ClientFolder} is damaged: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientScanContextALibconfigFileInIs, ClientFolder, ex.Message), ex);
         }
     }
 

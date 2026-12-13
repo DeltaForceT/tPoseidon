@@ -7,17 +7,17 @@ namespace tPoseidon.Panel;
 public sealed class ChannelMaintenancePage : StackPanel
 {
     private readonly ChannelContext _context;
-    private readonly CheckBox _on = new() { Content = "Maintenance mode is on" };
-    private readonly TextBox _message = new() { Watermark = "Back at 18:00 UTC", AcceptsReturn = false, Height = ChannelContext.FieldHeight, MinHeight = 0, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, MaxLength = LauncherManifest.MaxMaintenanceLength };
-    private readonly Button _save = ChannelContext.Small("Save", primary: true);
+    private readonly CheckBox _on = new() { Content = Loc.T(Str.ChannelMaintenancePageMaintenanceModeIsOn) };
+    private readonly TextBox _message = new() { Watermark = Loc.T(Str.ChannelMaintenancePageBackAtUtc), AcceptsReturn = false, Height = ChannelContext.FieldHeight, MinHeight = 0, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center, MaxLength = LauncherManifest.MaxMaintenanceLength };
+    private readonly Button _save = ChannelContext.Small(Loc.T(Str.ChannelMaintenancePageSave), primary: true);
 
     public ChannelMaintenancePage(ChannelContext context)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Spacing = 12;
-        Children.Add(Tokens.Caption("While maintenance is on, the launcher shows the message, the server's status turns to Maintenance and players cannot start the game. Turn it off and publish to let them in again."));
+        Children.Add(Tokens.Caption(Loc.T(Str.ChannelMaintenancePageWhileMaintenanceIsOnThe)));
         Children.Add(_on);
-        Children.Add(ChannelContext.Labelled("Message players see", _message));
+        Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelMaintenancePageMessagePlayersSee), _message));
         Children.Add(ChannelContext.RowOf(_save));
         _save.Click += (_, _) => Save();
         Reload();
@@ -46,7 +46,7 @@ public sealed class ChannelMaintenancePage : StackPanel
         var message = (_message.Text ?? "").Trim();
         if (_on.IsChecked == true && message.Length == 0)
         {
-            _context.Notice.Show(BannerKind.Error, "Write the message players will see.", "Or turn maintenance off.");
+            _context.Notice.Show(BannerKind.Error, Loc.T(Str.ChannelMaintenancePageWriteTheMessagePlayersWill), Loc.T(Str.ChannelMaintenancePageOrTurnMaintenanceOff));
             return false;
         }
 
@@ -61,7 +61,7 @@ public sealed class ChannelMaintenancePage : StackPanel
             return false;
         }
 
-        _context.Notice.Show(BannerKind.Success, _on.IsChecked == true ? "Maintenance is set" : "Maintenance is off", "Players see the change after you publish.");
+        _context.Notice.Show(BannerKind.Success, _on.IsChecked == true ? Loc.T(Str.ChannelMaintenancePageMaintenanceIsSet) : Loc.T(Str.ChannelMaintenancePageMaintenanceIsOff), Loc.T(Str.ChannelMaintenancePagePlayersSeeTheChangeAfter));
         _context.RaiseChanged();
         return true;
     }

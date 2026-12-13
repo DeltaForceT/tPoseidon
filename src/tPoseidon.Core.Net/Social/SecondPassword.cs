@@ -73,6 +73,9 @@ public static class SecondPasswordFrames
     public const ushort SetRequest = 0x0801;
     public const ushort ChangeRequest = 0x0802;
     public const ushort StateRequest = 0x0805;
+    public const ushort LockLimitRequest = 0x0808;
+    public const ushort LockLimitChanged = 0x0809;
+    public const byte DefaultLockLimit = SecondPasswordGuards.All;
     public const ushort Info = 0x0803;
     public const ushort Failed = 0x0804;
     public const ushort StateChanged = 0x0806;
@@ -87,6 +90,8 @@ public static class SecondPasswordFrames
     public static SecondPasswordReply FailedReply(byte code) => new(Failed, BitConverter.GetBytes((uint)code));
 
     public static SecondPasswordReply StateChangedReply(byte state) => new(StateChanged, BitConverter.GetBytes((uint)state));
+
+    public static SecondPasswordReply LockLimitChangedReply(uint bitmask) => new(LockLimitChanged, BitConverter.GetBytes(bitmask));
 
     public static SecondPasswordReply InfoReply(string email, byte lockFlag, byte bitmask, Encoding text)
     {
@@ -152,6 +157,7 @@ public sealed class SecondPasswordService
             SecondPasswordFrames.SetRequest => Set(accountId, password, rest),
             SecondPasswordFrames.ChangeRequest => Change(accountId, password, rest),
             SecondPasswordFrames.StateRequest => SetState(accountId, password, rest),
+            SecondPasswordFrames.LockLimitRequest => ToggleLockLimit(accountId, password, rest),
             _ => [],
         };
     }
@@ -223,6 +229,40 @@ public sealed class SecondPasswordService
         }
         Log(SafetyPasswordLogType.LockFlagChanged, accountId, record.PasswordHash, (byte)target, record.LockLimitBitmask, record.Email, _time.GetUtcNow());
         return [SecondPasswordFrames.AcceptedReply(), SecondPasswordFrames.StateChangedReply((byte)target)];
+    }
+
+    private List<SecondPasswordReply> ToggleLockLimit(uint accountId, string passwordHash, ReadOnlySpan<byte> rest)
+    {
+        var record = _store.Find(accountId);
+        var current = StateOf(record);
+        if (current == SecondPasswordLock.Disabled) return [SecondPasswordFrames.RefusedReply(SecondPasswordCodes.WrongAction)];
+        if (current == SecondPasswordLock.Locked && !string.Equals(record!.PasswordHash, passwordHash, StringComparison.Ordinal))
+        {
+            return [SecondPasswordFrames.RefusedReply(SecondPasswordCodes.WrongPassword)];
+        }
+        if (record is null) return [SecondPasswordFrames.AcceptedReply()];
+        var toggled = rest.Length < sizeof(uint) ? 0u : BinaryPrimitives.ReadUInt32LittleEndian(rest);
+        var bitmask = record.LockLimitBitmask ^ toggled;
+        if (bitmask > byte.MaxValue) return [SecondPasswordFrames.AcceptedReply()];
+        var now = _time.GetUtcNow();
+        if (bitmask == 0)
+        {
+            var replies = new List<SecondPasswordReply> { SecondPasswordFrames.AcceptedReply() };
+            if (current == SecondPasswordLock.Locked && _store.SetLockFlag(accountId, SecondPasswordLock.Unlocked))
+            {
+                Log(SafetyPasswordLogType.LockFlagChanged, accountId, record.PasswordHash, SecondPasswordLock.Unlocked, record.LockLimitBitmask, record.Email, now);
+                replies.Add(SecondPasswordFrames.StateChangedReply(SecondPasswordLock.Unlocked));
+            }
+            if (_store.SetLockLimit(accountId, SecondPasswordFrames.DefaultLockLimit))
+            {
+                Log(SafetyPasswordLogType.Updated, accountId, record.PasswordHash, (byte)(replies.Count > 1 ? SecondPasswordLock.Unlocked : record.LockFlag), SecondPasswordFrames.DefaultLockLimit, record.Email, now);
+                replies.Add(SecondPasswordFrames.LockLimitChangedReply(SecondPasswordFrames.DefaultLockLimit));
+            }
+            return replies;
+        }
+        if (!_store.SetLockLimit(accountId, (byte)bitmask)) return [SecondPasswordFrames.AcceptedReply()];
+        Log(SafetyPasswordLogType.Updated, accountId, record.PasswordHash, record.LockFlag, (byte)bitmask, record.Email, now);
+        return [SecondPasswordFrames.AcceptedReply(), SecondPasswordFrames.LockLimitChangedReply(bitmask)];
     }
 
     private void Log(SafetyPasswordLogType type, uint accountId, string hash, byte lockFlag, byte bitmask, string email, DateTimeOffset now) =>

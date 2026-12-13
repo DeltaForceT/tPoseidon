@@ -26,8 +26,8 @@ public sealed class ClientGoodsCategories
 
     public static ClientGoodsCategories Fallback { get; } = new(
         [
-            new GoodsGroup(ClientGoodsCatalog.CharacterCategory, "Character goods", [new GoodsTab(ClientGoodsCatalog.CharacterCategory0, "Tab " + ClientGoodsCatalog.CharacterCategory0.ToString(CultureInfo.InvariantCulture), [new GoodsSubTab(ClientGoodsCatalog.CharacterCategory1, "Sub-tab " + ClientGoodsCatalog.CharacterCategory1.ToString(CultureInfo.InvariantCulture))])]),
-            new GoodsGroup(ClientGoodsCatalog.CampCategory, "My Camp goods", [new GoodsTab(ClientGoodsCatalog.CampCategory0, "Tab " + ClientGoodsCatalog.CampCategory0.ToString(CultureInfo.InvariantCulture), [new GoodsSubTab(ClientGoodsCatalog.CampCategory1, "Sub-tab " + ClientGoodsCatalog.CampCategory1.ToString(CultureInfo.InvariantCulture))])]),
+            new GoodsGroup(ClientGoodsCatalog.CharacterCategory, Loc.T(HostStr.HostClientGoodsCategoriesCharacterGoods), [new GoodsTab(ClientGoodsCatalog.CharacterCategory0, Loc.F(HostStr.HostClientGoodsCategoriesTab, ClientGoodsCatalog.CharacterCategory0.ToString(CultureInfo.InvariantCulture)), [new GoodsSubTab(ClientGoodsCatalog.CharacterCategory1, Loc.F(HostStr.HostClientGoodsCategoriesSubTab, ClientGoodsCatalog.CharacterCategory1.ToString(CultureInfo.InvariantCulture)))])]),
+            new GoodsGroup(ClientGoodsCatalog.CampCategory, Loc.T(HostStr.HostClientGoodsCategoriesMyCampGoods), [new GoodsTab(ClientGoodsCatalog.CampCategory0, Loc.F(HostStr.HostClientGoodsCategoriesTab, ClientGoodsCatalog.CampCategory0.ToString(CultureInfo.InvariantCulture)), [new GoodsSubTab(ClientGoodsCatalog.CampCategory1, Loc.F(HostStr.HostClientGoodsCategoriesSubTab, ClientGoodsCatalog.CampCategory1.ToString(CultureInfo.InvariantCulture)))])]),
         ],
         false);
 
@@ -61,14 +61,14 @@ public sealed class ClientGoodsCategories
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
-            throw new HostingException($"The client category file {path} could not be read: {ex.Message}", "Check that the client folder holds an unmodified data/libcmgds_cat.dat.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientGoodsCategoriesTheClientCategoryFileCould, path, ex.Message), Loc.T(HostStr.HostClientGoodsCategoriesCheckThatTheClientFolder), ex);
         }
     }
 
     public static ClientGoodsCategories Parse(string xml)
     {
         ArgumentNullException.ThrowIfNull(xml);
-        var root = XDocument.Parse(xml).Root ?? throw new HostingException("The client category file has no root element.");
+        var root = XDocument.Parse(xml).Root ?? throw new HostingException(Loc.T(HostStr.HostClientGoodsCategoriesTheClientCategoryFileHas));
         var groups = new List<GoodsGroup>();
         foreach (var group in root.Elements("Category"))
         {
@@ -84,7 +84,7 @@ public sealed class ClientGoodsCategories
 
         if (groups.Count == 0)
         {
-            throw new HostingException("The client category file lists no categories.");
+            throw new HostingException(Loc.T(HostStr.HostClientGoodsCategoriesTheClientCategoryFileLists));
         }
 
         return new ClientGoodsCategories(groups, true);

@@ -2,7 +2,7 @@ using tPoseidon.Core.Data;
 
 namespace tPoseidon.Core.InterServer;
 
-public readonly record struct SoulSeedUseResult(bool Ok, uint Code);
+public readonly record struct SoulSeedUseResult(bool Ok);
 
 public sealed class MasterSoulSeeds
 {
@@ -25,11 +25,11 @@ public sealed class MasterSoulSeeds
         var reply = await _channel.CallAsync(charUid, InterServerOpcode.McmdSoulSeedUse, InterServerOpcode.McmdSoulSeedUseAckOk,
             InterServerOpcode.McmdSoulSeedUseAckCancel, SoulSeedMessages.EncodeUse(request), ct).ConfigureAwait(false);
         if (reply is not { } answer) return null;
-        return answer.Ok ? new SoulSeedUseResult(true, 0) : new SoulSeedUseResult(false, SoulSeedMessages.DecodeCode(answer.Body));
+        return new SoulSeedUseResult(answer.Ok);
     }
 
-    public Task SavePointsAsync(ulong charUid, IReadOnlyList<short> points, CancellationToken ct) =>
-        _channel.SendAsync(charUid, InterServerOpcode.McmdSoulSeedUpdate, SoulSeedMessages.EncodePoints(points), ct);
+    public Task SaveBackupAsync(ulong charUid, SoulSeedBackup backup, CancellationToken ct) =>
+        _channel.SendAsync(charUid, InterServerOpcode.McmdSoulSeedUpdate, SoulSeedMessages.EncodeBackup(charUid, backup), ct);
 
     public async Task<bool> ResetAwakeningAsync(ulong charUid, ushort skillId, CancellationToken ct)
     {

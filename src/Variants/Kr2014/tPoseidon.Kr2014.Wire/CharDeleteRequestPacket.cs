@@ -26,19 +26,21 @@ public sealed class CharDeleteRequestPacket
 
     public static CharDeleteRequestPacket DecodePayload(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length != PayloadSize)
+        if (payload.Length < sizeof(ulong))
         {
             throw new InvalidPacketException(
-                $"Kr2014 CharDelete payload must be {PayloadSize} bytes, got {payload.Length}.");
+                $"Kr2014 CharDelete payload must hold at least {sizeof(ulong)} bytes, got {payload.Length}.");
         }
         var r = new PacketReader(payload);
         var characterUid = r.ReadUInt64();
-        var digest = r.ReadFixedString(SecondPasswordDigestFieldBytes);
-        var terminator = digest.IndexOf(FieldTerminator);
+        var rest = payload[sizeof(ulong)..];
+        var field = rest[..Math.Min(rest.Length, SecondPasswordDigestFieldBytes)];
+        var terminator = field.IndexOf((byte)FieldTerminator);
         if (terminator >= 0)
         {
-            digest = digest[..terminator];
+            field = field[..terminator];
         }
+        var digest = System.Text.Encoding.UTF8.GetString(field);
         return new CharDeleteRequestPacket
         {
             CharacterUid = characterUid,

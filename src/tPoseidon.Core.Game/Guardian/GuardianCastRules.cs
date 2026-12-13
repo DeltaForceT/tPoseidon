@@ -111,6 +111,15 @@ public static class GuardianCastRules
         return SkillHitShapes.Find(actionId) is not null || actionId == SkillActions.ManaArrow ? GuardianCastKind.Hit : GuardianCastKind.None;
     }
 
+    public static bool AtPlayer(GuardianCastKind kind, int actionId) => kind switch
+    {
+        GuardianCastKind.ObjectHit => PvP.PvpSkillRules.HitsAimedPlayer(actionId),
+        GuardianCastKind.TargetEffect => PvP.PvpSkillRules.DebuffsPlayer(actionId),
+        GuardianCastKind.Area or GuardianCastKind.Chain or GuardianCastKind.PolarBear or GuardianCastKind.Tornado
+            or GuardianCastKind.ManaRing or GuardianCastKind.Hit => PvP.PvpSkillRules.HitsPlayers(actionId),
+        _ => false,
+    };
+
     public static IEnumerable<GuardianCastCandidate> CardCandidates(
         GuardianState guardian, float ownerHpRatio, Func<int, int> relationOf, Func<int, bool> usable)
     {

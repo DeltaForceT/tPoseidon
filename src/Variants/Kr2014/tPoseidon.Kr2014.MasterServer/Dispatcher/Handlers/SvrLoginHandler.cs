@@ -4,6 +4,9 @@ namespace tPoseidon.Kr2014.MasterServer.Dispatcher.Handlers;
 
 public sealed class SvrLoginHandler : IInterServerHandler
 {
+    private const byte SyncHourShown = 3;
+    private const byte SyncMinuteShown = 10;
+
     public async ValueTask HandleAsync(MasterServerSession session, InterServerFrame frame, MasterContext ctx, CancellationToken ct)
     {
         ServerLoginRequest request;
@@ -65,17 +68,20 @@ public sealed class SvrLoginHandler : IInterServerHandler
             ? ctx.ZoneTable.GetZonesForServer(request.ServerIndex)
             : Array.Empty<ushort>();
 
-        var unixSeconds = (uint)ctx.BootTime.ToUnixTimeSeconds();
         var ack = new ServerLoginAckOk
         {
-            ServerTime = unixSeconds,
-            ServerTimeMs = (uint)(ctx.BootTime.ToUnixTimeMilliseconds() % 1000),
+            WorldIndex = 0,
+            ServerTick = unchecked((uint)Environment.TickCount64),
             ZoneIds = zoneIds,
-            SyncHourEnabled = false,
-            SyncHour = 0,
-            SyncMinute = 0,
-            WorldCoordConstX = 0,
-            WorldCoordConstY = 0,
+            ExpEventEnabled = false,
+            AddExp = 0f,
+            AddTmxp = 0f,
+            EventFlag = 0,
+            SyncHour = SyncHourShown,
+            SyncMinute = SyncMinuteShown,
+            LocalTime = DateTime.Now,
+            RateA = 0,
+            RateB = 0,
         };
 
         var reply = new InterServerFrame

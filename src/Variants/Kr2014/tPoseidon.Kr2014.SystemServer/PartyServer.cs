@@ -63,10 +63,10 @@ public sealed class PartyServer
         On(dispatcher, ctx, PartyFrames.Chat, (id, p) => _parties.Chat(id, new PacketReader(p).ReadNulTerminated(_text)));
         On(dispatcher, ctx, PartyFrames.KickOffline, (id, p) => _parties.KickOffline(id, new PacketReader(p).ReadUInt64()));
         On(dispatcher, ctx, PartyFrames.SetItemShare, (id, p) => _parties.SetItemShare(id, new PacketReader(p).ReadByte()));
-        On(dispatcher, ctx, PartyFrames.MemberFlagOn, (id, p) => _parties.SetMemberFlag(id, new PacketReader(p).ReadUInt64(), raised: true));
-        On(dispatcher, ctx, PartyFrames.MemberFlagOff, (id, p) => _parties.SetMemberFlag(id, new PacketReader(p).ReadUInt64(), raised: false));
-        On(dispatcher, ctx, PartyFrames.MemberSecondFlagOn, (id, p) => _parties.SetMemberFlag(id, new PacketReader(p).ReadUInt64(), raised: true, second: true));
-        On(dispatcher, ctx, PartyFrames.MemberSecondFlagOff, (id, p) => _parties.SetMemberFlag(id, new PacketReader(p).ReadUInt64(), raised: false, second: true));
+        On(dispatcher, ctx, PartyFrames.MemberFlagOn, (id, _) => _parties.SetMemberFlag(id, raised: true));
+        On(dispatcher, ctx, PartyFrames.MemberFlagOff, (id, _) => _parties.SetMemberFlag(id, raised: false));
+        On(dispatcher, ctx, PartyFrames.MemberSecondFlagOn, (id, _) => _parties.SetMemberFlag(id, raised: true, second: true));
+        On(dispatcher, ctx, PartyFrames.MemberSecondFlagOff, (id, _) => _parties.SetMemberFlag(id, raised: false, second: true));
         On(dispatcher, ctx, PartyFrames.AskToJoin, (id, p) =>
         {
             var r = new PacketReader(p);

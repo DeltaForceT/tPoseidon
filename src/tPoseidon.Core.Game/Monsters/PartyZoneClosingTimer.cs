@@ -20,17 +20,18 @@ public sealed class PartyZoneClosingTimer
     private readonly Dictionary<(ushort Zone, ushort Room), RoomState> _rooms = new();
     private readonly object _gate = new();
 
-    public PartyZoneClosingTimer(PartyZoneTables tables, IEnumerable<BossSpawnTableEntry> bossRows)
+    public PartyZoneClosingTimer(PartyZoneTables tables, IEnumerable<BossSpawnTableEntry> bossRows, IReadOnlySet<int> partyBossIds)
     {
         ArgumentNullException.ThrowIfNull(tables);
         ArgumentNullException.ThrowIfNull(bossRows);
+        ArgumentNullException.ThrowIfNull(partyBossIds);
         foreach (var rowsOfZone in bossRows.GroupBy(row => row.MapId))
         {
             if (rowsOfZone.Key is < 0 or > ushort.MaxValue || !tables.Closings.TryGetValue(rowsOfZone.Key, out var closing)) continue;
             var rows = rowsOfZone.ToArray();
             _zones[(ushort)rowsOfZone.Key] = new Zone(
                 closing,
-                rows.Select(row => row.MonsterId).ToHashSet(),
+                rows.Select(row => row.MonsterId).Where(partyBossIds.Contains).ToHashSet(),
                 rows.Sum(row => row.Count));
         }
     }

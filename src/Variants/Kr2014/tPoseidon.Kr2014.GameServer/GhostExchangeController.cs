@@ -87,9 +87,9 @@ internal sealed class GhostExchangeController
         }
         var joins = target.IsStackable ? bag.FirstOrDefault(item => item.ItemIndex == target.Id) : null;
         var freed = source.Stack <= request.Count ? 1 : 0;
-        if (joins is null && bag.Count - freed + 1 > _bagCapacity)
+        if (joins is null && BagOverflows(_items, character.CharacterId, freed, _bagCapacity))
         {
-            await RefuseAsync(player, GhostExchangeRules.InventoryFull, $"{bag.Count} items in the bag").ConfigureAwait(false);
+            await RefuseAsync(player, GhostExchangeRules.InventoryFull, $"{_items.BagSlotsInUse(character.CharacterId)} rows in the bag").ConfigureAwait(false);
             return;
         }
         if (BagWeight(bag) - sourceDefinition.Weight * request.Count + target.Weight * request.Count > player.PlayerMaxWt)
@@ -109,6 +109,9 @@ internal sealed class GhostExchangeController
             Log(player, $"exchanges {request.Count} x item {source.ItemIndex} for item {target.Id}");
         }
     }
+
+    internal static bool BagOverflows(IItemStore items, ulong characterId, int freed, int bagCapacity) =>
+        items.BagSlotsInUse(characterId) - freed + 1 > bagCapacity;
 
     public async Task ExchangeNeoAsync(InGameSessionState player, ReadOnlyMemory<byte> payload)
     {
@@ -153,19 +156,19 @@ internal sealed class GhostExchangeController
             EquipUpgradeOperations.Insert(target.Id, target.ObjectClass, 1, (byte)Math.Clamp(slots, 0, byte.MaxValue), (short)target.RefineType, (byte)level),
         };
         var created = bonus is { } refineBonus ? new List<ItemProperty> { refineBonus } : new List<ItemProperty>();
-        if (await ApplyAsync(player, character.CharacterId, stats, rows, created, source.ItemUid).ConfigureAwait(false))
+        if (await ApplyAsync(player, character.CharacterId, stats, rows, created).ConfigureAwait(false))
         {
             Log(player, $"exchanges Neo item {source.ItemIndex} +{source.RefineLevel} for item {target.Id} +{level}");
         }
     }
 
-    private async Task<bool> ApplyAsync(InGameSessionState player, ulong characterId, tPoseidon.Core.Game.Stats.StatManager stats, IReadOnlyList<EquipUpgradeItem> rows, IReadOnlyList<ItemProperty>? created = null, ulong removedUid = 0)
+    private async Task<bool> ApplyAsync(InGameSessionState player, ulong characterId, tPoseidon.Core.Game.Stats.StatManager stats, IReadOnlyList<EquipUpgradeItem> rows, IReadOnlyList<ItemProperty>? created = null)
     {
         player.UpgradeBusy = true;
         EquipStatusUpgradeResult result;
         try
         {
-            result = await _master.ApplyAsync(new EquipStatusUpgrade(characterId, 0, _bagCapacity, rows), default).ConfigureAwait(false);
+            result = await _master.ApplyAsync(new EquipStatusUpgrade(characterId, 0, _bagCapacity, rows, created is { Count: > 0 } ? [ItemPropertyWrite.ForInserted(rows.ToList().FindIndex(row => row.Action == EquipUpgradeAction.Insert), created.ToList())] : null), default).ConfigureAwait(false);
         }
         finally
         {
@@ -179,12 +182,6 @@ internal sealed class GhostExchangeController
         }
         stats.GrantMoney(result.RemainMoney - stats.Money, tPoseidon.Core.Game.Stats.StatChangeSource.EquipUpgrade);
         foreach (var removed in result.Items.Where(row => row.Action == EquipUpgradeAction.Delete)) player.TimedItems.Forget(removed.ItemUid);
-        if (created is { Count: > 0 })
-        {
-            var insert = result.Items.First(row => row.Action == EquipUpgradeAction.Insert);
-            _properties.Replace(insert.ItemUid, created.ToList());
-        }
-        if (removedUid != 0) _properties.Delete(removedUid);
         var operations = created is { Count: > 0 }
             ? EquipUpgradeOperations.ToBagWithProperties(result.Items, created)
             : result.Items.Select(EquipUpgradeOperations.ToBag).ToList();

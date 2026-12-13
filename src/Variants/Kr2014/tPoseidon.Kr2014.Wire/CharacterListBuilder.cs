@@ -22,19 +22,23 @@ public static class CharacterListBuilder
     private const int MoneyOffset = 0x27;
     internal const int LevelOffset = 0x2B;
     private const int EquipBlockOffset = 0x2D;
-    private const int EquipBlockSlots = 5;
+    private const int GuildStateOffset = 0x89;
+    private const int GuildChiefOffset = 0x8A;
+    private const int TutorialStepOffset = 0x8B;
     private const int SecondJobHairOffset = 0x26;
     private const int ThirdJobTypeOffset = 0x8C;
     private const int ThirdJobOffset = 0x8E;
     private const int ThirdJobHairOffset = 0x8F;
-    private const int EarItemOffset = 0x41;
-    private const int TailItemOffset = 0x45;
+    internal const int HackIndexOffset = 0x90;
+    public const int RecordBytes = 154;
 
         public static CharacterListPacket Build(
         IReadOnlyList<Character> characters,
         IItemStore? itemStore = null,
         byte slotQuota = 8,
-        uint padlockState = 0)
+        uint padlockState = 0,
+        Func<Item, IReadOnlyList<ItemProperty>>? itemProperties = null,
+        IReadOnlyDictionary<ulong, byte>? hackIndexes = null)
     {
         ArgumentNullException.ThrowIfNull(characters);
         if (characters.Count > byte.MaxValue)
@@ -50,7 +54,7 @@ public static class CharacterListBuilder
         {
             entries[i] = new CharacterListPacket.Entry
             {
-                Raw = BuildEntry(sorted[i], itemStore),
+                Raw = BuildEntry(sorted[i], itemStore, itemProperties, hackIndexes is not null && hackIndexes.TryGetValue(sorted[i].CharacterId, out var hack) ? hack : (byte)0),
                 Name = sorted[i].Name,
             };
         }
@@ -61,7 +65,13 @@ public static class CharacterListBuilder
         };
     }
 
-    private static byte[] BuildEntry(Character character, IItemStore? itemStore)
+    public static byte[] BuildRecord(Character character, IItemStore? itemStore, Func<Item, IReadOnlyList<ItemProperty>>? itemProperties, byte hackIndex)
+    {
+        var entry = BuildEntry(character, itemStore, itemProperties, hackIndex);
+        return entry.AsSpan(0, RecordBytes).ToArray();
+    }
+
+    private static byte[] BuildEntry(Character character, IItemStore? itemStore, Func<Item, IReadOnlyList<ItemProperty>>? itemProperties, byte hackIndex)
     {
         ArgumentNullException.ThrowIfNull(character);
         if (character.Name.Length == 0)
@@ -104,7 +114,7 @@ public static class CharacterListBuilder
         entry[SpeciesMirrorOffset] = (byte)character.Species;
         entry[SecondJobMirrorOffset] = (byte)(secondJobClass & 0xFF);
         entry[JobTierOffset] = OccupationRules.LookStateOf(character);
-        WriteUInt16Le(entry, HairOffset, character.Hair);
+        entry[HairOffset] = (byte)character.Hair;
         entry[SecondJobHairOffset] = (byte)character.Hair2;
         WriteUInt16Le(entry, ThirdJobTypeOffset, OccupationRules.ThirdJobTypeOf(character));
         entry[ThirdJobOffset] = character.Job3;
@@ -112,20 +122,30 @@ public static class CharacterListBuilder
         WriteUInt32Le(entry, MoneyOffset, WireLimits.Int32FieldUnsigned(character.Money));
         WriteUInt16Le(entry, LevelOffset, character.Level);
 
+        entry[GuildStateOffset] = (byte)character.GuildState;
+        entry[GuildChiefOffset] = character.IsGuildChief ? (byte)1 : (byte)0;
+        entry[TutorialStepOffset] = character.TutorialStep;
+        entry[HackIndexOffset] = hackIndex;
+
+        var worn = new uint[EquipmentSlot.Count];
+        worn[EquipmentSlot.Ear] = character.StarterEarItemIndex;
+        worn[EquipmentSlot.Tail] = character.StarterTailItemIndex;
         if (itemStore is not null)
         {
-            var equipped = itemStore.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Equipment);
-            foreach (var item in equipped)
+            foreach (var item in itemStore.GetForCharacterBySlotKind(character.CharacterId, SlotKind.Equipment))
             {
-                if (item.SlotPosition < EquipBlockSlots)
+                if (item.SlotPosition >= EquipmentSlot.Count)
                 {
-                    WriteUInt32Le(entry, EquipBlockOffset + item.SlotPosition * 4, (uint)item.ItemIndex);
+                    continue;
                 }
+                var appearance = itemProperties is null ? null : PlayerSpawnLoginPacket.AppearanceOf(itemProperties(item));
+                worn[item.SlotPosition] = appearance ?? (uint)item.ItemIndex;
             }
         }
-
-        WriteUInt32Le(entry, EarItemOffset, character.StarterEarItemIndex);
-        WriteUInt32Le(entry, TailItemOffset, character.StarterTailItemIndex);
+        for (var position = 0; position < worn.Length; position++)
+        {
+            WriteUInt32Le(entry, EquipBlockOffset + position * sizeof(uint), worn[position]);
+        }
 
         return entry;
     }

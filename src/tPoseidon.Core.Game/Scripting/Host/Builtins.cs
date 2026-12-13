@@ -92,6 +92,11 @@ public static class Builtins
             host.RunNpcFunction(args[0].Number, args.Length > 1 ? args[1].Text : null);
             return ScriptValue.Zero;
         }),
+        Of("openshop", 1, 1, (host, args) =>
+        {
+            host.OpenShop(args[0].Number);
+            return ScriptValue.Zero;
+        }),
         Of("rand", 1, 2, (host, args) =>
         {
             var minimum = args.Length == 2 ? args[0].Number : 0;

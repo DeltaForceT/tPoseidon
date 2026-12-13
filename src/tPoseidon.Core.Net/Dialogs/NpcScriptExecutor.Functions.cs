@@ -65,6 +65,18 @@ public sealed partial class NpcScriptExecutor
         return NpcScript.Silent;
     }
 
+    private async Task StartQuestEventTalkAsync(int? questId, CancellationToken ct)
+    {
+        if (_npc is not { } npc || _talk is not { EventMsgTable.Length: > 0 } talk) return;
+        if (_catalogs.NpcMessages.GetRow(talk.EventMsgTable, NpcEventTalk.FirstRow) is not { } row) return;
+        var triggered = questId is int quest ? NpcEventTalk.QuestTriggered(row.EventType, row.ActiveQuestId, quest) : NpcEventTalk.AwakenTriggered(row.EventType);
+        if (!triggered) return;
+        await SendAsync(Opcode.C2S_TRIGGER_75, Array.Empty<byte>(), ct).ConfigureAwait(false);
+        await SendAsync(NpcFunctionFrames.EventTalkStart, NpcFunctionFrames.EventStart(npc.ChrType), ct).ConfigureAwait(false);
+        _eventTalk = (NpcEventTalk.Talk, null);
+        Console.WriteLine($"{_logTag} {_ctx.Remote}   event talk of NPC {npc.ChrType} started by {(questId is int id ? $"quest {id}" : "an awakening")} ({talk.EventMsgTable})");
+    }
+
     private async Task<int> LimitTeleportAsync(int userLimit, IReadOnlyList<ushort> args, CancellationToken ct)
     {
         if (args.Count < LimitTeleportRules.Args || TeleportRow is not { } row || _player.Stats() is not { } stats || _player.ZoneUserCount is not { } countUsers) return NpcScript.Refused;

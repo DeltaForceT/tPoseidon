@@ -36,4 +36,31 @@ public static class FortuneMessages
             ItemAttrString = r.ReadString(),
         };
     }
+
+    public static byte[] EncodeUpdate(FortuneInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        var w = new PacketWriter(64);
+        w.WriteUInt64(info.CharacterId);
+        w.WriteInt32(info.TitleId);
+        w.WriteInt32(info.ViewCount);
+        w.WriteInt64(info.UpdatedAt.ToUnixTimeSeconds());
+        w.WriteInt64(info.ExpiresAt.ToUnixTimeSeconds());
+        w.WriteString(info.ItemAttrString);
+        return w.ToArray();
+    }
+
+    public static FortuneInfo DecodeUpdate(ReadOnlySpan<byte> body)
+    {
+        var r = new PacketReader(body);
+        return new FortuneInfo
+        {
+            CharacterId = r.ReadUInt64(),
+            TitleId = r.ReadInt32(),
+            ViewCount = r.ReadInt32(),
+            UpdatedAt = DateTimeOffset.FromUnixTimeSeconds(r.ReadInt64()),
+            ExpiresAt = DateTimeOffset.FromUnixTimeSeconds(r.ReadInt64()),
+            ItemAttrString = r.ReadString(),
+        };
+    }
 }

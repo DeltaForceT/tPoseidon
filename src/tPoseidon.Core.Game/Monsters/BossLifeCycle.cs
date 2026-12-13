@@ -46,19 +46,19 @@ public sealed class BossLifeCycle
             live.Add(boss.EntityId);
             var elapsed = _lastTickMs.TryGetValue(boss.EntityId, out var last) ? (int)Math.Min(nowMs - last, int.MaxValue) : 0;
             _lastTickMs[boss.EntityId] = nowMs;
-            var engaged = boss.SnapshotAttackers().Count > 0
+            var engaged = boss.IsInCombat
                 || HasTarget?.Invoke(boss) == true
                 || (boss.Atype == MonsterAType.NonresidentBossMonster && PlayerNear?.Invoke(boss) == true);
             var family = FamilyOf(boss.EntityId);
             family.Children.RemoveAll(child => _monsters.Get(child) is not { IsDead: false });
-            var called = boss.TickBoss(
-                nowMs, elapsed, engaged, _monsters.GetByScene(boss.MapId, boss.InstanceKey).Count, family.Children.Count, _rng.Next(2) == 0);
+            var mapMonsters = boss.BossSummonRollDue(elapsed) ? _monsters.CountInScene(boss.MapId, boss.InstanceKey) : 0;
+            var called = boss.TickBoss(nowMs, elapsed, engaged, mapMonsters, family.Children.Count, _rng.Next(2) == 0);
             if (called) Summon(boss, life.Profile, family);
-            var plans = PlansOf(boss, life.Profile);
+            var plans = boss.BossCastRollDue(elapsed) ? PlansOf(boss, life.Profile) : null;
             var started = boss.TickBossTimers(
-                elapsed, HasTarget?.Invoke(boss) ?? engaged, NextRoll, plans is null ? null : request => plans.GetValueOrDefault(request));
+                elapsed, HasTarget?.Invoke(boss) ?? engaged, NextRoll, PlanCast is null ? null : request => plans?.GetValueOrDefault(request) ?? default);
             foreach (var request in started) CastStarted?.Invoke(boss, request);
-            DespawnWhenIdle(boss, life.Profile, family, elapsed, engaged);
+            KillIdleChildren(boss, life.Profile, family, elapsed, engaged);
         }
         foreach (var gone in _families.Keys.Where(id => !live.Contains(id)).ToArray())
         {
@@ -114,7 +114,7 @@ public sealed class BossLifeCycle
             var shared = slots[_rng.Next(int.MaxValue) & SummonSlotMask];
             for (var i = 0; i < count; i++)
             {
-                if (_monsters.GetByScene(boss.MapId, boss.InstanceKey).Count >= BossLife.SummonMapMonsterLimit
+                if (_monsters.CountInScene(boss.MapId, boss.InstanceKey) >= BossLife.SummonMapMonsterLimit
                     || family.Children.Count >= profile.SummonTotalCount)
                 {
                     continue;
@@ -155,13 +155,13 @@ public sealed class BossLifeCycle
         return false;
     }
 
-    private void DespawnWhenIdle(MonsterEntity boss, BossLifeProfile profile, Family family, int elapsed, bool engaged)
+    private void KillIdleChildren(MonsterEntity boss, BossLifeProfile profile, Family family, int elapsed, bool engaged)
     {
         if (family.Children.Count == 0 || boss.Boss!.BarsLeft != profile.LifeCount) return;
         family.IdleMs = engaged ? 0 : family.IdleMs + elapsed;
         if (family.IdleMs < ChildIdleDespawnMs) return;
         family.IdleMs = 0;
-        Despawn(boss.EntityId, family);
+        KillChildren(boss.EntityId, family);
     }
 
     private void KillChildren(ushort bossEntityId, Family family)

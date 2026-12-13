@@ -71,9 +71,9 @@ public static class SkillDamage
         if (IsCritical(attacker, target, rng))
         {
             var critical = MagicDamage(WireLimits.Saturate(power * MagicCriticalPowerShare), magicAttack, target.Md);
-            return AfterResist(WithDarkBonus(critical, attacker, element), MagicType, KindCritical, target, element);
+            return AfterResist(critical, MagicType, KindCritical, target, element, attacker);
         }
-        return AfterResist(WithDarkBonus(MagicDamage(power, magicAttack, target.Md), attacker, element), MagicType, KindHit, target, element);
+        return AfterResist(MagicDamage(power, magicAttack, target.Md), MagicType, KindHit, target, element, attacker);
     }
 
     public static SkillHit Guarded(SkillHit hit) => new(0, hit.Type, KindGuarded, 0, 0);
@@ -97,7 +97,7 @@ public static class SkillDamage
     private static long SaturatingAdd(long left, long right) =>
         right > 0 && left > long.MaxValue - right ? long.MaxValue : left + right;
 
-    private static SkillHit AfterResist(long damage, int type, int kind, SkillTarget target, int element)
+    private static SkillHit AfterResist(long damage, int type, int kind, SkillTarget target, int element, SkillAttacker? bonusFor = null)
     {
         var resist = target.Resist;
         var remaining = damage;
@@ -112,6 +112,10 @@ public static class SkillDamage
         {
             healed = -remaining;
             remaining = 0;
+        }
+        if (bonusFor is { } bonus)
+        {
+            remaining = WithDarkBonus(remaining, bonus, element);
         }
         var finished = kind == KindCritical
             ? (damage < target.Hp ? KindCritical : KindCritical | KindFinishingFlag)

@@ -17,7 +17,7 @@ internal static class ClientCommand
         var action = commandLine.Positionals.Count > 0 ? commandLine.Positionals[0] : Check;
         if (commandLine.Positionals.Count > 1)
         {
-            throw new CliException($"Unexpected argument '{commandLine.Positionals[1]}'.");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[1]));
         }
 
         var context = ContextFor(paths, commandLine.Option(FolderOption));
@@ -25,16 +25,16 @@ internal static class ClientCommand
         {
             Check => RunCheck(context),
             Fix => RunFix(context, commandLine),
-            _ => throw new CliException($"Unknown client action '{action}'. Use check or fix."),
+            _ => throw new CliException(Loc.F(CliStr.CliClientCommandUnknownClientActionUseCheck, action)),
         };
     }
 
     public static void WriteHelp()
     {
-        Console.WriteLine("client options:");
-        Console.WriteLine("  client check [--client <folder>]                   scan the game client folder for what the server and Play need");
-        Console.WriteLine("  client fix [--client <folder>] [--only <fix>]      apply the fixes the scan offers; each keeps a backup");
-        Console.WriteLine("  client fix --restore [--client <folder>] [--only <fix>]   put the backed-up originals back");
+        Console.WriteLine(Loc.T(CliStr.CliClientCommandClientOptions));
+        Console.WriteLine(Loc.T(CliStr.CliClientCommandClientCheckClientFolderScan));
+        Console.WriteLine(Loc.T(CliStr.CliClientCommandClientFixClientFolderOnly));
+        Console.WriteLine(Loc.T(CliStr.CliClientCommandClientFixRestoreClientFolder));
     }
 
     public static ClientScanContext ContextFor(InstallPaths paths, string? folderOption)
@@ -55,7 +55,7 @@ internal static class ClientCommand
 
         if (settings is null || string.IsNullOrWhiteSpace(settings.ClientFolder))
         {
-            throw new CliException("No client folder is set up yet. Pass --client <folder>, or run 'tposeidon setup'.");
+            throw new CliException(Loc.T(CliStr.CliClientCommandNoClientFolderIsSet));
         }
 
         return ClientScanContext.For(settings, paths);
@@ -83,7 +83,7 @@ internal static class ClientCommand
         Console.WriteLine("  " + report.Summary);
         foreach (var id in report.FixableIds)
         {
-            Console.WriteLine($"  Fix available: {id} - {report.FixTitles[id]}");
+            Console.WriteLine(Loc.F(CliStr.CliClientCommandFixAvailable, id, report.FixTitles[id]));
         }
     }
 
@@ -97,7 +97,7 @@ internal static class ClientCommand
 
     private static int RunCheck(ClientScanContext context)
     {
-        Console.WriteLine($"Client folder: {context.ClientFolder}");
+        Console.WriteLine(Loc.F(CliStr.CliClientCommandClientFolder, context.ClientFolder));
         var report = ClientScanner.Default.Scan(context);
         Print(report);
         return report.Blocking ? 1 : 0;
@@ -106,13 +106,13 @@ internal static class ClientCommand
     private static int RunFix(ClientScanContext context, CommandLine commandLine)
     {
         var only = commandLine.Option(OnlyOption) is { } id ? new[] { id } : null;
-        Console.WriteLine($"Client folder: {context.ClientFolder}");
+        Console.WriteLine(Loc.F(CliStr.CliClientCommandClientFolder, context.ClientFolder));
         var results = commandLine.Restore
             ? ClientScanner.Default.Restore(context, only)
             : ClientScanner.Default.Fix(context, only);
         if (results.Count == 0)
         {
-            Console.WriteLine(commandLine.Restore ? "  Nothing to restore." : "  Nothing to fix.");
+            Console.WriteLine(commandLine.Restore ? Loc.T(CliStr.CliClientCommandNothingToRestore) : Loc.T(CliStr.CliClientCommandNothingToFix));
             return 0;
         }
 
@@ -122,12 +122,12 @@ internal static class ClientCommand
 
     private static string Mark(ScanStatus status) => status switch
     {
-        ScanStatus.Pass => "[ok]     ",
-        ScanStatus.Info => "[note]   ",
-        ScanStatus.Warning => "[warning]",
-        _ => "[problem]",
+        ScanStatus.Pass => Loc.T(CliStr.CliClientCommandOk),
+        ScanStatus.Info => Loc.T(CliStr.CliClientCommandNote),
+        ScanStatus.Warning => Loc.T(CliStr.CliClientCommandWarning),
+        _ => Loc.T(CliStr.CliClientCommandProblem),
     };
 
     private static string FixTag(ScanReport report, ScanFinding finding) =>
-        finding.FixId is { } id && report.FixTitles.ContainsKey(id) ? $" (fix: {id})" : "";
+        finding.FixId is { } id && report.FixTitles.ContainsKey(id) ? Loc.F(CliStr.CliClientCommandFix, id) : "";
 }

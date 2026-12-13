@@ -48,9 +48,9 @@ public sealed class WorldHeartbeat : IAsyncDisposable
                 if (now >= nextZoneTick)
                 {
                     nextZoneTick = now + ZoneTickInterval;
-                    foreach (var zone in _zoneManager.All)
+                    if (_aggroDetector is not null && _aggroScanner is not null)
                     {
-                        TickZone(zone, now);
+                        foreach (var zone in _zoneManager.All) TickZone(zone, now);
                     }
                 }
                 if (_timerNpcs is not null && now >= nextTimerNpcTick)

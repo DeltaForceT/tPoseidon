@@ -42,6 +42,8 @@ public sealed class MonsterWanderCycle
     private readonly Random _rng;
     private readonly object _gate = new();
     private readonly Dictionary<ushort, Slot> _slots = new();
+    private readonly Dictionary<ushort, DateTimeOffset> _retreats = new();
+    private PathScene? _paths;
 
     public MonsterWanderCycle(IMonsterParamLookup catalog, Random? rng = null)
     {
@@ -55,7 +57,8 @@ public sealed class MonsterWanderCycle
         IReadOnlyCollection<MonsterEntity> monsters,
         IReadOnlyCollection<(int X, int Y)> players,
         DateTimeOffset now,
-        IReadOnlyCollection<(int X, int Y)>? threats = null)
+        IReadOnlyCollection<(int X, int Y)>? threats = null,
+        PathScene? paths = null)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(monsters);
@@ -69,10 +72,30 @@ public sealed class MonsterWanderCycle
 
         lock (_gate)
         {
+            foreach (var stale in _retreats.Where(request => (now - request.Value).TotalMilliseconds > MonsterRetreat.RequestLifetimeMs).Select(request => request.Key).ToArray())
+            {
+                _retreats.Remove(stale);
+            }
+            _paths = paths;
             foreach (var monster in monsters)
             {
+                if (_retreats.ContainsKey(monster.EntityId))
+                {
+                    if (monster.IsDead)
+                    {
+                        _retreats.Remove(monster.EntityId);
+                    }
+                    else if (!monster.IsHeld(now))
+                    {
+                        _retreats.Remove(monster.EntityId);
+                        Retreat(geometry, monster, now, events);
+                        continue;
+                    }
+                }
+
                 var runsAway = monster.Atype == MonsterAType.RunAwayMonster;
-                if (monster.IsDead || (!runsAway && monster.SnapshotAttackers().Count != 0) || monster.IsHeld(now))
+                var retreating = _slots.TryGetValue(monster.EntityId, out var current) && current.Retreating;
+                if (monster.IsDead || (!runsAway && !retreating && monster.IsInCombat) || monster.IsHeld(now))
                 {
                     Interrupt(monster, now);
                     continue;
@@ -111,6 +134,7 @@ public sealed class MonsterWanderCycle
                     }
                     if (now < slot.ArrivesAt) continue;
                     slot.Moving = false;
+                    slot.Retreating = false;
                     events.Add(new MonsterArrived(monster.EntityId));
                     if (slot.Fleeing)
                     {
@@ -168,6 +192,14 @@ public sealed class MonsterWanderCycle
         return events;
     }
 
+    public void RequestRetreat(ushort entityId, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            _retreats[entityId] = now;
+        }
+    }
+
     public void Forget(ushort entityId)
     {
         lock (_gate)
@@ -222,6 +254,27 @@ public sealed class MonsterWanderCycle
         Relocate(geometry, monster, slot, now, events, attempted: false);
     }
 
+    private void Retreat(ZoneGeometry geometry, MonsterEntity monster, DateTimeOffset now, List<MonsterWanderEvent> events)
+    {
+        if (_slots.TryGetValue(monster.EntityId, out var held) && held.Moving)
+        {
+            var (stopX, stopY) = monster.GetInterpolatedPosition(now);
+            monster.InitPosition(stopX, stopY);
+        }
+        var slot = new Slot { LastTick = now, Retreating = true };
+        _slots[monster.EntityId] = slot;
+        var (fromX, fromY) = monster.GetInterpolatedPosition(now);
+        for (var attempt = 0; attempt < MonsterRetreat.MaxMoveTries; attempt++)
+        {
+            var (toX, toY) = MonsterRetreat.Destination(
+                fromX, fromY, MonsterRetreat.StepDistance, (x, y) => MonsterRetreat.BlockedAt(geometry, x, y), _rng);
+            if (StartRoute(geometry, monster, slot, now, events, toX, toY)) return;
+            events.Add(new MonsterMoveRefused(monster.EntityId, fromX, fromY));
+        }
+        slot.Retreating = false;
+        slot.CountdownMs = _rng.Next(MonsterRetreat.WaitMinMs, MonsterRetreat.WaitMaxMs);
+    }
+
     private void Relocate(ZoneGeometry geometry, MonsterEntity monster, Slot slot, DateTimeOffset now, List<MonsterWanderEvent> events, bool attempted)
     {
         if (attempted)
@@ -267,9 +320,10 @@ public sealed class MonsterWanderCycle
         var (fromX, fromY) = monster.GetInterpolatedPosition(now);
 
         var definition = _catalog.GetById(monster.MonsterParamId);
+        var mover = _paths?.Mover(PathMoverKind.Monster, monster.EntityId, monster.MonsterParamId);
         var route = definition is null || definition.WalkSpeed <= 0 || definition.RunSpeed <= 0
             ? null
-            : WanderRoute.Find(geometry, fromX, fromY, toX, toY);
+            : mover is null ? WanderRoute.Find(geometry, fromX, fromY, toX, toY) : WanderRoute.Find(mover, fromX, fromY, toX, toY);
 
         if (route is null || definition is null) return false;
 
@@ -286,7 +340,7 @@ public sealed class MonsterWanderCycle
         slot.PlannedSpeed = walkSpeed;
         slot.ArrivesAt = now + TimeSpan.FromMilliseconds(travelMs + ArrivalNoticeDelayMs);
         slot.PendingLegs.Clear();
-        var legs = WanderRoute.Legs(geometry, fromX, fromY, route.Points);
+        var legs = mover is null ? WanderRoute.Legs(geometry, fromX, fromY, route.Points) : WanderRoute.Legs(mover, fromX, fromY, route.Points);
         for (var i = 0; i < legs.Count; i++)
         {
             var leg = legs[i];
@@ -343,6 +397,7 @@ public sealed class MonsterWanderCycle
         public DateTimeOffset LastTick;
         public bool Moving;
         public bool Fleeing;
+        public bool Retreating;
         public int ScanMs;
         public int FleeTimerMs;
         public int ThreatX;

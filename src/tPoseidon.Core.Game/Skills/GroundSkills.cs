@@ -37,6 +37,14 @@ public static class GroundSkills
 
     public static GroundSpawn? SpawnOf(int actionId) => Spawns.TryGetValue(actionId, out var spawn) ? spawn : null;
 
+    public static ushort ResetHeldMonster(tPoseidon.Core.Data.MonsterEntity victim)
+    {
+        ArgumentNullException.ThrowIfNull(victim);
+        victim.ClearAttackers();
+        var owner = victim.OwnerEntityId;
+        return victim.ReleaseOwner(owner) ? owner : tPoseidon.Core.Data.MonsterEntity.NoOwner;
+    }
+
     public static bool IsGround(int actionId) =>
         Spawns.ContainsKey(actionId) || actionId is DimensionCrack or BuffCancler or ThrowSkills.FourCard || ObjectHits.IsGround(actionId)
         || Effects.SkillEffectKinds.Find(actionId) is { FieldChild: not 0, FollowsCaster: false };

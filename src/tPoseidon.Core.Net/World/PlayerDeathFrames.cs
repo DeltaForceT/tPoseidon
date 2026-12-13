@@ -13,9 +13,11 @@ public static class PlayerDeathFrames
         ushort y,
         byte moveType,
         bool wasAttacking,
-        ulong exp)
+        ulong exp,
+        byte[]? tmTotal = null)
     {
         var frames = new List<(Opcode Opcode, byte[] Payload)> { (Opcode.S2C_EXP_VALUE, ExpValue(exp)) };
+        if (tmTotal is not null) frames.Add((Opcode.S2C_OP_011D_TBD, tmTotal));
         frames.AddRange(ForOthers(playerId, x, y, moveType, wasAttacking));
         return frames;
     }

@@ -62,22 +62,20 @@ public static class GmPenalties
 
     public static IReadOnlyList<string> Names { get; } = new[] { KindName, TimeName, PenalizeName, ReleaseName, ListName };
 
-    public static IReadOnlyList<string> Help { get; } = new[]
-    {
-        $"  {KindName,-20} <code> <name> [kind]",
-        "                       Add or rename a penalty kind; its name is shown to the player at the lobby.",
-        $"                       tposeidon gm {KindName} 1001 \"Abusive chat\"",
-        $"  {TimeName,-20} <code> <count> <hours>",
-        "                       Length of the count-th penalty of a kind (a missing step blocks for 9999 hours).",
-        $"                       tposeidon gm {TimeName} 1001 1 72",
-        $"  {PenalizeName,-20} <account> <code> [\"note\"]",
-        "                       Block an account from logging in; the lobby shows the kind and the release time.",
-        $"                       tposeidon gm {PenalizeName} player1 1001 \"spam\"",
-        $"  {ReleaseName,-20} <account>",
-        "                       End an account's running penalties now.",
-        $"  {ListName,-20}",
-        "                       Show the penalty kinds and the running penalties.",
-    };
+    public static IReadOnlyList<string> Help => HelpText.Join(
+        [$"  {KindName,-20} <code> <name> [kind]"],
+        HelpText.Lines(Loc.T(HostStr.HostGmPenaltiesKindHelp)),
+        [$"                       tposeidon gm {KindName} 1001 \"Abusive chat\""],
+        [$"  {TimeName,-20} <code> <count> <hours>"],
+        HelpText.Lines(Loc.T(HostStr.HostGmPenaltiesTimeHelp)),
+        [$"                       tposeidon gm {TimeName} 1001 1 72"],
+        [$"  {PenalizeName,-20} <account> <code> [\"note\"]"],
+        HelpText.Lines(Loc.T(HostStr.HostGmPenaltiesPenalizeHelp)),
+        [$"                       tposeidon gm {PenalizeName} player1 1001 \"spam\""],
+        [$"  {ReleaseName,-20} <account>"],
+        HelpText.Lines(Loc.T(HostStr.HostGmPenaltiesReleaseHelp)),
+        [$"  {ListName,-20}"],
+        HelpText.Lines(Loc.T(HostStr.HostGmPenaltiesListHelp)));
 
     public static bool Handles(string subcommand) =>
         subcommand is KindName or TimeName or PenalizeName or ReleaseName or ListName;
@@ -102,11 +100,11 @@ public static class GmPenalties
         if (arguments.Count is < 2 or > 3 || !short.TryParse(arguments[0], out var code)
             || (arguments.Count == 3 && !short.TryParse(arguments[2], out kind)))
         {
-            throw new HostingException($"Usage: tposeidon gm {KindName} <code> <name> [kind]");
+            throw new HostingException(Loc.F(HostStr.HostGmPenaltiesUsageTposeidonGmCodeName, KindName));
         }
 
         book.SetKind(new PenaltyKind(code, arguments[1], kind));
-        return new GmOutcome(GmOutcome.Done, new[] { $"Penalty kind {code} is '{arguments[1]}'." });
+        return new GmOutcome(GmOutcome.Done, new[] { Loc.F(HostStr.HostGmPenaltiesPenaltyKindIs, code, arguments[1]) });
     }
 
     private static GmOutcome SetTime(IGmPenaltyBook book, IReadOnlyList<string> arguments)
@@ -114,29 +112,29 @@ public static class GmPenalties
         if (arguments.Count != 3 || !short.TryParse(arguments[0], out var code)
             || !short.TryParse(arguments[1], out var count) || !int.TryParse(arguments[2], out var hours) || count < 1 || hours < 1)
         {
-            throw new HostingException($"Usage: tposeidon gm {TimeName} <code> <count from 1> <hours>");
+            throw new HostingException(Loc.F(HostStr.HostGmPenaltiesUsageTposeidonGmCodeCount, TimeName));
         }
 
         book.SetTime(code, count, hours);
-        return new GmOutcome(GmOutcome.Done, new[] { $"Penalty {code}, step {count}: {hours} hour(s)." });
+        return new GmOutcome(GmOutcome.Done, new[] { Loc.F(HostStr.HostGmPenaltiesPenaltyStepHourS, code, count, hours) });
     }
 
     private static GmOutcome Penalize(IGmPenaltyBook book, IReadOnlyList<string> arguments)
     {
         if (arguments.Count is < 2 or > 3 || !short.TryParse(arguments[1], out var code))
         {
-            throw new HostingException($"Usage: tposeidon gm {PenalizeName} <account> <code> [\"note\"]");
+            throw new HostingException(Loc.F(HostStr.HostGmPenaltiesUsageTposeidonGmAccountCode, PenalizeName));
         }
 
         var note = arguments.Count == 3 ? arguments[2] : string.Empty;
         var result = book.Penalize(arguments[0], code, OperatorAccountId, note);
         var line = result switch
         {
-            PenaltyResults.Ok => $"Account '{arguments[0]}' is blocked with penalty {code}.",
-            PenaltyResults.NoAccount => $"There is no account named '{arguments[0]}'.",
-            PenaltyResults.AlreadyPenalized => $"Account '{arguments[0]}' already has a running penalty.",
-            PenaltyResults.Withdrawn => $"Account '{arguments[0]}' is withdrawn.",
-            _ => $"The penalty was not stored (result {result}).",
+            PenaltyResults.Ok => Loc.F(HostStr.HostGmPenaltiesAccountIsBlockedWithPenalty, arguments[0], code),
+            PenaltyResults.NoAccount => Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, arguments[0]),
+            PenaltyResults.AlreadyPenalized => Loc.F(HostStr.HostGmPenaltiesAccountAlreadyHasARunning, arguments[0]),
+            PenaltyResults.Withdrawn => Loc.F(HostStr.HostGmPenaltiesAccountIsWithdrawn, arguments[0]),
+            _ => Loc.F(HostStr.HostGmPenaltiesThePenaltyWasNotStored, result),
         };
         var ok = result == PenaltyResults.Ok;
         return new GmOutcome(ok ? GmOutcome.Done : GmOutcome.NotDone, new[] { line }, Refused: !ok);
@@ -146,24 +144,24 @@ public static class GmPenalties
     {
         if (arguments.Count != 1)
         {
-            throw new HostingException($"Usage: tposeidon gm {ReleaseName} <account>");
+            throw new HostingException(Loc.F(HostStr.HostGmPenaltiesUsageTposeidonGmAccount, ReleaseName));
         }
 
         var released = book.Release(arguments[0], OperatorName);
         return released == 0
-            ? new GmOutcome(GmOutcome.NotDone, new[] { $"Account '{arguments[0]}' has no running penalty." }, Refused: true)
-            : new GmOutcome(GmOutcome.Done, new[] { $"Released {released} penalty(ies) of '{arguments[0]}'." });
+            ? new GmOutcome(GmOutcome.NotDone, new[] { Loc.F(HostStr.HostGmPenaltiesAccountHasNoRunningPenalty, arguments[0]) }, Refused: true)
+            : new GmOutcome(GmOutcome.Done, new[] { Loc.F(HostStr.HostGmPenaltiesReleasedPenaltyIesOf, released, arguments[0]) });
     }
 
     private static GmOutcome List(IGmPenaltyBook book)
     {
         var kinds = book.Kinds();
         var running = book.Running();
-        var lines = new List<string> { kinds.Count == 0 ? "No penalty kinds." : "Penalty kinds:" };
-        lines.AddRange(kinds.Select(kind => $"  {kind.Code,6}  {kind.Name} (kind {kind.Kind})"));
-        lines.Add(running.Count == 0 ? "No running penalties." : "Running penalties:");
+        var lines = new List<string> { kinds.Count == 0 ? Loc.T(HostStr.HostGmPenaltiesNoPenaltyKinds) : Loc.T(HostStr.HostGmPenaltiesPenaltyKinds) };
+        lines.AddRange(kinds.Select(kind => Loc.F(HostStr.HostGmPenaltiesKind, kind.Code, kind.Name, kind.Kind)));
+        lines.Add(running.Count == 0 ? Loc.T(HostStr.HostGmPenaltiesNoRunningPenalties) : Loc.T(HostStr.HostGmPenaltiesRunningPenalties));
         lines.AddRange(running.Select(penalty =>
-            $"  {penalty.AccountName}: {penalty.PenaltyName} #{penalty.Count}, {penalty.Hours} h from {penalty.AppliedAt.ToLocalTime():yyyy-MM-dd HH:mm} to {penalty.ReleaseAt.ToLocalTime():yyyy-MM-dd HH:mm}{(string.IsNullOrEmpty(penalty.Note) ? string.Empty : $" ({penalty.Note})")}"));
+            Loc.F(HostStr.HostGmPenaltiesHFromYyyyMmDd, penalty.AccountName, penalty.PenaltyName, penalty.Count, penalty.Hours, penalty.AppliedAt.ToLocalTime(), penalty.ReleaseAt.ToLocalTime(), (string.IsNullOrEmpty(penalty.Note) ? string.Empty : $" ({penalty.Note})"))));
         return new GmOutcome(GmOutcome.Done, lines);
     }
 }

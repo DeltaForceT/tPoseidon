@@ -2,6 +2,19 @@ namespace tPoseidon.Core.Net.World;
 
 public static class UniqueItemFrames
 {
+    public const ushort DutyInfo = 0x0354;
+    public const ushort WithdrawnAll = 0x0359;
+
+    public static byte[] DutyInfoFrame(uint bossCount, uint itemCount, long expireFileTime, long nowFileTime)
+    {
+        var w = new PacketWriter(24);
+        w.WriteUInt32(bossCount);
+        w.WriteUInt32(itemCount);
+        w.WriteInt64(expireFileTime);
+        w.WriteInt64(nowFileTime);
+        return w.ToArray();
+    }
+
     public static byte[] DutyExpire(long expireFileTime, long nowFileTime)
     {
         var w = new PacketWriter(16);

@@ -55,6 +55,14 @@ public static class PartyFollowRules
         return legs.Count == 0 ? null : legs[0];
     }
 
+    public static RouteLeg? NextLeg(PathInfo mover, int fromX, int fromY, int toX, int toY)
+    {
+        ArgumentNullException.ThrowIfNull(mover);
+        if (WanderRoute.FindWaypoints(mover, fromX, fromY, toX, toY) is not { } route) return null;
+        var legs = WanderRoute.Legs(mover, fromX, fromY, route);
+        return legs.Count == 0 ? null : legs[0];
+    }
+
     public static DateTimeOffset NextStepAt(DateTimeOffset now, DateTimeOffset walkArrivesAt) =>
         walkArrivesAt > now && walkArrivesAt < now + Period ? walkArrivesAt : now + Period;
 }

@@ -108,11 +108,11 @@ public static class ToolRunner
     {
         try
         {
-            return Process.Start(info) ?? throw new HostingException($"Could not start {info.FileName}.");
+            return Process.Start(info) ?? throw new HostingException(Loc.F(HostStr.HostToolRunnerCouldNotStart, info.FileName));
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new HostingException($"Could not start {info.FileName}: {ex.Message}", ex);
+            throw new HostingException(Loc.F(HostStr.HostToolRunnerCouldNotStart2, info.FileName, ex.Message), ex);
         }
     }
 }

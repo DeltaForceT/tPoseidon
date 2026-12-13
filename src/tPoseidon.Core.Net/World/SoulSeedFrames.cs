@@ -1,3 +1,4 @@
+using tPoseidon.Core.Common;
 using tPoseidon.Core.Game.SoulSeed;
 using tPoseidon.Core.LibConfig;
 
@@ -21,6 +22,18 @@ public static class SoulSeedFrames
         w.WriteByte(record.Planted && justPlanted ? (byte)1 : (byte)0);
         WriteRecord(w, record);
         return w.ToArray();
+    }
+
+    public static IReadOnlyList<(Opcode Opcode, byte[] Payload)> Entry(SoulSeedGrowth seed, bool loggingIn)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        if (loggingIn)
+        {
+            return seed.Planted
+                ? [(Opcode.S2C_SOUL_SEED_PLANTED, Planted(seed.Record(), false))]
+                : [];
+        }
+        return [(Opcode.S2C_SOUL_SEED_STATE, StateOf(seed))];
     }
 
     public static byte[] StateOf(SoulSeedGrowth seed)

@@ -10,126 +10,147 @@ public static class GmWorldPage
     public const int MegaphoneNoticeHeaderBytes = 19;
     public const int MegaphoneNoticeTextBytes = 200;
 
-    public static Control Build(GmKit kit)
+    private static ((Border Notice, Border Megaphone), (Border Ox, Border Exp, Border ExpNow, Border Ability), Border Map) Sections(GmKit kit)
     {
         ArgumentNullException.ThrowIfNull(kit);
         var model = kit.Model;
 
-        var colour = GmKit.Box("Colour", 70, "0");
-        var notice = GmKit.Lines("Notice text");
+        var colour = GmKit.Box(Loc.T(Str.GmWorldPagesColour), 70, "0");
+        var notice = GmKit.Lines(Loc.T(Str.GmWorldPagesNoticeText));
         var noticeSection = GmKit.Section(
-            "Notice",
-            "Shows a notice to everyone in the chat lobby. The colour is a number; 0 is the default.",
+            Loc.T(Str.GmWorldPagesNotice),
+            Loc.T(Str.GmWorldPagesShowsANoticeToEveryone),
             notice,
             GmKit.Line(
-                GmKit.Field("Colour", colour),
-                kit.Tool("Send notice", "super-notice", checks =>
+                GmKit.Field(Loc.T(Str.GmWorldPagesColour), colour),
+                kit.Tool(Loc.T(Str.GmWorldPagesSendNotice), "super-notice", checks =>
                 {
-                    var shade = checks.Number(colour, "The colour", 0, ushort.MaxValue);
-                    return [shade, checks.Text(notice, "The notice")];
-                }, arguments => new GmConfirm("Send this notice to everyone?", arguments[1], "Send"), primary: true)));
+                    var shade = checks.Number(colour, Loc.T(Str.GmWorldPagesTheColour), 0, ushort.MaxValue);
+                    return [shade, checks.Text(notice, Loc.T(Str.GmWorldPagesTheNotice))];
+                }, arguments => new GmConfirm(Loc.T(Str.GmWorldPagesSendThisNoticeToEveryone), arguments[1], Loc.T(Str.GmWorldPagesSend)), primary: true)));
 
-        var megaphoneHeader = GmKit.Box("Header", 120, "GM");
-        var megaphoneNotice = GmKit.Lines("Megaphone notice text");
+        var megaphoneHeader = GmKit.Box(Loc.T(Str.GmWorldPagesHeader), 120, Loc.T(Str.GmWorldPagesGm));
+        var megaphoneNotice = GmKit.Lines(Loc.T(Str.GmWorldPagesMegaphoneNoticeText));
         var megaphoneSection = GmKit.Section(
-            "Megaphone notice",
-            "Queues an operator notice in the megaphone queue. Every connected player sees it on the megaphone bar as [header] text, after the shouts already waiting. The whole line is at most 300 bytes.",
+            Loc.T(Str.GmWorldPagesMegaphoneNotice),
+            Loc.T(Str.GmWorldPagesQueuesAnOperatorNoticeIn),
             megaphoneNotice,
             GmKit.Line(
-                GmKit.Field("Header", megaphoneHeader),
-                kit.Tool("Queue notice", "megaphone-notice", checks =>
-                    [checks.Text(megaphoneHeader, "The header", MegaphoneNoticeHeaderBytes), checks.Text(megaphoneNotice, "The notice", MegaphoneNoticeTextBytes)],
-                    arguments => new GmConfirm("Queue this notice on the megaphone?", $"[{arguments[0]}] {arguments[1]}", "Queue"), primary: true)));
+                GmKit.Field(Loc.T(Str.GmWorldPagesHeader), megaphoneHeader),
+                kit.Tool(Loc.T(Str.GmWorldPagesQueueNotice), "megaphone-notice", checks =>
+                    [checks.Text(megaphoneHeader, Loc.T(Str.GmWorldPagesTheHeader), MegaphoneNoticeHeaderBytes), checks.Text(megaphoneNotice, Loc.T(Str.GmWorldPagesTheNotice), MegaphoneNoticeTextBytes)],
+                    arguments => new GmConfirm(Loc.T(Str.GmWorldPagesQueueThisNoticeOnThe), $"[{arguments[0]}] {arguments[1]}", Loc.T(Str.GmWorldPagesQueue)), primary: true)));
 
-        var question = GmKit.Box("Question", 360);
-        var answer = GmKit.Box("Answer", 70, "1");
+        var question = GmKit.Box(Loc.T(Str.GmWorldPagesQuestion), 360);
+        var answer = GmKit.Box(Loc.T(Str.GmWorldPagesAnswer), 70, "1");
         var gift = GmPickers.Item(model);
-        var giftCount = GmKit.Box("Count", 70, "1");
+        var giftCount = GmKit.Box(Loc.T(Str.GmPlayersPageCount), 70, "1");
         var oxSection = GmKit.Section(
-            "OX quiz",
-            "Works on the map your GM stands on. Handing out items needs an OX quiz map (47 or 218) and the items in your GM's bag.",
+            Loc.T(Str.GmWorldPagesOxQuiz),
+            Loc.T(Str.GmWorldPagesWorksOnTheMapYour),
             GmKit.Line(
-                GmKit.Field("Question", question),
-                kit.Tool("Ask", "ox-question", checks => [checks.Text(question, "The question")], primary: true)),
+                GmKit.Field(Loc.T(Str.GmWorldPagesQuestion), question),
+                kit.Tool(Loc.T(Str.GmWorldPagesAsk), "ox-question", checks => [checks.Text(question, Loc.T(Str.GmWorldPagesTheQuestion))], primary: true)),
             GmKit.Line(
-                GmKit.Field("Answer (0 to 255)", answer),
-                kit.Tool("Reveal the answer", "ox-answer", checks => [checks.Number(answer, "The answer", 0, byte.MaxValue)])),
+                GmKit.Field(Loc.T(Str.GmWorldPagesAnswerTo), answer),
+                kit.Tool(Loc.T(Str.GmWorldPagesRevealTheAnswer), "ox-answer", checks => [checks.Number(answer, Loc.T(Str.GmWorldPagesTheAnswer), 0, byte.MaxValue)])),
             gift,
             GmKit.Line(
-                GmKit.Field("Each player gets", giftCount),
-                kit.Tool("Hand out to everyone on the map", "ox-give-item", checks =>
+                GmKit.Field(Loc.T(Str.GmWorldPagesEachPlayerGets), giftCount),
+                kit.Tool(Loc.T(Str.GmWorldPagesHandOutToEveryoneOn), "ox-give-item", checks =>
                 {
-                    var id = checks.Number(gift.Id, "The item id", 0, uint.MaxValue);
-                    return [id, checks.Number(giftCount, "The count", 1, byte.MaxValue)];
-                }, arguments => new GmConfirm("Hand out items to everyone on the map?", $"{arguments[1]} of item {arguments[0]} from your GM's bag to each player.", "Hand out"))));
+                    var id = checks.Number(gift.Id, Loc.T(Str.GmPlayersPageTheItemId), 0, uint.MaxValue);
+                    return [id, checks.Number(giftCount, Loc.T(Str.GmSpawnPageTheCount), 1, byte.MaxValue)];
+                }, arguments => new GmConfirm(Loc.T(Str.GmWorldPagesHandOutItemsToEveryone), Loc.F(Str.GmWorldPagesOfItemFromYourGm, arguments[1], arguments[0]), Loc.T(Str.GmWorldPagesHandOut)))));
 
-        var music = GmKit.Box("File name without .mp3", 200);
-        var hide = GmKit.Box("NPC object id", 110);
-        var show = GmKit.Box("Position in the list", 110);
-        var refresh = GmKit.Box("Zone id", 90);
+        var music = GmKit.Box(Loc.T(Str.GmWorldPagesFileNameWithoutMp3), 200);
+        var hide = GmKit.Box(Loc.T(Str.GmSpawnPageNpcObjectId), 110);
+        var show = GmKit.Box(Loc.T(Str.GmWorldPagesPositionInTheList), 110);
+        var refresh = GmKit.Box(Loc.T(Str.GmWorldPagesZoneId), 90);
         var mapSection = GmKit.Section(
-            "Map tools",
-            "Music and hiding NPCs work on the map your GM stands on. Hidden NPCs stay hidden until shown again or the server restarts.",
-            GmKit.Line(GmKit.Field("Music (data/music)", music), kit.Tool("Play for the map", "set-music", checks => [checks.Text(music, "The music file")])),
-            GmKit.Line(GmKit.Field("Hide NPC", hide), kit.Tool("Hide", "npc-deactivate", checks => [checks.Number(hide, "The NPC object id", 1, ushort.MaxValue)])),
+            Loc.T(Str.GmWorldPagesMapTools),
+            Loc.T(Str.GmWorldPagesMusicAndHidingNpcsWork),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesMusicDataMusic), music), kit.Tool(Loc.T(Str.GmWorldPagesPlayForTheMap), "set-music", checks => [checks.Text(music, Loc.T(Str.GmWorldPagesTheMusicFile))])),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesHideNpc), hide), kit.Tool(Loc.T(Str.GmWorldPagesHide), "npc-deactivate", checks => [checks.Number(hide, Loc.T(Str.GmSpawnPageTheNpcObjectId), 1, ushort.MaxValue)])),
             GmKit.Line(
-                kit.Tool("List hidden NPCs", "npc-list", _ => []),
-                GmKit.Field("Show hidden NPC", show),
-                kit.Tool("Show", "npc-activate", checks => [checks.Number(show, "The position", 0, ushort.MaxValue)]),
-                GmKit.Field("Show all hidden NPCs of a zone", refresh),
-                kit.Tool("Show all", "npc-refresh", checks => [checks.Number(refresh, "The zone id", 0, uint.MaxValue)])));
+                kit.Tool(Loc.T(Str.GmWorldPagesListHiddenNpcs), "npc-list", _ => []),
+                GmKit.Field(Loc.T(Str.GmWorldPagesShowHiddenNpc), show),
+                kit.Tool(Loc.T(Str.GmWorldPagesShow), "npc-activate", checks => [checks.Number(show, Loc.T(Str.GmWorldPagesThePosition), 0, ushort.MaxValue)]),
+                GmKit.Field(Loc.T(Str.GmWorldPagesShowAllHiddenNpcsOf), refresh),
+                kit.Tool(Loc.T(Str.GmWorldPagesShowAll), "npc-refresh", checks => [checks.Number(refresh, Loc.T(Str.GmWorldPagesTheZoneId), 0, uint.MaxValue)])));
 
-        var exp = GmKit.Box("EXP %", 70, "100");
-        var tm = GmKit.Box("TM %", 70, "0");
+        var exp = GmKit.Box(Loc.T(Str.GmWorldPagesExp), 70, "100");
+        var tm = GmKit.Box(Loc.T(Str.GmWorldPagesTm), 70, "0");
         var (expStart, expEnd, expTimes) = Schedule();
         var expSection = GmKit.Section(
-            "EXP events",
-            "Every player gets the extra EXP and TM EXP percent from monsters, drilling and skills between start and end. Planning an event with the same start and end as an existing one changes that event. To delete an event, enter its start and end.",
-            GmKit.Line(GmKit.Field("Extra EXP %", exp), GmKit.Field("Extra TM EXP %", tm)),
+            Loc.T(Str.GmWorldPagesExpEvents),
+            Loc.T(Str.GmWorldPagesEveryPlayerGetsTheExtra),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesExtraExp), exp), GmKit.Field(Loc.T(Str.GmWorldPagesExtraTmExp), tm)),
             expTimes,
             GmKit.Line(
-                kit.Tool("Plan the event", "exp-reserve", checks => Event(checks, exp, "EXP %", tm, "TM %", expStart, expEnd), primary: true),
-                kit.Tool("Delete the event", "exp-delete", checks => Event(checks, exp, "EXP %", tm, "TM %", expStart, expEnd),
-                    _ => new GmConfirm("Delete this EXP event?", "Players stop getting the extra EXP when it is running.", "Delete")),
-                kit.Tool("List EXP events", "exp-list", _ => [])));
+                kit.Tool(Loc.T(Str.GmWorldPagesPlanTheEvent), "exp-reserve", checks => Event(checks, exp, Loc.T(Str.GmWorldPagesExp), tm, Loc.T(Str.GmWorldPagesTm), expStart, expEnd), primary: true),
+                kit.Tool(Loc.T(Str.GmWorldPagesDeleteTheEvent), "exp-delete", checks => Event(checks, exp, Loc.T(Str.GmWorldPagesExp), tm, Loc.T(Str.GmWorldPagesTm), expStart, expEnd),
+                    _ => new GmConfirm(Loc.T(Str.GmWorldPagesDeleteThisExpEvent), Loc.T(Str.GmWorldPagesPlayersStopGettingTheExtra), Loc.T(Str.GmWorldPagesDelete))),
+                kit.Tool(Loc.T(Str.GmWorldPagesListExpEvents), "exp-list", _ => [])));
 
-        var expNow = GmKit.Box("EXP %", 70, "0");
-        var tmNow = GmKit.Box("TM %", 70, "0");
+        var expNow = GmKit.Box(Loc.T(Str.GmWorldPagesExp), 70, "0");
+        var tmNow = GmKit.Box(Loc.T(Str.GmWorldPagesTm), 70, "0");
         var expNowSection = GmKit.Section(
-            "EXP rate now",
-            "Sets the extra percentages on every game server now, until the next change; 0 and 0 turns it off.",
+            Loc.T(Str.GmWorldPagesExpRateNow),
+            Loc.T(Str.GmWorldPagesSetsTheExtraPercentagesOn),
             GmKit.Line(
-                GmKit.Field("Extra EXP %", expNow),
-                GmKit.Field("Extra TM EXP %", tmNow),
-                kit.Tool("Set now", "exp-now", checks => [checks.Number(expNow, "EXP %", 0, ushort.MaxValue), checks.Number(tmNow, "TM %", 0, ushort.MaxValue)], primary: true),
-                kit.Tool("Show the rate set now", "exp-get", _ => [])));
+                GmKit.Field(Loc.T(Str.GmWorldPagesExtraExp), expNow),
+                GmKit.Field(Loc.T(Str.GmWorldPagesExtraTmExp), tmNow),
+                kit.Tool(Loc.T(Str.GmWorldPagesSetNow), "exp-now", checks => [checks.Number(expNow, Loc.T(Str.GmWorldPagesExp), 0, ushort.MaxValue), checks.Number(tmNow, Loc.T(Str.GmWorldPagesTm), 0, ushort.MaxValue)], primary: true),
+                kit.Tool(Loc.T(Str.GmWorldPagesShowTheRateSetNow), "exp-get", _ => [])));
 
         var stat = GmKit.Choice(GameMasterToolCommands.StatNames.Select(name => name.ToUpperInvariant()), 80);
         var percent = GmKit.Box("%", 70, "10");
         var (abilityStart, abilityEnd, abilityTimes) = Schedule();
         var abilitySection = GmKit.Section(
-            "Ability events",
-            "Raises one stat of every player by a percent of the value from his stat points between start and end. A deleted event that already runs stays applied until another event of the same stat ends, as on the original servers.",
-            GmKit.Line(GmKit.Field("Stat", stat), GmKit.Field("Raise by %", percent)),
+            Loc.T(Str.GmWorldPagesAbilityEvents),
+            Loc.T(Str.GmWorldPagesRaisesOneStatOfEvery),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesStat), stat), GmKit.Field(Loc.T(Str.GmWorldPagesRaiseBy), percent)),
             abilityTimes,
             GmKit.Line(
-                kit.Tool("Plan the event", "ability-reserve", checks => Ability(checks, stat, percent, abilityStart, abilityEnd), primary: true),
-                kit.Tool("Delete the event", "ability-delete", checks => Ability(checks, stat, percent, abilityStart, abilityEnd),
-                    _ => new GmConfirm("Delete this ability event?", "All four values must match the event.", "Delete")),
-                kit.Tool("List ability events", "ability-list", _ => [])));
+                kit.Tool(Loc.T(Str.GmWorldPagesPlanTheEvent), "ability-reserve", checks => Ability(checks, stat, percent, abilityStart, abilityEnd), primary: true),
+                kit.Tool(Loc.T(Str.GmWorldPagesDeleteTheEvent), "ability-delete", checks => Ability(checks, stat, percent, abilityStart, abilityEnd),
+                    _ => new GmConfirm(Loc.T(Str.GmWorldPagesDeleteThisAbilityEvent), Loc.T(Str.GmWorldPagesAllFourValuesMustMatch), Loc.T(Str.GmWorldPagesDelete))),
+                kit.Tool(Loc.T(Str.GmWorldPagesListAbilityEvents), "ability-list", _ => [])));
 
-        return GmKit.Tab(
-            "Announce to the server, run the OX quiz, work on the map your GM stands on, and plan EXP and ability events.",
-            ("Announce", [noticeSection, megaphoneSection]),
-            ("OX quiz", [oxSection]),
-            ("Map", [mapSection]),
-            ("Events", [expSection, expNowSection, abilitySection]));
+        var announcements = (noticeSection, megaphoneSection);
+        var events = (oxSection, expSection, expNowSection, abilitySection);
+        return (announcements, events, mapSection);
+    }
+
+    public static Control BuildAnnouncements(GmKit kit)
+    {
+        var ((notice, megaphone), _, _) = Sections(kit);
+        return new GmTabs(null, new GmTab(Loc.T(Str.GmWorldPagesNotice), notice), new GmTab(Loc.T(Str.GmWorldPagesMegaphoneNotice), megaphone));
+    }
+
+    public static Control BuildEvents(GmKit kit, params Control[] extra)
+    {
+        var (_, (ox, exp, expNow, ability), _) = Sections(kit);
+        return new GmTabs(
+            null,
+            new GmTab(Loc.T(Str.GmWorldPagesExpEvents), exp),
+            new GmTab(Loc.T(Str.GmWorldPagesExpRateNow), expNow),
+            new GmTab(Loc.T(Str.GmWorldPagesAbilityEvents), ability),
+            new GmTab(Loc.T(Str.GmWorldPagesOxQuiz), ox),
+            new GmTab(Loc.T(Str.GmWorldPagesJumpUp), extra));
+    }
+
+    public static Control BuildMap(GmKit kit)
+    {
+        var (_, _, map) = Sections(kit);
+        return new GmTabs(null, new GmTab(Loc.T(Str.GmWorldPagesMapTools), map));
     }
 
     private static string[] Ability(GmChecks checks, ComboBox stat, TextBox percent, TextBox start, TextBox end)
     {
         var name = GameMasterToolCommands.StatNames[Math.Max(0, stat.SelectedIndex)];
-        var amount = checks.Number(percent, "The percent", 0, ushort.MaxValue);
+        var amount = checks.Number(percent, Loc.T(Str.GmWorldPagesThePercent), 0, ushort.MaxValue);
         var (from, to) = Window(checks, start, end);
         return [name, amount, from, to];
     }
@@ -144,9 +165,9 @@ public static class GmWorldPage
 
     private static (string From, string To) Window(GmChecks checks, TextBox start, TextBox end)
     {
-        var from = checks.Time(start, "The start");
-        var to = checks.Time(end, "The end");
-        checks.Require(from.Length == 0 || to.Length == 0 || long.Parse(to, CultureInfo.InvariantCulture) > long.Parse(from, CultureInfo.InvariantCulture), end, "The end must be after the start.");
+        var from = checks.Time(start, Loc.T(Str.GmWorldPagesTheStart));
+        var to = checks.Time(end, Loc.T(Str.GmWorldPagesTheEnd));
+        checks.Require(from.Length == 0 || to.Length == 0 || long.Parse(to, CultureInfo.InvariantCulture) > long.Parse(from, CultureInfo.InvariantCulture), end, Loc.T(Str.GmWorldPagesTheEndMustBeAfter));
         return (from, to);
     }
 
@@ -157,7 +178,7 @@ public static class GmWorldPage
         var start = GmKit.Box(TimeFormat, 140, first.ToString(TimeFormat, CultureInfo.InvariantCulture));
         var end = GmKit.Box(TimeFormat, 140, first.AddHours(2).ToString(TimeFormat, CultureInfo.InvariantCulture));
         var lengths = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Margin = new Avalonia.Thickness(0, 0, 10, 6), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
-        foreach (var (label, hours) in new[] { ("1 hour", 1), ("2 hours", 2), ("1 day", 24), ("1 week", 24 * 7) })
+        foreach (var (label, hours) in new[] { (Loc.T(Str.GmBlocksPageHour), 1), (Loc.T(Str.GmWorldPagesHours), 2), (Loc.T(Str.GmBlocksPageDay), 24), (Loc.T(Str.GmWorldPagesWeek), 24 * 7) })
         {
             var chip = new Button { Content = label, Height = 24, MinHeight = 0, Padding = new Avalonia.Thickness(8, 0), FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextSecondary };
             chip.Classes.Add("flat");
@@ -171,7 +192,7 @@ public static class GmWorldPage
             lengths.Children.Add(chip);
         }
 
-        return (start, end, GmKit.Line(GmKit.Field("Start (local time)", start), GmKit.Field("End", end), GmKit.Field("Length from the start", lengths)));
+        return (start, end, GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesStartLocalTime), start), GmKit.Field(Loc.T(Str.GmWorldPagesEnd), end), GmKit.Field(Loc.T(Str.GmWorldPagesLengthFromTheStart), lengths)));
     }
 }
 
@@ -182,104 +203,107 @@ public static class GmGuildsPage
         ArgumentNullException.ThrowIfNull(kit);
         var model = kit.Model;
 
-        var guild = GmKit.Box("Guild name", 200);
-        string Guild(GmChecks checks) => checks.Text(guild, "The guild name");
+        var guild = GmKit.Box(Loc.T(Str.GmWorldPagesGuildName), 200);
+        string Guild(GmChecks checks) => checks.Text(guild, Loc.T(Str.GmWorldPagesTheGuildName));
         var guildSection = GmKit.Section(
-            "Guild",
+            Loc.T(Str.GmWorldPagesGuild),
             null,
-            GmKit.Line(GmKit.Field("Guild", guild), kit.Tool("Guild info", "guild-info", checks => [Guild(checks)], primary: true)));
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmWorldPagesGuild), guild), kit.Tool(Loc.T(Str.GmWorldPagesGuildInfo), "guild-info", checks => [Guild(checks)], primary: true)));
 
         var map = GmPickers.Map(model);
-        var anchor = GmKit.Box("Character name", 200);
+        var anchor = GmKit.Box(Loc.T(Str.GmAdminPagesCharacterName), 200);
         model.CharacterChosen += chosen => anchor.Text = chosen;
         var moveSection = GmKit.Section(
-            "Move the members",
-            "Moves every online member of the guild.",
+            Loc.T(Str.GmWorldPagesMoveTheMembers),
+            Loc.T(Str.GmWorldPagesMovesEveryOnlineMemberOf),
             map,
-            GmKit.Line(kit.Tool("Send members to this map", "guild-teleport-zone", checks =>
+            GmKit.Line(kit.Tool(Loc.T(Str.GmWorldPagesSendMembersToThisMap), "guild-teleport-zone", checks =>
             {
                 var name = Guild(checks);
-                return [name, checks.Number(map.Id, "The map id", 1, 999)];
+                return [name, checks.Number(map.Id, Loc.T(Str.GmPlayersPageTheMapId), 1, 999)];
             })),
             GmKit.Line(
-                GmKit.Field("Next to", anchor),
-                kit.Tool("Send members next to them", "guild-teleport", checks =>
+                GmKit.Field(Loc.T(Str.GmPlayersPageNextTo), anchor),
+                kit.Tool(Loc.T(Str.GmWorldPagesSendMembersNextToThem), "guild-teleport", checks =>
                 {
                     var name = Guild(checks);
-                    return [name, checks.Text(anchor, "The character name")];
+                    return [name, checks.Text(anchor, Loc.T(Str.GmAdminPagesTheCharacterName))];
                 })));
 
-        var memo = GmKit.Lines("Memo text");
-        var grade = GmKit.Box("Grade", 60, "0");
-        string Memo(GmChecks checks) => checks.Text(memo, "The memo", GameMasterFrames.MemoLength);
+        var memo = GmKit.Lines(Loc.T(Str.GmPlayersPageMemoText));
+        var grade = GmKit.Box(Loc.T(Str.GmWorldPagesGrade), 60, "0");
+        string Memo(GmChecks checks) => checks.Text(memo, Loc.T(Str.GmPlayersPageTheMemo), GameMasterFrames.MemoLength);
         var memoSection = GmKit.Section(
-            "Guild memos",
+            Loc.T(Str.GmWorldPagesGuildMemos),
             null,
             memo,
             GmKit.Line(
-                kit.Tool("To the guild master", "guild-memo", checks =>
+                kit.Tool(Loc.T(Str.GmWorldPagesToTheGuildMaster), "guild-memo", checks =>
                 {
                     var name = Guild(checks);
                     return [name, Memo(checks)];
                 }),
-                GmKit.Field("Grades 0 up to", grade),
-                kit.Tool("To members up to that grade", "guild-memo-grade", checks =>
+                GmKit.Field(Loc.T(Str.GmWorldPagesGradesUpTo), grade),
+                kit.Tool(Loc.T(Str.GmWorldPagesToMembersUpToThat), "guild-memo-grade", checks =>
                 {
-                    var level = checks.Number(grade, "The grade", 0, byte.MaxValue);
+                    var level = checks.Number(grade, Loc.T(Str.GmWorldPagesTheGrade), 0, byte.MaxValue);
                     var name = Guild(checks);
                     return [level, name, Memo(checks)];
                 }),
-                kit.Tool("To every guild master", "guild-memo-all", checks => [Memo(checks)],
-                    _ => new GmConfirm("Send this memo to every guild master?", "Every guild's master gets it.", "Send"))));
+                kit.Tool(Loc.T(Str.GmWorldPagesToEveryGuildMaster), "guild-memo-all", checks => [Memo(checks)],
+                    _ => new GmConfirm(Loc.T(Str.GmWorldPagesSendThisMemoToEvery), Loc.T(Str.GmWorldPagesEveryGuildSMasterGets), Loc.T(Str.GmWorldPagesSend)))));
 
-        var blockType = GmKit.Choice(GmBlocksPage.TimedBlocks.Select(block => block.Label).Append("Normal"), 150);
-        var minutes = GmKit.Box("Minutes", 90, "30");
-        var reason = GmKit.Box("Reason, sent as a memo (optional)", 280);
+        var blockType = GmKit.Choice(GmBlocksPage.TimedBlocks.Select(block => block.Label).Append(Loc.T(Str.GmBlocksPageNormal)), 150);
+        var minutes = GmKit.Box(Loc.T(Str.GmBlocksPageMinutes), 90, "30");
+        var reason = GmKit.Box(Loc.T(Str.GmWorldPagesReasonSentAsAMemo), 280);
         var blockSection = GmKit.Section(
-            "Block or dissolve",
-            "Blocks every online member of the guild.",
-            GmKit.Line(GmKit.Field("Block", blockType), GmKit.Field("Minutes", minutes), GmKit.Presets(minutes, GmBlocksPage.MinutePresets)),
+            Loc.T(Str.GmWorldPagesBlockOrDissolve),
+            Loc.T(Str.GmWorldPagesBlocksEveryOnlineMemberOf),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmBlocksPageBlock), blockType), GmKit.Field(Loc.T(Str.GmBlocksPageMinutes), minutes), GmKit.Presets(minutes, GmBlocksPage.MinutePresets)),
             GmKit.Line(
-                GmKit.Field("Reason", reason),
-                kit.Tool("Block the online members", "guild-block", checks =>
+                GmKit.Field(Loc.T(Str.GmBlocksPageReason), reason),
+                kit.Tool(Loc.T(Str.GmWorldPagesBlockTheOnlineMembers), "guild-block", checks =>
                 {
                     var type = blockType.SelectedIndex >= 0 && blockType.SelectedIndex < GmBlocksPage.TimedBlocks.Count
                         ? GmBlocksPage.TimedBlocks[blockType.SelectedIndex].Type
                         : GameMasterBlocks.Normal;
-                    var length = checks.Number(minutes, "Minutes", 1, uint.MaxValue);
+                    var length = checks.Number(minutes, Loc.T(Str.GmBlocksPageMinutes), 1, uint.MaxValue);
                     var name = Guild(checks);
-                    var why = checks.Text(reason, "The reason", GameMasterFrames.MemoLength, required: false);
+                    var why = checks.Text(reason, Loc.T(Str.GmBlocksPageTheReason), GameMasterFrames.MemoLength, required: false);
                     string[] head = [type.ToString(CultureInfo.InvariantCulture), length, name];
                     return why.Length == 0 ? head : [.. head, why];
-                }, arguments => new GmConfirm($"Block the online members of {arguments[2]}?", $"For {arguments[1]} minute(s).", "Block")),
-                kit.Tool("Dissolve the guild", "guild-dissolve", checks => [Guild(checks)],
-                    arguments => new GmConfirm($"Dissolve {arguments[0]}?", "The guild is gone for good.", "Dissolve"))));
+                }, arguments => new GmConfirm(Loc.F(Str.GmWorldPagesBlockTheOnlineMembersOf, arguments[2]), Loc.F(Str.GmBlocksPageForMinuteS, arguments[1]), Loc.T(Str.GmBlocksPageBlock))),
+                kit.Tool(Loc.T(Str.GmWorldPagesDissolveTheGuild), "guild-dissolve", checks => [Guild(checks)],
+                    arguments => new GmConfirm(Loc.F(Str.GmWorldPagesDissolve, arguments[0]), Loc.T(Str.GmWorldPagesTheGuildIsGoneFor), Loc.T(Str.GmWorldPagesDissolve2)))));
 
         var gamesSection = GmKit.Section(
-            "Guild games",
-            "Lets guilds make and join guild game rooms, or stops them (the room lists then refuse).",
+            Loc.T(Str.GmWorldPagesGuildGames),
+            Loc.T(Str.GmWorldPagesLetsGuildsMakeAndJoin),
             GmKit.Line(
-                kit.Tool("Show the switch", "guild-games", _ => []),
-                kit.Tool("Open guild games", "guild-games", _ => ["on"]),
-                kit.Tool("Close guild games", "guild-games", _ => ["off"], _ => new GmConfirm("Close guild games?", "Guilds can no longer make or join guild game rooms.", "Close"))));
+                kit.Tool(Loc.T(Str.GmWorldPagesShowTheSwitch), "guild-games", _ => []),
+                kit.Tool(Loc.T(Str.GmWorldPagesOpenGuildGames), "guild-games", _ => ["on"]),
+                kit.Tool(Loc.T(Str.GmWorldPagesCloseGuildGames), "guild-games", _ => ["off"], _ => new GmConfirm(Loc.T(Str.GmWorldPagesCloseGuildGames2), Loc.T(Str.GmWorldPagesGuildsCanNoLongerMake), Loc.T(Str.GmPlayersPageClose)))));
 
-        var guildId = GmKit.Box("Guild id", 100);
-        var flag = GmKit.Box("Flag (empty to read)", 140);
+        var guildId = GmKit.Box(Loc.T(Str.GmWorldPagesGuildId), 100);
+        var flag = GmKit.Box(Loc.T(Str.GmWorldPagesFlagEmptyToRead), 140);
         var flagSection = GmKit.Section(
-            "Guild game room flag",
-            "Reads or sets the GM flag of the guild game room a guild made (rooms start with 1).",
+            Loc.T(Str.GmWorldPagesGuildGameRoomFlag),
+            Loc.T(Str.GmWorldPagesReadsOrSetsTheGm),
             GmKit.Line(
-                GmKit.Field("Guild id", guildId),
-                GmKit.Field("Flag 0 to 255", flag),
-                kit.Tool("Read or set", "guild-room-flag", checks =>
+                GmKit.Field(Loc.T(Str.GmWorldPagesGuildId), guildId),
+                GmKit.Field(Loc.T(Str.GmWorldPagesFlagTo), flag),
+                kit.Tool(Loc.T(Str.GmWorldPagesReadOrSet), "guild-room-flag", checks =>
                 {
-                    var id = checks.Number(guildId, "The guild id", 0, uint.MaxValue);
-                    return (flag.Text ?? "").Trim().Length == 0 ? [id] : [id, checks.Number(flag, "The flag", 0, byte.MaxValue)];
+                    var id = checks.Number(guildId, Loc.T(Str.GmWorldPagesTheGuildId), 0, uint.MaxValue);
+                    return (flag.Text ?? "").Trim().Length == 0 ? [id] : [id, checks.Number(flag, Loc.T(Str.GmWorldPagesTheFlag), 0, byte.MaxValue)];
                 })));
 
-        return GmKit.Tab(
-            "Look up a guild, move or message its members, block or dissolve it, and control the guild games.",
-            ("Guild", [guildSection, moveSection, memoSection, blockSection]),
-            ("Guild games", [gamesSection, flagSection]));
+        return new GmTabs(
+            guildSection,
+            new GmTab(Loc.T(Str.GmWorldPagesMoveTheMembers), moveSection),
+            new GmTab(Loc.T(Str.GmWorldPagesGuildMemos), memoSection),
+            new GmTab(Loc.T(Str.GmWorldPagesBlockOrDissolve), blockSection),
+            new GmTab(Loc.T(Str.GmWorldPagesGuildGames), gamesSection),
+            new GmTab(Loc.T(Str.GmWorldPagesGuildGameRoomFlag), flagSection));
     }
 }

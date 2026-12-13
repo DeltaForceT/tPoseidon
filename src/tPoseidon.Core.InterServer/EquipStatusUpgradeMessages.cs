@@ -16,6 +16,8 @@ public static class EquipStatusUpgradeMessages
         w.WriteInt32(upgrade.BagCapacity);
         WriteItems(w, upgrade.Items);
         WriteProperties(w, upgrade.PropertyWrites ?? Array.Empty<ItemPropertyWrite>());
+        w.WriteByte(upgrade.SoulBalance.HasValue ? (byte)1 : (byte)0);
+        if (upgrade.SoulBalance is { } soul) w.WriteUInt32(soul);
         return w.ToArray();
     }
 
@@ -26,7 +28,9 @@ public static class EquipStatusUpgradeMessages
         var fee = r.ReadUInt32();
         var bagCapacity = r.ReadInt32();
         var items = ReadItems(ref r);
-        return new EquipStatusUpgrade(characterId, fee, bagCapacity, items, ReadProperties(ref r));
+        var writes = ReadProperties(ref r);
+        uint? soul = r.Remaining > 0 && r.ReadByte() == 1 ? r.ReadUInt32() : null;
+        return new EquipStatusUpgrade(characterId, fee, bagCapacity, items, writes, soul);
     }
 
     public static byte[] EncodeResult(EquipStatusUpgradeResult result)
@@ -80,6 +84,7 @@ public static class EquipStatusUpgradeMessages
         foreach (var write in writes)
         {
             w.WriteUInt64(write.ItemUid);
+            w.WriteInt32(write.InsertedRow);
             w.WriteUInt16((ushort)write.Properties.Count);
             foreach (var property in write.Properties)
             {
@@ -99,6 +104,7 @@ public static class EquipStatusUpgradeMessages
         for (var i = 0; i < count; i++)
         {
             var uid = r.ReadUInt64();
+            var insertedRow = r.ReadInt32();
             var propertyCount = r.ReadUInt16();
             var properties = new List<ItemProperty>(propertyCount);
             for (var j = 0; j < propertyCount; j++)
@@ -109,7 +115,7 @@ public static class EquipStatusUpgradeMessages
                 var extra = r.ReadUInt32();
                 properties.Add(new ItemProperty(type, id, value, extra));
             }
-            writes.Add(new ItemPropertyWrite(uid, properties));
+            writes.Add(new ItemPropertyWrite(uid, properties, insertedRow));
         }
         return writes;
     }

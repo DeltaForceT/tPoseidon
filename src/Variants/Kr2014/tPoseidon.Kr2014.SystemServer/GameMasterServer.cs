@@ -132,6 +132,10 @@ public sealed class GameMasterServer
             gm.Tool && GameMasterFrames.TryReadSetLevelRequest(p, _text, out var levelled, out var targetLevel)
                 ? GameMasterService.SetLevel(gm.CharacterId, levelled, targetLevel, Online)
                 : null);
+        Command(dispatcher, ctx, GameMasterFrames.SetTmLevel, (gm, p) =>
+            gm.Tool && GameMasterFrames.TryReadSetLevelRequest(p, _text, out var tmLevelled, out var targetTmLevel)
+                ? GameMasterService.SetTmLevel(gm.CharacterId, tmLevelled, targetTmLevel, Online)
+                : null);
         Command(dispatcher, ctx, GameMasterFrames.Fly, (gm, p) =>
             gm.Tool && GameMasterFrames.TryReadToggle(p, out var flying) ? _gameMasters.Fly(gm.CharacterId, flying, IsOnline(gm.CharacterId)) : null);
         Command(dispatcher, ctx, GameMasterFrames.Block, (gm, p) =>
@@ -596,6 +600,8 @@ public sealed class GameMasterServer
         GameMasterFrames.TeleportToZoneFail or GameMasterFrames.TeleportToChrFail => _chat.Result(GameMasterChat.NotOnlineText, subject),
         GameMasterFrames.LearnSkillOk => GameMasterChat.LearnSkillDoneLine,
         GameMasterFrames.SetLevelOk => GameMasterChat.SetLevelDoneLine,
+        GameMasterFrames.SetTmLevelOk => GameMasterChat.SetTmLevelDoneLine,
+        GameMasterFrames.SetTmLevelFail => GameMasterChat.SetTmLevelRefusedLine(message.Payload.Length > 0 ? message.Payload[0] : (byte)0),
         GameMasterFrames.SetLevelFail => GameMasterChat.SetLevelRefusedLine(message.Payload.Length > 0 ? message.Payload[0] : (byte)0),
         GameMasterFrames.LearnSkillFail => GameMasterChat.LearnSkillRefusedLine(message.Payload.Length > 0 ? message.Payload[0] : (byte)0),
         GameMasterFrames.FlyOk => message.Payload.Length > 0 && message.Payload[0] == 1 ? GameMasterChat.FlyOnLine : GameMasterChat.FlyOffLine,

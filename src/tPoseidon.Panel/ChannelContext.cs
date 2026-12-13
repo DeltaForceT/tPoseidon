@@ -10,7 +10,7 @@ namespace tPoseidon.Panel;
 
 public sealed class ChannelContext
 {
-    public const double FieldHeight = 30;
+    public const double FieldHeight = 22;
 
     private OriginalFileGuard? _guard;
 
@@ -82,7 +82,7 @@ public sealed class ChannelContext
     }
 
     public static string Size(long bytes) =>
-        bytes >= 1048576 ? $"{bytes / 1048576.0:0.#} MB" : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes} B";
+        bytes >= 1048576 ? Loc.F(Str.ChannelContextMb, bytes / 1048576.0) : bytes >= 1024 ? Loc.F(Str.ChannelContextKb, bytes / 1024.0) : $"{bytes} B";
 
     public async Task<OriginalFileGuard> GuardAsync() =>
         _guard ??= await Task.Run(() => UpdateChannel.OriginalGuard(Settings)).ConfigureAwait(true);

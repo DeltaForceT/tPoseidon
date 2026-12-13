@@ -93,11 +93,12 @@ public sealed class FastLibConfigReader
         var entries = new List<QuestResultEntry>(1500);
         LoadTablesWithPrefix("QuestResult_", (tableName, row) =>
         {
+            var count = ReadInt(row, "Count");
             entries.Add(new QuestResultEntry
             {
                 TableName = tableName,
                 QuestId = int.TryParse(tableName["QuestResult_".Length..], out var questId) ? questId : 0,
-                Count = ReadInt(row, "Count"),
+                Count = count,
                 Type = ReadInt(row, "Type"),
                 Item0 = ReadInt(row, "Item0"),
                 Cnt0 = ReadInt(row, "Cnt0"),
@@ -112,16 +113,16 @@ public sealed class FastLibConfigReader
                 SkillLv = ReadInt(row, "SkillLv"),
                 Exp = ReadInt(row, "Exp"),
                 Tmxp = ReadInt(row, "Tmxp"),
-                Msg0 = ReadString(row, "Msg0"),
-                Msg1 = ReadString(row, "Msg1"),
-                Msg2 = ReadString(row, "Msg2"),
-                Msg3 = ReadString(row, "Msg3"),
-                Msg4 = ReadString(row, "Msg4"),
-                Msg5 = ReadString(row, "Msg5"),
-                Msg6 = ReadString(row, "Msg6"),
-                Msg7 = ReadString(row, "Msg7"),
-                Msg8 = ReadString(row, "Msg8"),
-                Msg9 = ReadString(row, "Msg9"),
+                Msg0 = Translate(tableName, count, "Msg0", ReadString(row, "Msg0")),
+                Msg1 = Translate(tableName, count, "Msg1", ReadString(row, "Msg1")),
+                Msg2 = Translate(tableName, count, "Msg2", ReadString(row, "Msg2")),
+                Msg3 = Translate(tableName, count, "Msg3", ReadString(row, "Msg3")),
+                Msg4 = Translate(tableName, count, "Msg4", ReadString(row, "Msg4")),
+                Msg5 = Translate(tableName, count, "Msg5", ReadString(row, "Msg5")),
+                Msg6 = Translate(tableName, count, "Msg6", ReadString(row, "Msg6")),
+                Msg7 = Translate(tableName, count, "Msg7", ReadString(row, "Msg7")),
+                Msg8 = Translate(tableName, count, "Msg8", ReadString(row, "Msg8")),
+                Msg9 = Translate(tableName, count, "Msg9", ReadString(row, "Msg9")),
                 RandomTableId0 = ReadInt(row, "RandomTableID0"),
                 RandomTableId1 = ReadInt(row, "RandomTableID1"),
                 RandomTableId2 = ReadInt(row, "RandomTableID2"),
@@ -302,6 +303,9 @@ public sealed class FastLibConfigReader
                 PosId = ReadInt(row, "PosId"),
                 MapName = mapName,
                 MsgTable = ReadString(row, "MsgTable"),
+                EventMsgTable = ReadString(row, "EventMsgTable"),
+                TutorialId = ReadInt(row, "TutorialId"),
+                TutorialTable = ReadString(row, "TutorialTable"),
                 TeleportId = ReadInt(row, "TeleportId"),
                 TimerId = ReadInt(row, "TimerID"),
                 BossPartyZone = ReadInt(row, "BossPartyZone"),
@@ -360,6 +364,9 @@ public sealed class FastLibConfigReader
                 No = no,
                 NpcSType = (byte)ReadInt(row, "NpcSType"),
                 Message = Translate(tableName, no, "Message", ReadString(row, "Message")),
+                EventType = ReadInt(row, "Type"),
+                ActiveQuestId = ReadInt(row, "ActiveCheck_QuestID"),
+                StartDelay = ReadInt(row, "ActiveCheck_StartDelay"),
             });
         });
         return entries;
@@ -371,6 +378,7 @@ public sealed class FastLibConfigReader
         foreach (var talk in LoadAllNpcTalkTables())
         {
             if (talk.MsgTable.Length > 0) names.Add(talk.MsgTable);
+            if (talk.EventMsgTable.Length > 0) names.Add(talk.EventMsgTable);
         }
 
         foreach (var quest in LoadQuestNpcMessages())
@@ -400,6 +408,8 @@ public sealed class FastLibConfigReader
                 MinAtkRange = ReadInt(row, "MinAtkRange"),
                 MaxAtkRange = ReadInt(row, "MaxAtkRange"),
                 ChaseRange = ReadInt(row, "ChaseRange"),
+                SizeOnStop = ReadInt(row, "SizeOnStop"),
+                SizeOnMove = ReadInt(row, "SizeOnMove"),
             });
         });
         return entries;
@@ -508,6 +518,14 @@ public sealed class FastLibConfigReader
         LoadTable(ImprintEntry.TableName, row => imprints.TryAdd(ReadInt(row, "Id"), new ImprintEntry(
             ReadInt(row, "Id"), ReadInt(row, "Time"), ReadInt(row, "Type"), ReadFloat(row, "Value"))));
         return imprints;
+    }
+
+    public IReadOnlyDictionary<int, PreCastConditionEntry> LoadPreCastConditions()
+    {
+        var conditions = new Dictionary<int, PreCastConditionEntry>();
+        LoadTable(PreCastConditionEntry.TableName, row => conditions.TryAdd(ReadInt(row, "ID"), new PreCastConditionEntry(
+            ReadInt(row, "ID"), ReadFloat(row, "HpRate"), ReadFloat(row, "MpRate"))));
+        return conditions;
     }
 
     public IReadOnlyDictionary<int, ExpBoostEntry> LoadExpBoosts()
@@ -940,7 +958,11 @@ public sealed class FastLibConfigReader
     public IReadOnlyDictionary<string, string> LoadWordStrings()
     {
         var words = new Dictionary<string, string>(StringComparer.Ordinal);
-        LoadTable(WordStringTable.TableName, row => words.TryAdd(ReadString(row, "Name"), ReadString(row, "String")));
+        LoadTable(WordStringTable.TableName, row =>
+        {
+            var name = ReadString(row, "Name");
+            words.TryAdd(name, Translate(WordStringTable.TableName, name, "String", ReadString(row, "String")));
+        });
         return words;
     }
 
@@ -994,6 +1016,30 @@ public sealed class FastLibConfigReader
         LoadTable(PetDigTables.DepthTable, row => depthBands.Add(new PetDigDepthBand(
             ReadInt(row, "MinDeep"), ReadInt(row, "MaxDeep"), ReadInt(row, "Variable"))));
         return new PetDigTables(pets, foods, exItems, areas, zones, depthBands);
+    }
+
+    public TimerMonsterTables LoadTimerMonsterTables()
+    {
+        var rows = new List<TimerMonsterRow>();
+        var zones = new HashSet<int>();
+        var warnings = new List<string>();
+        var seen = new HashSet<int>();
+        LoadTablesNamed(TimerMonsterTables.TableNames, (table, row) =>
+        {
+            if (table == TimerMonsterTables.AllTypeTable)
+            {
+                zones.Add(ReadInt(row, "ZoneID"));
+                return;
+            }
+            var entry = TimerMonsterTables.Build(name => ReadInt(row, name), name => ReadFloat(row, name), warnings);
+            if (!seen.Add(entry.TimerId))
+            {
+                warnings.Add($"Duplicate TimerID {entry.TimerId} ignored");
+                return;
+            }
+            rows.Add(entry);
+        });
+        return new TimerMonsterTables(rows, zones, warnings);
     }
 
     public FiestaTables LoadFiestaTables()
@@ -1192,6 +1238,13 @@ public sealed class FastLibConfigReader
             rows.Add(new GuildGameRewardEntry(ReadInt(row, "Score"), ReadInt(row, "IconNo"), items));
         });
         return new GuildGameRewardTables(rows.OrderBy(row => row.Score).ToArray());
+    }
+
+    public PvpRewardTables LoadPvpRewardTables()
+    {
+        var rows = new List<PvpRewardEntry>();
+        LoadTable(PvpRewardTables.Table, row => rows.Add(new PvpRewardEntry(ReadInt(row, "RewardItemId"), ReadFloat(row, "RewardRate"))));
+        return new PvpRewardTables(rows);
     }
 
     public GuildShopTables LoadGuildShopTables()
@@ -1411,6 +1464,8 @@ public sealed class FastLibConfigReader
         var quests = new List<int>();
         var skills = new List<int>();
         var eventPoints = new Dictionary<int, CoupleEventPoints>();
+        var relationStrings = new List<CoupleRelationString>();
+        var loveFriendStrings = new List<CoupleLoveFriendString>();
         var groomMessage = string.Empty;
         var brideMessage = string.Empty;
         static CouplePointRange Points(IReadOnlyDictionary<string, string> row) => new(
@@ -1421,6 +1476,13 @@ public sealed class FastLibConfigReader
         {
             switch (table)
             {
+                case CoupleTables.RelationStringTable:
+                    relationStrings.Add(new CoupleRelationString(ReadInt(row, "Index"), ReadInt(row, "Min_Relation"), ReadInt(row, "Max_Relation")));
+                    break;
+                case CoupleTables.LoveFriendStringTable:
+                    loveFriendStrings.Add(new CoupleLoveFriendString(
+                        ReadInt(row, "Index"), ReadInt(row, "Min_Love"), ReadInt(row, "Max_Love"), ReadInt(row, "Min_Friend"), ReadInt(row, "Max_Friend")));
+                    break;
                 case CoupleTables.StatusTable:
                     eventPoints.TryAdd(ReadInt(row, "EventType"), new CoupleEventPoints(ReadInt(row, "RelationPoint"), ReadInt(row, "LovePoint"), ReadInt(row, "FriendPoint")));
                     break;
@@ -1460,7 +1522,7 @@ public sealed class FastLibConfigReader
             }
         });
         lines.Sort((a, b) => a.Index.CompareTo(b.Index));
-        return new CoupleTables(exchange, titles, rings, dresses, lines, halls, quests, skills, eventPoints, groomMessage, brideMessage);
+        return new CoupleTables(exchange, titles, rings, dresses, lines, halls, quests, skills, eventPoints, groomMessage, brideMessage, relationStrings, loveFriendStrings);
     }
 
     public SlotExtendTables LoadSlotExtendTables()
@@ -1484,6 +1546,84 @@ public sealed class FastLibConfigReader
                 Enumerable.Range(1, SlotExtendTables.SlotColumns).Select(n => ReadFloat(row, $"Slot_RatioAdd_{n}")).ToArray());
         });
         return new SlotExtendTables(materials, subItems);
+    }
+
+    public IReadOnlyList<EquipSpecialAbilityEntry> LoadEquipSpecialAbilities()
+    {
+        var entries = new List<EquipSpecialAbilityEntry>(4);
+        LoadTable(EquipSpecialAbilityEntry.TableName, row => entries.Add(new EquipSpecialAbilityEntry(
+            ReadInt(row, "PropID"), ReadInt(row, "Ability"), ReadInt(row, "Operator"))));
+        return entries;
+    }
+
+    public IReadOnlyList<EquipAbilityLimitEntry> LoadEquipAbilityLimits()
+    {
+        var entries = new List<EquipAbilityLimitEntry>(4);
+        LoadTable(EquipAbilityLimitEntry.TableName, row => entries.Add(new EquipAbilityLimitEntry(
+            ReadInt(row, "Ability"), ReadFloat(row, "Limit"))));
+        return entries;
+    }
+
+    public IReadOnlyList<ProtectionSetEntry> LoadProtectionSets()
+    {
+        var entries = new List<ProtectionSetEntry>(16);
+        LoadTable(ProtectionSetEntry.TableName, row => entries.Add(new ProtectionSetEntry(
+            ReadInt(row, "PropID"),
+            Enumerable.Range(1, ProtectionSetEntry.SkillColumns).Select(n => ReadInt(row, $"Prot{n}")).TakeWhile(skill => skill != 0).ToArray())));
+        return entries;
+    }
+
+    public IReadOnlyList<ItemPropToSkillEntry> LoadItemPropToSkills()
+    {
+        var entries = new List<ItemPropToSkillEntry>(8);
+        LoadTable(ItemPropToSkillEntry.TableName, row => entries.Add(new ItemPropToSkillEntry(
+            ReadInt(row, "ItemPropID"), ReadInt(row, "SkillID"))));
+        return entries;
+    }
+
+    public IReadOnlyList<GiveMyCampItemEntry> LoadGiveMyCampItems()
+    {
+        var entries = new List<GiveMyCampItemEntry>(24);
+        LoadTable(GiveMyCampItemEntry.TableName, row => entries.Add(new GiveMyCampItemEntry(
+            ReadInt(row, "Level"), ReadInt(row, "ItemID"))));
+        return entries;
+    }
+
+    public IReadOnlyList<HonorTitleGradeEntry> LoadHonorTitleGrades()
+    {
+        var entries = new List<HonorTitleGradeEntry>(12);
+        LoadTable(HonorTitleGradeEntry.TableName, row => entries.Add(new HonorTitleGradeEntry(
+            ReadInt(row, "ID"), ReadInt(row, "TitleNum_Min"), ReadInt(row, "TitleNum_Max"))));
+        return entries;
+    }
+
+    public IReadOnlyList<BossAreaInfoEntry> LoadBossAreaInfo()
+    {
+        var entries = new List<BossAreaInfoEntry>(8);
+        LoadTable(BossAreaInfoEntry.TableName, row => entries.Add(new BossAreaInfoEntry(
+            ReadInt(row, "ID"), ReadInt(row, "MovetoZoneId"), ReadInt(row, "MovetoDestId"), ReadBossAreaSlots(row))));
+        return entries;
+    }
+
+    public IReadOnlyList<BossAreaNotifyEntry> LoadBossAreaNotify()
+    {
+        var entries = new List<BossAreaNotifyEntry>(8);
+        LoadTable(BossAreaNotifyEntry.TableName, row => entries.Add(new BossAreaNotifyEntry(ReadInt(row, "ID"), ReadBossAreaSlots(row))));
+        return entries;
+    }
+
+    private static int[] ReadBossAreaSlots(IReadOnlyDictionary<string, string> row)
+    {
+        var slots = new int[BossAreaInfoEntry.SlotCount];
+        for (var slot = 0; slot < slots.Length; slot++) slots[slot] = ReadInt(row, "SrcZone" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return slots;
+    }
+
+    public IReadOnlyList<int> LoadPartyZoneBossIds()
+    {
+        var ids = new List<int>(32);
+        LoadTable("PartyZoneBossInfo", row => ids.Add(ReadInt(row, "ID")));
+        return ids;
     }
 
     public IReadOnlyList<RecycleChangeEntry> LoadRecycleChanges()
@@ -1869,6 +2009,26 @@ public sealed class FastLibConfigReader
         return entries;
     }
 
+    public IReadOnlyList<TutorialCourseEntry> LoadTutorialCourses()
+    {
+        var entries = new List<TutorialCourseEntry>(16);
+        LoadTablesMatching(name => name == TutorialCourseEntry.GlobalTable || name.StartsWith(TutorialCourseEntry.NpcTablePrefix, StringComparison.Ordinal), (tableName, row) =>
+        {
+            var courseIdx = ReadInt(row, "CourseIdx");
+            entries.Add(new TutorialCourseEntry
+            {
+                TableName = tableName,
+                Id = ReadInt(row, "ID"),
+                CourseIdx = courseIdx,
+                Name = Translate(tableName, courseIdx, "Name", ReadString(row, "Name")),
+                ItemId = ReadInt(row, "ItemID"),
+                Comment = Translate(tableName, courseIdx, "Comment", ReadString(row, "Comment")),
+                ZoneId = ReadInt(row, "ZoneID"),
+            });
+        });
+        return entries;
+    }
+
     public IReadOnlyList<MonsterQuestInfoEntry> LoadMonsterQuestInfo()
     {
         var entries = new List<MonsterQuestInfoEntry>(400);
@@ -2000,6 +2160,7 @@ public sealed class FastLibConfigReader
         Ap = ReadInt(row, "AP"),
         HpRecoveryRate = ReadFloat(row, "HPRecoveryRate"),
         MpRecoveryRate = ReadFloat(row, "MPRecoveryRate"),
+        UseDelay = ReadFloat(row, "Delay"),
         RefineType = ReadInt(row, "RefineType"),
         RefineIndex = ReadInt(row, "RefineIndex"),
         CompoundSlot = ReadInt(row, "CompoundSlot"),
@@ -2056,13 +2217,16 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<MyCampItemEntry> LoadMyCampItems()
     {
         var entries = new List<MyCampItemEntry>(1100);
-        LoadTable(MyCampItemEntry.TableName, row => entries.Add(new MyCampItemEntry(
-            ReadInt(row, "ID"),
-            ReadString(row, "Name").Trim(),
-            ReadString(row, "InvFileName").Trim(),
-            ReadInt(row, "InvBundleNum"),
-            ReadFlags(row, "Attr"),
-            ReadInt(row, "NCash"))));
+        foreach (var table in MyCampItemEntry.TableNames)
+        {
+            LoadTable(table, row => entries.Add(new MyCampItemEntry(
+                ReadInt(row, "ID"),
+                ReadString(row, "Name").Trim(),
+                ReadString(row, "InvFileName").Trim(),
+                ReadInt(row, "InvBundleNum"),
+                ReadFlags(row, "Attr"),
+                ReadInt(row, "NCash"))));
+        }
         return entries;
     }
 
@@ -2732,9 +2896,17 @@ public sealed class FastLibConfigReader
     public CharacterTypeNames LoadCharacterTypeNames()
     {
         var species = new Dictionary<int, string>();
-        LoadTable(CharacterTypeNames.SpeciesTable, row => species.TryAdd(ReadInt(row, "ChrType"), ReadString(row, "Name")));
+        LoadTable(CharacterTypeNames.SpeciesTable, row =>
+        {
+            var chrType = ReadInt(row, "ChrType");
+            species.TryAdd(chrType, Translate(CharacterTypeNames.SpeciesTable, chrType, "Name", ReadString(row, "Name")));
+        });
         var jobs = new Dictionary<int, string>();
-        LoadTable(CharacterTypeNames.JobTable, row => jobs.TryAdd(ReadInt(row, "JobType"), ReadString(row, "Name")));
+        LoadTable(CharacterTypeNames.JobTable, row =>
+        {
+            var jobType = ReadInt(row, "JobType");
+            jobs.TryAdd(jobType, Translate(CharacterTypeNames.JobTable, jobType, "Name", ReadString(row, "Name")));
+        });
         return new CharacterTypeNames(species, jobs);
     }
 

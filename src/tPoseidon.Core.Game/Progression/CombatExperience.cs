@@ -49,4 +49,20 @@ public static class CombatExperience
             ? (int)((double)counted * factor)
             : (int)((double)counted / -factor);
     }
+
+    public const int DealerTmBaseStep = 20;
+    public const int DealerTmBaseOffset = 10;
+
+    public static ushort KillRecipient(ushort? fightTargetEntityId, ushort attackerEntityId) => fightTargetEntityId ?? attackerEntityId;
+
+    public static bool GivesDealerTm(int monsterType) => monsterType is 3 or 4 or 7 or 10;
+
+    public static int DealerTm(int monsterLevel, uint dealerDamage, uint totalDamage, int playerLevel)
+    {
+        var ratio = totalDamage == 0 ? 0f : (float)(dealerDamage / totalDamage);
+        var factor = TmLevelFactor(monsterLevel, playerLevel);
+        var counted = (int)((float)(monsterLevel * DealerTmBaseStep + DealerTmBaseOffset) * ratio);
+        if (factor > 0f) return (int)((double)counted * factor);
+        return -factor == 0f ? 0 : (int)((double)counted / -factor);
+    }
 }

@@ -47,7 +47,7 @@ public sealed class LauncherSettings
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or HostingException)
         {
-            problem = $"The launcher settings in {path} could not be read ({ex.Message}). Starting with empty settings.";
+            problem = Loc.F(LauncherStr.LauncherLauncherSettingsTheLauncherSettingsInCould, path, ex.Message);
             return new LauncherSettings();
         }
     }

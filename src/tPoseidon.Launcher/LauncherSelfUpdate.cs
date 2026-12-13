@@ -130,17 +130,17 @@ public static class LauncherSwap
         var stage = LauncherStage.Read(work);
         if (stage is null)
         {
-            return Fail(request, host, request.CurrentVersion, "The downloaded launcher files are missing.", work);
+            return Fail(request, host, request.CurrentVersion, Loc.T(LauncherStr.LauncherLauncherSelfUpdateTheDownloadedLauncherFilesAre), work);
         }
 
         if (!host.WaitForExit(request.ProcessId, CloseTimeout))
         {
-            return Fail(request, host, stage.Version, "The launcher did not close in time.", work, restart: false);
+            return Fail(request, host, stage.Version, Loc.T(LauncherStr.LauncherLauncherSelfUpdateTheLauncherDidNotClose), work, restart: false);
         }
 
         if (!ClientUpdater.StagedFilesMatch(work, stage.Plan))
         {
-            return Fail(request, host, stage.Version, "The downloaded launcher files did not match their checksums.", work);
+            return Fail(request, host, stage.Version, Loc.T(LauncherStr.LauncherLauncherSelfUpdateTheDownloadedLauncherFilesDid), work);
         }
 
         try
@@ -150,7 +150,7 @@ public static class LauncherSwap
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Fail(request, host, stage.Version, $"The launcher files could not be replaced: {ex.Message}", work);
+            return Fail(request, host, stage.Version, Loc.F(LauncherStr.LauncherLauncherSelfUpdateTheLauncherFilesCouldNot, ex.Message), work);
         }
 
         host.Start(Path.Combine(request.LauncherFolder, stage.Executable), []);
@@ -163,22 +163,22 @@ public static class LauncherSwap
         ArgumentNullException.ThrowIfNull(host);
         if (!host.WaitForExit(request.ProcessId, CloseTimeout))
         {
-            return Fail(request, host, request.CurrentVersion, "The launcher did not close in time.", null, restart: false);
+            return Fail(request, host, request.CurrentVersion, Loc.T(LauncherStr.LauncherLauncherSelfUpdateTheLauncherDidNotClose), null, restart: false);
         }
 
         try
         {
             if (!ClientUpdater.Undo(request.LauncherFolder))
             {
-                return Fail(request, host, request.CurrentVersion, "There is no earlier launcher to go back to.", null);
+                return Fail(request, host, request.CurrentVersion, Loc.T(LauncherStr.LauncherLauncherSelfUpdateThereIsNoEarlierLauncher), null);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostingException)
         {
-            return Fail(request, host, request.CurrentVersion, $"The earlier launcher could not be restored: {ex.Message}", null);
+            return Fail(request, host, request.CurrentVersion, Loc.F(LauncherStr.LauncherLauncherSelfUpdateTheEarlierLauncherCouldNot, ex.Message), null);
         }
 
-        new LauncherUpdateFailure(request.CurrentVersion, "You went back to the earlier launcher, so this version was not installed again.", false).Write(request.LauncherFolder);
+        new LauncherUpdateFailure(request.CurrentVersion, Loc.T(LauncherStr.LauncherLauncherSelfUpdateYouWentBackToThe), false).Write(request.LauncherFolder);
         host.Start(Path.Combine(request.LauncherFolder, request.Executable), []);
         return SwapResult.WentBack;
     }
@@ -284,7 +284,7 @@ public sealed class LauncherSelfUpdater
         var reserved = release.Files.FirstOrDefault(file => file.Path.StartsWith('.'));
         if (reserved is not null)
         {
-            throw new PlayFailure(PlayFailureReason.UpdateFailed, $"The launcher update lists a file the launcher keeps for itself ({reserved.Path}).", "Tell the server owner.", null);
+            throw new PlayFailure(PlayFailureReason.UpdateFailed, Loc.F(LauncherStr.LauncherLauncherSelfUpdateTheLauncherUpdateListsA, reserved.Path), Loc.T(LauncherStr.LauncherLauncherSelfUpdateTellTheServerOwner), null);
         }
 
         var changes = release.Files.Where(Differs).ToList();

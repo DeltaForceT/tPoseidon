@@ -1,6 +1,6 @@
 namespace tPoseidon.Core.Game.Quests;
 
-public readonly record struct HuntTick(bool SendsTimer, bool TimedOut);
+public readonly record struct HuntTick(bool SendsTimer, bool TimedOut, bool NearEnd = false);
 
 public sealed record MonsterHuntSnapshot(bool Active, int QuestId, int Grade, int RemainingMs, int AccumulatorMs, int Kills, int Target);
 
@@ -41,7 +41,7 @@ public sealed class MonsterHunt
             AccumulatorMs = 0;
             sendsTimer = true;
         }
-        return new HuntTick(sendsTimer, RemainingMs < 1);
+        return new HuntTick(sendsTimer, RemainingMs < 1, sendsTimer && RemainingMs <= tPoseidon.Core.Game.Pets.PetSpeechState.QuestTimerWarningMs);
     }
 
     public bool CountKill()

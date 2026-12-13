@@ -21,8 +21,15 @@ public readonly record struct GuildMonsterScoreEntry(
 
 public readonly record struct GuildSummonLine(ushort ObjectId, int MonsterId, ushort SecondsLeft);
 
+public readonly record struct GuildRoomRules(byte GameType, ushort TimeLimitMinutes, ushort Goal);
+
+public readonly record struct GuildRosterMember(byte Team, ushort CharacterType, ushort Level, string Name, ulong CharacterId);
+
 public static class GuildGameFrames
 {
+    public const ushort RoomEntryOpcode = 0x025F;
+    public const ushort MemberJoinedOpcode = 0x028F;
+    public const ushort MemberLeftOpcode = 0x02CE;
     public const ushort KillKindPlayer = 1;
     public const ushort KillKindMonster = 3;
     public const int BossTallyPad = 2;
@@ -173,16 +180,60 @@ public static class GuildGameFrames
         return w.ToArray();
     }
 
-    private static PacketWriter BoardHead(uint roomKey, byte gameType, IReadOnlyList<GuildScoreSide> sides, uint secondsLeft, Encoding text)
+    public static byte[] RoomEntry(
+        byte ownSide, uint roomKey, GuildRoomRules rules, IReadOnlyList<GuildScoreSide> sides, IReadOnlyList<GuildRosterMember> members, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        var w = new PacketWriter(256);
+        w.WriteByte(ownSide);
+        WriteRoomHead(w, roomKey, rules, sides, text);
+        var count = Math.Min(members.Count, byte.MaxValue);
+        w.WriteByte((byte)count);
+        foreach (var member in members.Take(count))
+        {
+            WriteMember(w, member, text);
+            w.WriteUInt32(0);
+            w.WriteUInt32(0);
+        }
+        return w.ToArray();
+    }
+
+    public static byte[] MemberJoined(GuildRosterMember member, Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var w = new PacketWriter(48);
+        WriteMember(w, member, text);
+        return w.ToArray();
+    }
+
+    public static byte[] MemberLeft(byte team, ulong characterId)
+    {
+        var w = new PacketWriter(17);
+        w.WriteByte(team);
+        w.WriteUInt64(characterId);
+        w.WriteUInt64(team == 0 ? TeamKey0 : TeamKey1);
+        return w.ToArray();
+    }
+
+    private static void WriteMember(PacketWriter w, GuildRosterMember member, Encoding text)
+    {
+        w.WriteByte(member.Team);
+        w.WriteUInt16(member.CharacterType);
+        w.WriteUInt16(member.Level);
+        w.WriteUInt16(0);
+        w.WriteNulTerminated(member.Name, text);
+        w.WriteUInt64(member.CharacterId);
+    }
+
+    private static void WriteRoomHead(PacketWriter w, uint roomKey, GuildRoomRules rules, IReadOnlyList<GuildScoreSide> sides, Encoding text)
     {
         ArgumentNullException.ThrowIfNull(sides);
         ArgumentNullException.ThrowIfNull(text);
-        var w = new PacketWriter(256);
         w.WriteUInt32(roomKey);
-        w.WriteByte(gameType);
+        w.WriteByte(rules.GameType);
         w.WriteByte(0);
-        w.WriteUInt16(0);
-        w.WriteUInt16(0);
+        w.WriteUInt16(rules.TimeLimitMinutes);
+        w.WriteUInt16(rules.Goal);
         w.WriteUInt32(0);
         for (var side = 0; side < GuildGameRules.Teams; side++)
         {
@@ -192,6 +243,12 @@ public static class GuildGameFrames
             w.WriteNulTerminated(known ? sides[side].GuildName : string.Empty, text);
             w.WriteZero(RoomSideCounters * sizeof(uint));
         }
+    }
+
+    private static PacketWriter BoardHead(uint roomKey, byte gameType, IReadOnlyList<GuildScoreSide> sides, uint secondsLeft, Encoding text)
+    {
+        var w = new PacketWriter(256);
+        WriteRoomHead(w, roomKey, new GuildRoomRules(gameType, 0, 0), sides, text);
         w.WriteByte(0);
         w.WriteUInt32(secondsLeft);
         return w;

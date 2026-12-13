@@ -12,19 +12,19 @@ public sealed class ChannelNewsPage : Grid
     private readonly ChannelContext _context;
     private readonly NewsStore _store;
     private readonly ListBox _list = new() { MinHeight = 200 };
-    private readonly Button _new = ChannelContext.Small("New post");
-    private readonly Button _remove = ChannelContext.Small("Remove");
-    private readonly Button _up = ChannelContext.Small("Move up");
-    private readonly Button _down = ChannelContext.Small("Move down");
-    private readonly Button _pin = ChannelContext.Small("Pin");
-    private readonly TextBox _title = ChannelContext.Field("Title");
+    private readonly Button _new = ChannelContext.Small(Loc.T(Str.ChannelNewsPageNewPost));
+    private readonly Button _remove = ChannelContext.Small(Loc.T(Str.ChannelNewsPageRemove));
+    private readonly Button _up = ChannelContext.Small(Loc.T(Str.ChannelNewsPageMoveUp));
+    private readonly Button _down = ChannelContext.Small(Loc.T(Str.ChannelNewsPageMoveDown));
+    private readonly Button _pin = ChannelContext.Small(Loc.T(Str.ChannelNewsPagePin));
+    private readonly TextBox _title = ChannelContext.Field(Loc.T(Str.ChannelNewsPageTitle));
     private readonly TextBox _date = ChannelContext.Field("yyyy-MM-dd");
-    private readonly TextBox _text = new() { Watermark = "What players should read", AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Height = 110, MaxLength = LauncherManifest.MaxTextLength };
-    private readonly CheckBox _pinned = new() { Content = "Pinned: shown above the other posts" };
-    private readonly TextBlock _pictureName = Tokens.Caption("No picture");
-    private readonly Button _choosePicture = ChannelContext.Small("Choose picture...");
-    private readonly Button _removePicture = ChannelContext.Small("Remove picture");
-    private readonly Button _save = ChannelContext.Small("Save post", primary: true);
+    private readonly TextBox _text = new() { Watermark = Loc.T(Str.ChannelNewsPageWhatPlayersShouldRead), AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Height = 110, MaxLength = LauncherManifest.MaxTextLength };
+    private readonly CheckBox _pinned = new() { Content = Loc.T(Str.ChannelNewsPagePinnedShownAboveTheOther) };
+    private readonly TextBlock _pictureName = Tokens.Caption(Loc.T(Str.ChannelNewsPageNoPicture));
+    private readonly Button _choosePicture = ChannelContext.Small(Loc.T(Str.ChannelNewsPageChoosePicture));
+    private readonly Button _removePicture = ChannelContext.Small(Loc.T(Str.ChannelNewsPageRemovePicture));
+    private readonly Button _save = ChannelContext.Small(Loc.T(Str.ChannelNewsPageSavePost), primary: true);
     private readonly Border _previewHost = new();
     private IReadOnlyList<NewsPost> _posts = [];
     private string? _editing;
@@ -41,18 +41,18 @@ public sealed class ChannelNewsPage : Grid
         ColumnDefinitions.Add(new ColumnDefinition(new GridLength(300)));
         ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         var left = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 16, 0) };
-        left.Children.Add(Tokens.Caption("News posts, in the order players see them"));
+        left.Children.Add(Tokens.Caption(Loc.T(Str.ChannelNewsPageNewsPostsInTheOrder)));
         left.Children.Add(new Border { Background = Tokens.Surface1, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = _list });
         left.Children.Add(ChannelContext.RowOf(_new, _remove));
         left.Children.Add(ChannelContext.RowOf(_up, _down, _pin));
         var form = new StackPanel { Spacing = 10 };
-        form.Children.Add(ChannelContext.Labelled("Title", _title));
-        form.Children.Add(ChannelContext.Labelled("Date", _date));
-        form.Children.Add(ChannelContext.Labelled("Text", _text));
+        form.Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelNewsPageTitle), _title));
+        form.Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelNewsPageDate), _date));
+        form.Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelNewsPageText), _text));
         form.Children.Add(_pinned);
-        form.Children.Add(ChannelContext.Labelled("Picture (optional)", ChannelContext.RowOf(_choosePicture, _removePicture), _pictureName));
+        form.Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelNewsPagePictureOptional), ChannelContext.RowOf(_choosePicture, _removePicture), _pictureName));
         form.Children.Add(ChannelContext.RowOf(_save));
-        form.Children.Add(Tokens.Caption("As the launcher shows it"));
+        form.Children.Add(Tokens.Caption(Loc.T(Str.ChannelNewsPageAsTheLauncherShowsIt)));
         form.Children.Add(_previewHost);
         SetColumn(form, 1);
         Children.Add(left);
@@ -98,7 +98,7 @@ public sealed class ChannelNewsPage : Grid
         _list.Items.Clear();
         foreach (var post in _posts)
         {
-            _list.Items.Add((post.Pinned ? "Pinned  " : "") + post.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "  " + post.Title);
+            _list.Items.Add((post.Pinned ? Loc.T(Str.ChannelNewsPagePinned) : "") + post.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "  " + post.Title);
         }
 
         _list.SelectedIndex = select is null ? -1 : _posts.ToList().FindIndex(post => post.Id == select);
@@ -155,7 +155,7 @@ public sealed class ChannelNewsPage : Grid
         }
         catch (InvalidDataException ex)
         {
-            _context.Notice.Show(BannerKind.Error, ex.Message, "Choose a PNG or JPG picture of at most 2 MB.");
+            _context.Notice.Show(BannerKind.Error, ex.Message, Loc.T(Str.ChannelNewsPageChooseAPngOrJpg));
         }
 
         RefreshPreview();
@@ -172,7 +172,7 @@ public sealed class ChannelNewsPage : Grid
     {
         if (!DateOnly.TryParseExact((_date.Text ?? "").Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
-            _context.Notice.Show(BannerKind.Error, "The date must look like 2026-10-29.");
+            _context.Notice.Show(BannerKind.Error, Loc.T(Str.ChannelNewsPageTheDateMustLookLike));
             return false;
         }
 
@@ -181,7 +181,7 @@ public sealed class ChannelNewsPage : Grid
             var post = _store.Save(_editing, new NewsDraft(_title.Text ?? "", date, _text.Text ?? "", _pinned.IsChecked == true, _pendingPicture, _removeExistingPicture));
             Reload(post.Id);
             Select(post.Id);
-            _context.Notice.Show(BannerKind.Success, "Post saved", "Players see it after you publish.");
+            _context.Notice.Show(BannerKind.Success, Loc.T(Str.ChannelNewsPagePostSaved), Loc.T(Str.ChannelNewsPagePlayersSeeItAfterYou));
             _context.RaiseChanged();
             return true;
         }
@@ -298,7 +298,7 @@ public sealed class ChannelNewsPage : Grid
     private void RefreshForm()
     {
         var existing = _posts.FirstOrDefault(post => post.Id == _editing);
-        _pictureName.Text = existing?.Picture is { } name && !_removeExistingPicture ? name : "No picture";
+        _pictureName.Text = existing?.Picture is { } name && !_removeExistingPicture ? name : Loc.T(Str.ChannelNewsPageNoPicture);
         RefreshButtons();
         RefreshPreview();
     }
@@ -311,7 +311,7 @@ public sealed class ChannelNewsPage : Grid
         _up.IsEnabled = has;
         _down.IsEnabled = has;
         _pin.IsEnabled = has;
-        _pin.Content = post?.Pinned == true ? "Unpin" : "Pin";
+        _pin.Content = post?.Pinned == true ? Loc.T(Str.ChannelNewsPageUnpin) : Loc.T(Str.ChannelNewsPagePin);
         _removePicture.IsEnabled = _pendingPicture is not null || (post?.Picture is not null && !_removeExistingPicture);
     }
 
@@ -324,7 +324,7 @@ public sealed class ChannelNewsPage : Grid
             picture = TryRead(_store.PicturePath(existing));
         }
 
-        var title = string.IsNullOrWhiteSpace(_title.Text) ? "Title" : _title.Text.Trim();
+        var title = string.IsNullOrWhiteSpace(_title.Text) ? Loc.T(Str.ChannelNewsPageTitle) : _title.Text.Trim();
         _previewHost.Child = NewsCard.Create(title, (_date.Text ?? "").Trim(), (_text.Text ?? "").Trim(), _pinned.IsChecked == true, ChannelContext.Picture(picture));
         RefreshButtons();
     }
@@ -346,9 +346,9 @@ public sealed class ChannelNewsPage : Grid
     {
         var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose the news picture",
+            Title = Loc.T(Str.ChannelNewsPageChooseTheNewsPicture),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Pictures") { Patterns = ["*.png", "*.jpg", "*.jpeg"] }],
+            FileTypeFilter = [new FilePickerFileType(Loc.T(Str.ChannelNewsPagePictures)) { Patterns = ["*.png", "*.jpg", "*.jpeg"] }],
         }).ConfigureAwait(true);
         if (files.Count > 0)
         {

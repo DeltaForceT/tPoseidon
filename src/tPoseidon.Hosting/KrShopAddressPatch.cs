@@ -32,6 +32,9 @@ public static class KrShopAddressPatch
     private const int RdataVirtualSizeOffset = 0x260;
     private const uint RdataVirtualSize = 0x001A104E;
     private const uint RdataRawSize = 0x001A1200;
+    private const int RequestFlagsOffset = 0xB4DFE0;
+    private const uint SecureRequestFlags = 0x00C00040;
+    private const uint PlainRequestFlags = 0x00400040;
 
     private static readonly (int Offset, uint Original, uint Patched)[] Pointers =
     [
@@ -53,39 +56,42 @@ public static class KrShopAddressPatch
     public static string? CheckBaseUrl(string baseUrl)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
-        if (baseUrl.Length > MaxBaseLength) return $"The shop address {baseUrl} is longer than {MaxBaseLength} characters.";
-        if (!baseUrl.StartsWith("http://", StringComparison.Ordinal) || !baseUrl.EndsWith('/')) return $"The shop address {baseUrl} must start with http:// and end with /.";
-        if (baseUrl.Any(c => c < 0x21 || c > 0x7E)) return $"The shop address {baseUrl} must be plain ASCII without spaces.";
-        return Uri.TryCreate(baseUrl, UriKind.Absolute, out _) ? null : $"The shop address {baseUrl} is not a valid address.";
+        if (baseUrl.Length > MaxBaseLength) return Loc.F(HostStr.HostKrShopAddressPatchTheShopAddressIsLonger, baseUrl, MaxBaseLength);
+        if (!baseUrl.StartsWith("http://", StringComparison.Ordinal) || !baseUrl.EndsWith('/')) return Loc.F(HostStr.HostKrShopAddressPatchTheShopAddressMustStart, baseUrl);
+        if (baseUrl.Any(c => c < 0x21 || c > 0x7E)) return Loc.F(HostStr.HostKrShopAddressPatchTheShopAddressMustBe, baseUrl);
+        return Uri.TryCreate(baseUrl, UriKind.Absolute, out _) ? null : Loc.F(HostStr.HostKrShopAddressPatchTheShopAddressIsNot, baseUrl);
     }
 
     public static ShopPatchResult Apply(byte[] image, string baseUrl)
     {
         ArgumentNullException.ThrowIfNull(image);
         if (CheckBaseUrl(baseUrl) is { } bad) return new ShopPatchResult(ShopPatchOutcome.BadAddress, bad);
-        if (image.Length < AgreeSlot + SlotSize) return Unknown("is too small");
+        if (image.Length < RequestFlagsOffset + sizeof(uint)) return Unknown(HostStr.HostKrShopAddressPatchIsTooSmall);
         var virtualSize = Read(image, RdataVirtualSizeOffset);
-        if (virtualSize != RdataVirtualSize && virtualSize != RdataRawSize) return Unknown("has a different section layout");
+        if (virtualSize != RdataVirtualSize && virtualSize != RdataRawSize) return Unknown(HostStr.HostKrShopAddressPatchHasADifferentSectionLayout);
         foreach (var (offset, original, patched) in Pointers)
         {
             var value = Read(image, offset);
-            if (value != original && value != patched) return Unknown($"has unexpected bytes at 0x{offset:X}");
+            if (value != original && value != patched) return Unknown(HostStr.HostKrShopAddressPatchHasUnexpectedBytesAtX, offset);
         }
+        var requestFlags = Read(image, RequestFlagsOffset);
+        if (requestFlags != SecureRequestFlags && requestFlags != PlainRequestFlags) return Unknown(HostStr.HostKrShopAddressPatchHasUnexpectedBytesAtX, RequestFlagsOffset);
         var alreadyPatched = Read(image, Pointers[0].Offset) == Pointers[0].Patched;
-        if (!alreadyPatched && image.AsSpan(BaseSlot, AgreeSlot + SlotSize - BaseSlot).ContainsAnyExcept((byte)0)) return Unknown("has data where the shop address goes");
+        if (!alreadyPatched && image.AsSpan(BaseSlot, AgreeSlot + SlotSize - BaseSlot).ContainsAnyExcept((byte)0)) return Unknown(HostStr.HostKrShopAddressPatchHasDataWhereTheShop);
 
         WriteSlot(image, BaseSlot, baseUrl);
         WriteSlot(image, BalanceSlot, baseUrl + BalancePage);
         WriteSlot(image, AgreeSlot, baseUrl + AgreePage);
         foreach (var (offset, _, patched) in Pointers) BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(offset, sizeof(uint)), patched);
         BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(RdataVirtualSizeOffset, sizeof(uint)), RdataRawSize);
-        return new ShopPatchResult(ShopPatchOutcome.Patched, $"The client shop pages now open from {baseUrl}.");
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(RequestFlagsOffset, sizeof(uint)), PlainRequestFlags);
+        return new ShopPatchResult(ShopPatchOutcome.Patched, Loc.F(HostStr.HostKrShopAddressPatchTheClientShopPagesNow, baseUrl));
     }
 
     public static string? PatchedBaseUrl(byte[] image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        if (image.Length < AgreeSlot + SlotSize || Read(image, Pointers[0].Offset) != BaseSlotVa) return null;
+        if (image.Length < RequestFlagsOffset + sizeof(uint) || Read(image, Pointers[0].Offset) != BaseSlotVa || Read(image, RequestFlagsOffset) != PlainRequestFlags) return null;
         var slot = image.AsSpan(BaseSlot, SlotSize);
         var end = slot.IndexOf((byte)0);
         return end <= 0 ? null : Encoding.ASCII.GetString(slot[..end]);
@@ -100,6 +106,6 @@ public static class KrShopAddressPatch
 
     private static uint Read(byte[] image, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(offset, sizeof(uint)));
 
-    private static ShopPatchResult Unknown(string reason) =>
-        new(ShopPatchOutcome.UnknownClient, $"This KR client {reason}; the shop address patch only fits the 2014.01.28 build.");
+    private static ShopPatchResult Unknown(HostStr reason, params object[] arguments) =>
+        new(ShopPatchOutcome.UnknownClient, Loc.F(reason, arguments));
 }

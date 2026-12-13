@@ -9,14 +9,14 @@ public sealed record ClientDataOutcome(bool Changed, string Message);
 public static class ShadowSanctuaryClientData
 {
     public const string Id = "shadow-sanctuary-rows";
-    public const string Title = "Add the Shadow Sanctuary map rows to the client data";
+    public static string Title => Loc.T(HostStr.HostShadowSanctuaryClientDataAddTheShadowSanctuaryMap);
 
     public static ClientDataCheck Check(string libconfigPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(libconfigPath);
         if (!File.Exists(libconfigPath))
         {
-            return new ClientDataCheck(false, $"{Path.GetFileName(libconfigPath)} does not exist.");
+            return new ClientDataCheck(false, Loc.F(HostStr.HostClientFolderDoesNotExist, Path.GetFileName(libconfigPath)));
         }
 
         return Check(LibConfigDatDecryptor.DecryptFile(libconfigPath));
@@ -32,19 +32,19 @@ public static class ShadowSanctuaryClientData
             .ToList();
         if (missing.Count == 0 && unlinked.Count == 0)
         {
-            return new ClientDataCheck(false, "The Shadow Sanctuary and Harcon Sanctuary rows are already in the client data.");
+            return new ClientDataCheck(false, Loc.T(HostStr.HostShadowSanctuaryClientDataTheShadowSanctuaryAndHarcon));
         }
 
         var reason = new List<string>();
         if (missing.Count > 0)
         {
-            var parts = missing.Select(entry => $"{entry.Table} rows for {(entry.Table is "MapInfoEx" or "MonsterScenario" ? "maps" : "ids")} {string.Join(", ", entry.Keys)}");
-            reason.Add("The client data has no " + string.Join(" and no ", parts) + ", so the client cannot enter those maps or see the timed teleport.");
+            var parts = missing.Select(entry => Loc.F(HostStr.HostLibConfigRowPatchDataRowsFor, entry.Table, LibConfigRowPatchData.RowKindText(entry.Table is "MapInfoEx" or "MonsterScenario" ? LibConfigRowKind.Maps : LibConfigRowKind.Ids), string.Join(", ", entry.Keys)));
+            reason.Add(Loc.F(HostStr.HostShadowSanctuaryClientDataTheClientDataHasNo, string.Join(Loc.T(HostStr.HostAndJoin), parts)));
         }
 
         if (unlinked.Count > 0)
         {
-            reason.Add($"Eclipse still carries a Shadow Sanctuary timer in {unlinked.Count} town tables, so she is only there during the timer window.");
+            reason.Add(Loc.F(HostStr.HostShadowSanctuaryClientDataEclipseStillCarriesAShadow, unlinked.Count));
         }
 
         return new ClientDataCheck(true, string.Join(" ", reason));
@@ -56,7 +56,7 @@ public static class ShadowSanctuaryClientData
         var xml = LibConfigDatDecryptor.DecryptFile(libconfigPath);
         if (!Check(xml).Needed)
         {
-            return new ClientDataOutcome(false, "The Shadow Sanctuary map rows are already in the client data.");
+            return new ClientDataOutcome(false, Loc.T(HostStr.HostShadowSanctuaryClientDataTheShadowSanctuaryMapRows));
         }
 
         RequireClientClosed(executablePath);
@@ -74,14 +74,14 @@ public static class ShadowSanctuaryClientData
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not update {libconfigPath}: {ex.Message}", "Move the client to a folder you can write to (not Program Files), or give your account write access to it.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not update {libconfigPath}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostClientAddressPatchCouldNotUpdate, libconfigPath, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
 
-        return new ClientDataOutcome(true, $"Added {added} rows in {Path.GetFileName(libconfigPath)}; the original is kept as {Path.GetFileName(libconfigPath)}{ClientAddressPatch.BackupSuffix}.");
+        return new ClientDataOutcome(true, Loc.F(HostStr.HostShadowSanctuaryClientDataAddedRowsInTheOriginal, added, Path.GetFileName(libconfigPath), Path.GetFileName(libconfigPath), ClientAddressPatch.BackupSuffix));
     }
 
     public static bool CanRestore(string libconfigPath)
@@ -95,7 +95,7 @@ public static class ShadowSanctuaryClientData
         ArgumentException.ThrowIfNullOrWhiteSpace(libconfigPath);
         if (!CanRestore(libconfigPath))
         {
-            return new ClientDataOutcome(false, $"There is no saved original of {Path.GetFileName(libconfigPath)}.");
+            return new ClientDataOutcome(false, Loc.F(HostStr.HostShadowSanctuaryClientDataThereIsNoSavedOriginal, Path.GetFileName(libconfigPath)));
         }
 
         RequireClientClosed(executablePath);
@@ -114,14 +114,14 @@ public static class ShadowSanctuaryClientData
         }
         catch (UnauthorizedAccessException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientNotWritable, $"Could not restore {libconfigPath}: {ex.Message}", "Give your account write access to the client folder.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, libconfigPath, ex.Message), Loc.T(HostStr.HostAddressPatchFixGiveYourAccountWriteAccess), ex);
         }
         catch (IOException ex)
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"Could not restore {libconfigPath}: {ex.Message}", "Close the game client, then try again.", ex);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostAddressPatchFixCouldNotRestore, libconfigPath, ex.Message), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), ex);
         }
 
-        return new ClientDataOutcome(true, $"Restored {Path.GetFileName(libconfigPath)} to the original.");
+        return new ClientDataOutcome(true, Loc.F(HostStr.HostShadowSanctuaryClientDataRestoredToTheOriginal, Path.GetFileName(libconfigPath)));
     }
 
     internal static string IndexPath(string libconfigPath) => Path.ChangeExtension(libconfigPath, ".idx");
@@ -130,7 +130,7 @@ public static class ShadowSanctuaryClientData
     {
         if (executablePath is not null && RunningClient.IsRunning(executablePath))
         {
-            throw new PlayFailure(PlayFailureReason.ClientRunning, $"{Path.GetFileName(executablePath)} is running from this folder.", "Close the game client, then try again.", null);
+            throw new PlayFailure(PlayFailureReason.ClientRunning, Loc.F(HostStr.HostShadowSanctuaryClientDataIsRunningFromThisFolder, Path.GetFileName(executablePath)), Loc.T(HostStr.HostClientAddressPatchCloseTheGameClientThen), null);
         }
     }
 
@@ -145,7 +145,7 @@ public static class ShadowSanctuaryClientData
 
     internal static void Replace(string path, byte[] bytes)
     {
-        var temporary = path + ".tposeidon-new";
+        var temporary = $"{path}.tposeidon-new";
         File.WriteAllBytes(temporary, bytes);
         File.Move(temporary, path, overwrite: true);
     }

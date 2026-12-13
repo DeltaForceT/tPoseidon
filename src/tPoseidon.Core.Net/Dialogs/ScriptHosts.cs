@@ -224,6 +224,13 @@ public sealed class ScriptPlayerHost : ScriptHostBase, IScriptSessionHost
         _closeRequested = true;
     }
 
+    public override void OpenShop(long npcType)
+    {
+        if (npcType is < 1 or > int.MaxValue) throw new ScriptRuntimeException("A shop needs the NPC type of a seller placed on this map");
+        _effects.Queue(ct => _executor.OpenShopForScriptAsync((int)npcType, ct));
+        _closeRequested = true;
+    }
+
     public override void TriggerEvent(string name) => _world.TriggerEvent(name);
 
     public override long Random(long minimum, long maximum) => _world.Random(minimum, maximum);

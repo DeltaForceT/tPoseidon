@@ -56,10 +56,12 @@ public static class Md3MapReader
         public static Md3Map? ReadMap(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (tPoseidon.Core.Common.ClientFiles.Locate(path) is not { } found) return null;
+        if (tPoseidon.Core.Common.PatchedClient.Locate(path) is not { } found) return null;
         var data = File.ReadAllBytes(found);
         return ReadMap(data);
     }
+
+    public static Md3Map? ReadMap(string path, ushort mapId) => Md3MapOverlays.Overlay(mapId, ReadMap(path));
 
     public static Md3Map? ReadMap(ReadOnlySpan<byte> data)
     {

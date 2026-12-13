@@ -208,7 +208,7 @@ internal sealed class MyCampController : IDisposable
                 return;
             case MyCampTransferKind.Open or MyCampTransferKind.ModeChange:
                 if (ShellOfOwner(st) is not { } own) return;
-                if (!succeeded) await CloseAsync(own).ConfigureAwait(false);
+                if (!succeeded) await CloseAsync(own, MyCampRules.CloseReasonNone).ConfigureAwait(false);
                 else if (transfer.Kind == MyCampTransferKind.Open) await SendAsync(st, Opcode.S2C_MYCAMP_OWNER_ENTER, MyCampFrames.OwnerEnter(own, _text)).ConfigureAwait(false);
                 else await SendAsync(st, Opcode.S2C_MYCAMP_MODE, new[] { own.Mode }).ConfigureAwait(false);
                 return;
@@ -229,6 +229,11 @@ internal sealed class MyCampController : IDisposable
         await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_ENTER, MyCampFrames.GuestEnter(shell, st.PlayerX, st.PlayerY, _text)).ConfigureAwait(false);
         Log(st, $"enters the camp of {shell.OwnerName} ({shell.Guests.Count} guests)");
     });
+
+    public Task GuestRefreshAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) =>
+        payload.Length < sizeof(ushort) || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(payload.Span) != st.PlayerEntityId
+            ? Task.CompletedTask
+            : GuestLoadedAsync(st);
 
     public Task GuestLoadedAsync(InGameSessionState st) => Locked(async () =>
     {
@@ -301,7 +306,7 @@ internal sealed class MyCampController : IDisposable
             await SendAsync(st, Opcode.S2C_MYCAMP_CLOSE_REFUSED, Array.Empty<byte>()).ConfigureAwait(false);
             return;
         }
-        await CloseAsync(shell).ConfigureAwait(false);
+        await CloseAsync(shell, MyCampRules.CloseReasonOwnerRequest).ConfigureAwait(false);
     });
 
     public bool OwnsCamp(ulong ownerId) => Shell(ownerId) is not null;
@@ -313,7 +318,7 @@ internal sealed class MyCampController : IDisposable
         {
             if (Shell(ownerId) is not { } shell) return GameMasterFrames.MyCampMissing;
             if (!shell.Ready) return GameMasterFrames.MyCampBusy;
-            await CloseAsync(shell).ConfigureAwait(false);
+            await CloseAsync(shell, MyCampRules.CloseReasonGameMaster).ConfigureAwait(false);
             return GameMasterFrames.MyCampRemoved;
         }
         finally
@@ -345,6 +350,11 @@ internal sealed class MyCampController : IDisposable
 
     public Task LatestBoughtAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) => Locked(() =>
         _purchase.LatestBoughtAsync(PurchaseSeatOf(st), payload, (opcode, frame) => SendAsync(st, opcode, frame)));
+
+    public Task NewListAsync(InGameSessionState st) => Locked(() =>
+        st.Character is { } character
+            ? _purchase.NewListAsync(character.OwnerAccountId, (opcode, frame) => SendAsync(st, opcode, frame))
+            : Task.CompletedTask);
 
     public Task SmallCatalogAsync(InGameSessionState st, ReadOnlyMemory<byte> payload)
     {
@@ -503,7 +513,7 @@ internal sealed class MyCampController : IDisposable
         await RestorePetAsync(st, announce: false).ConfigureAwait(false);
         if (Shell(character.CharacterId) is { } own)
         {
-            await CloseAsync(own).ConfigureAwait(false);
+            await CloseAsync(own, MyCampRules.CloseReasonOwnerLogout).ConfigureAwait(false);
             return;
         }
         if (GuestShell(character.CharacterId) is { } shell)
@@ -521,14 +531,14 @@ internal sealed class MyCampController : IDisposable
         await SendAsync(st, Opcode.S2C_MYCAMP_ITEM_COUNT, MyCampFrames.ItemCount(records.Count)).ConfigureAwait(false);
     }
 
-    private async Task CloseAsync(MyCampShell shell)
+    private async Task CloseAsync(MyCampShell shell, byte reason)
     {
-        Save(shell);
+        if (reason == MyCampRules.CloseReasonOwnerRequest) Save(shell);
         lock (_byOwner) _byOwner.Remove(shell.OwnerId);
         await _sendToMap(shell.FieldMap, Opcode.S2C_ENTITY_DESPAWN, MyCampFrames.ObjectId(shell.HouseId)).ConfigureAwait(false);
         foreach (var guest in shell.Guests.ToArray())
         {
-            if (Session(guest) is { } guestSt) await GuestOutAsync(guestSt, shell, MyCampRules.CloseReasonSave).ConfigureAwait(false);
+            if (Session(guest) is { } guestSt) await GuestOutAsync(guestSt, shell, reason).ConfigureAwait(false);
         }
         if (Session(shell.OwnerId) is { } owner)
         {
@@ -536,7 +546,7 @@ internal sealed class MyCampController : IDisposable
             if (owner.MapId == shell.ShellZone) await ReturnAsync(owner, shell, null).ConfigureAwait(false);
             await SendAsync(owner, Opcode.S2C_MYCAMP_CLOSED, Array.Empty<byte>()).ConfigureAwait(false);
         }
-        Console.WriteLine($"{_logTag} [mycamp] camp of {shell.OwnerName} closed ({shell.Placed().Count} placed items saved)");
+        Console.WriteLine($"{_logTag} [mycamp] camp of {shell.OwnerName} closed, reason {reason} ({shell.Placed().Count} placed items)");
     }
 
     private async Task GuestOutAsync(InGameSessionState guest, MyCampShell shell, byte? kickReason)

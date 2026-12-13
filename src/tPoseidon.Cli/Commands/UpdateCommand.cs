@@ -20,40 +20,40 @@ internal static class UpdateCommand
             "status" => Status(paths, commandLine),
             "apply" => await ApplyAsync(paths, commandLine, ct).ConfigureAwait(false),
             "recover" => await RecoverAsync(paths, commandLine, ct).ConfigureAwait(false),
-            _ => throw new CliException($"Unknown update action '{action}'. Use check, install, status or recover."),
+            _ => throw new CliException(Loc.F(CliStr.CliUpdateCommandUnknownUpdateActionUseCheck, action)),
         };
     }
 
     public static void WriteHelp()
     {
-        Console.WriteLine("update options:");
-        Console.WriteLine("  update check                     look for a newer release on the chosen channel (stable or beta, set in tposeidon.json)");
-        Console.WriteLine("  update install [--channel stable|beta] [--countdown <minutes>] [--no-backup] [--yes]");
-        Console.WriteLine("                                   download, check the signature, warn players, stop, back up, replace the program files,");
-        Console.WriteLine("                                   start and check; goes back by itself if the new version does not start");
-        Console.WriteLine("  update status                    show the result of the last update");
-        Console.WriteLine("  update recover                   put the earlier version back after an interrupted update");
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandUpdateOptions));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandUpdateCheckLookForA));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandUpdateInstallChannelStableBeta));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandDownloadCheckTheSignatureWarn));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandStartAndCheckGoesBack));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandUpdateStatusShowTheResult));
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandUpdateRecoverPutTheEarlier));
     }
 
     private static async Task<int> CheckAsync(InstallPaths paths, CommandLine commandLine, CancellationToken ct)
     {
         commandLine.RejectUnknown("channel");
         var (service, _) = Open(paths, commandLine);
-        Console.WriteLine($"tPoseidon {service.InstalledVersion} is installed. Channel: {service.Settings.Channel.ToString().ToLowerInvariant()}.");
+        Console.WriteLine(Loc.F(CliStr.CliUpdateCommandTposeidonIsInstalledChannel, service.InstalledVersion, service.Settings.Channel.ToString().ToLowerInvariant()));
         var offer = await Find(service, ct).ConfigureAwait(false);
         if (offer is null)
         {
-            Console.WriteLine("You are up to date.");
+            Console.WriteLine(Loc.T(CliStr.CliUpdateCommandYouAreUpToDate));
             return 0;
         }
 
-        Console.WriteLine($"Version {offer.Version} is available.");
+        Console.WriteLine(Loc.F(CliStr.CliUpdateCommandVersionIsAvailable, offer.Version));
         foreach (var line in offer.Release.Notes.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(12))
         {
             Console.WriteLine("  " + line);
         }
 
-        Console.WriteLine("Install it with: tposeidon update install");
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandInstallItWithTposeidonUpdate));
         return 0;
     }
 
@@ -64,13 +64,13 @@ internal static class UpdateCommand
         var countdown = settings.Updates.CountdownMinutes;
         if (commandLine.Option("countdown") is { } text && (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out countdown) || countdown > UpdateSettings.MaxCountdownMinutes))
         {
-            throw new CliException($"--countdown must be a whole number of minutes from 0 to {UpdateSettings.MaxCountdownMinutes}.");
+            throw new CliException(Loc.F(CliStr.CliUpdateCommandCountdownMustBeAWhole, UpdateSettings.MaxCountdownMinutes));
         }
 
         var offer = await Find(service, ct).ConfigureAwait(false);
         if (offer is null)
         {
-            Console.WriteLine($"tPoseidon {service.InstalledVersion} is installed and up to date.");
+            Console.WriteLine(Loc.F(CliStr.CliUpdateCommandTposeidonIsInstalledAndUp, service.InstalledVersion));
             return 0;
         }
 
@@ -78,21 +78,21 @@ internal static class UpdateCommand
         if (host.ServersRunning())
         {
             Console.WriteLine(settings.Updates.CanSendNotice
-                ? $"The servers are running. Players get an in-game notice, then the servers stop in {countdown} minute(s)."
-                : "The servers are running and no game master character is set for notices (updates.noticeCharacter and updates.noticePassword in tposeidon.json), so players get no in-game warning.");
+                ? Loc.F(CliStr.CliUpdateCommandTheServersAreRunningPlayers, countdown)
+                : Loc.T(CliStr.CliUpdateCommandTheServersAreRunningAnd));
         }
 
-        if (!prompt.Confirm($"Install tPoseidon {offer.Version} now?", defaultValue: true))
+        if (!prompt.Confirm(Loc.F(CliStr.CliUpdateCommandInstallTposeidonNow, offer.Version), defaultValue: true))
         {
-            Console.WriteLine("Nothing was changed.");
+            Console.WriteLine(Loc.T(CliStr.CliUpdateCommandNothingWasChanged));
             return 0;
         }
 
         var options = service.OptionsFor(!commandLine.NoBackup, null, countdown);
-        var progress = new Progress<double>(done => Console.Write($"\rDownloading {done:P0}   "));
+        var progress = new Progress<double>(done => Console.Write(Loc.F(CliStr.CliUpdateCommandRdownloadingP0, done)));
         await service.InstallAsync(offer, options, host, Environment.ProcessId, progress, Console.WriteLine, null, ct).ConfigureAwait(false);
         Console.WriteLine();
-        Console.WriteLine("The update continues in the background. See the result with: tposeidon update status");
+        Console.WriteLine(Loc.T(CliStr.CliUpdateCommandTheUpdateContinuesInThe));
         return 0;
     }
 
@@ -100,8 +100,8 @@ internal static class UpdateCommand
     {
         commandLine.RejectUnknown();
         var result = UpdateService.LastResult(paths);
-        Console.WriteLine(result is null ? "No update has been installed here yet." : $"{result.At.ToLocalTime():yyyy-MM-dd HH:mm}  {result.Outcome}: {result.Message}");
-        Console.WriteLine($"Log: {new UpdateWork(paths).LogFile}");
+        Console.WriteLine(result is null ? Loc.T(CliStr.CliUpdateCommandNoUpdateHasBeenInstalled) : $"{result.At.ToLocalTime():yyyy-MM-dd HH:mm}  {result.Outcome}: {result.Message}");
+        Console.WriteLine(Loc.F(CliStr.CliUpdateCommandLog, new UpdateWork(paths).LogFile));
         return result is { Outcome: UpdateOutcome.RolledBack or UpdateOutcome.RollbackFailed } ? 1 : 0;
     }
 
@@ -110,7 +110,7 @@ internal static class UpdateCommand
         commandLine.RejectUnknown("pid");
         if (!int.TryParse(commandLine.Option("pid"), NumberStyles.None, CultureInfo.InvariantCulture, out var processId))
         {
-            throw new CliException("update apply needs --pid <process to wait for>. It is started by the updater itself.");
+            throw new CliException(Loc.T(CliStr.CliUpdateCommandUpdateApplyNeedsPidProcess));
         }
 
         var result = await UpdateApplier.RunAsync(paths, processId, new ProcessApplyHost(), null, ct).ConfigureAwait(false);
@@ -135,7 +135,7 @@ internal static class UpdateCommand
             {
                 "stable" => ReleaseChannel.Stable,
                 "beta" => ReleaseChannel.Beta,
-                _ => throw new CliException("--channel must be stable or beta."),
+                _ => throw new CliException(Loc.T(CliStr.CliUpdateCommandChannelMustBeStableOr)),
             };
         }
 
@@ -158,7 +158,7 @@ internal static class UpdateCommand
             var percent = (int)(value * 100);
             if (percent / 10 != _last / 10 || _last < 0)
             {
-                Console.Write($"\rDownloading {percent}%   ");
+                Console.Write(Loc.F(CliStr.CliUpdateCommandRdownloading, percent));
             }
 
             _last = percent;

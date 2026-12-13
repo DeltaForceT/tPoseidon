@@ -371,7 +371,8 @@ internal sealed class TradeController
     private static TradeOffer OfferOf(ulong characterId, TradeSide side) => new(
         characterId,
         side.Money,
-        side.Offered.Select(slot => new TradeSlot(BagItemIds.Stored(slot.WireUid), (int)slot.ItemId, (ushort)Math.Min(slot.Count, ushort.MaxValue))).ToList());
+        side.Offered.Select(slot => new TradeSlot(BagItemIds.Stored(slot.WireUid), (int)slot.ItemId, (ushort)Math.Min(slot.Count, ushort.MaxValue))).ToList(),
+        side.Player.Stats?.Money ?? 0);
 
     private void Settle(InGameSessionState player, TradeSideResult result)
     {

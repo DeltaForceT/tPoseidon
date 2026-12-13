@@ -28,7 +28,8 @@ public static class ManifestBuilder
             new NewsStore(Path.Combine(updatesFolder, NewsFolder)).Load().Take(LauncherManifest.MaxNews).Select(post => post.ToItem()).ToList(),
             ReadFiles(updatesFolder),
             banner is null ? null : Hash(Path.Combine(updatesFolder, banner)),
-            ReadLauncher(updatesFolder));
+            ReadLauncher(updatesFolder),
+            ContentRelease.Read(updatesFolder));
         manifest.Validate();
         return manifest;
     }

@@ -8,13 +8,13 @@ namespace tPoseidon.Core.Game.Pets;
 public static class PetRules
 {
     public const int PetItemType = 13;
-    public const int FollowRadius = 80;
+    public const int FollowRadius = 100;
     public const int TargetRings = 3;
     public const int IdleEmoteMinMs = 8000;
     public const int IdleEmoteMaxMs = 20000;
     public const byte IdleEmote = 0;
 
-    public static readonly TimeSpan FollowPeriod = TimeSpan.FromMilliseconds(300);
+    public static readonly TimeSpan FollowPeriod = TimeSpan.FromMilliseconds(500);
 
     private const int FirstLookBoundary = 0x3DB8;
     private const int FirstLookOffset = 0x9C4;
@@ -92,7 +92,7 @@ public static class PetRules
     public static TimeSpan NextIdleEmote(Random rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
-        return TimeSpan.FromMilliseconds(rng.Next(IdleEmoteMinMs, IdleEmoteMaxMs + 1));
+        return TimeSpan.FromMilliseconds(rng.Next(IdleEmoteMinMs, IdleEmoteMaxMs));
     }
 
     public static RecoveryAmounts WithRecoveryBonus(RecoveryAmounts amounts, PetRecovery bonus, float manaSkillRatio = 0f) => new(

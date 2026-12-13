@@ -19,37 +19,37 @@ public sealed class MasterPosts
 
     public async Task<PostCounts?> CountAsync(ulong charUid, CancellationToken ct)
     {
-        var reply = await CallAsync(charUid, InterServerOpcode.PcmdPostCount, InterServerOpcode.PcmdPostCountAckOk, null, Array.Empty<byte>(), ct).ConfigureAwait(false);
+        var reply = await CallAsync(charUid, InterServerOpcode.PcmdPostCount, InterServerOpcode.PcmdPostCountAckOk, null, PostMessages.EncodeCountRequest(charUid), ct).ConfigureAwait(false);
         return reply is { Ok: true } ok ? PostMessages.DecodeCounts(ok.Body) : null;
     }
 
     public async Task<PostSyncResult?> SyncAsync(ulong charUid, PostSyncMessage message, CancellationToken ct)
     {
-        var reply = await CallAsync(charUid, InterServerOpcode.PcmdPostSync, InterServerOpcode.PcmdPostSyncAckOk, null, PostMessages.EncodeSync(message), ct).ConfigureAwait(false);
+        var reply = await CallAsync(charUid, InterServerOpcode.PcmdPostSync, InterServerOpcode.PcmdPostSyncAckOk, null, PostMessages.EncodeSync(charUid, message), ct).ConfigureAwait(false);
         return reply is { Ok: true } ok ? PostMessages.DecodeSyncResult(ok.Body) : null;
     }
 
     public Task<PostResult<IReadOnlyList<PostListRow>>> ListAsync(ulong charUid, PostListMessage message, CancellationToken ct) =>
         CallForAsync(charUid, InterServerOpcode.PcmdPostList, InterServerOpcode.PcmdPostListAckOk, InterServerOpcode.PcmdPostListAckCancel,
-            PostMessages.EncodeList(message), body => PostMessages.DecodeRows(body), ct);
+            PostMessages.EncodeList(charUid, message), body => PostMessages.DecodeRows(body), ct, PostMessages.DecodeListError);
 
-    public Task<PostResult<PostSent>> SendGmGiftAsync(GmGift gift, CancellationToken ct) =>
+    public Task<PostResult<bool>> SendGmGiftAsync(GmGift gift, CancellationToken ct) =>
         CallForAsync(gift.ToCharUid, InterServerOpcode.PcmdSendGmGift, InterServerOpcode.PcmdSendGmGiftAckOk, InterServerOpcode.PcmdSendGmGiftAckCancel,
-            PostMessages.EncodeGmGift(gift), body => PostMessages.DecodeSent(body), ct);
+            PostMessages.EncodeGmGift(gift.ToCharUid, gift), _ => true, ct);
 
     public Task<PostResult<PostDetail>> DetailAsync(ulong charUid, PostDetailMessage message, CancellationToken ct) =>
         CallForAsync(charUid, InterServerOpcode.PcmdPostDetail, InterServerOpcode.PcmdPostDetailAckOk, InterServerOpcode.PcmdPostDetailAckCancel,
-            PostMessages.EncodeDetail(message), body => PostMessages.DecodeDetailResult(body), ct);
+            PostMessages.EncodeDetail(charUid, message), body => PostMessages.DecodeDetailResult(body), ct);
 
     public Task<PostResult<GiftDetail>> GiftDetailAsync(ulong charUid, PostDetailMessage message, CancellationToken ct) =>
         CallForAsync(charUid, InterServerOpcode.PcmdPostDetail, InterServerOpcode.PcmdPostDetailAckOk, InterServerOpcode.PcmdPostDetailAckCancel,
-            PostMessages.EncodeDetail(message), body => PostMessages.DecodeGiftDetail(body), ct);
+            PostMessages.EncodeDetail(charUid, message), body => PostMessages.DecodeGiftDetail(body), ct);
 
-    public Task<PostResult<PostSent>> SendAsync(PostSendRequest request, CancellationToken ct) =>
+    public Task<PostResult<uint>> SendAsync(PostSendRequest request, CancellationToken ct) =>
         CallForAsync(request.FromCharUid, InterServerOpcode.PcmdSendPost, InterServerOpcode.PcmdPostItemAckOk, InterServerOpcode.PcmdSendPostAckCancel,
             PostMessages.EncodeSend(request), body => PostMessages.DecodeSent(body), ct);
 
-    public Task<PostResult<PostReceived>> ReceiveAsync(PostReceiveRequest request, CancellationToken ct) =>
+    public Task<PostResult<PostTaken>> ReceiveAsync(PostReceiveRequest request, CancellationToken ct) =>
         CallForAsync(request.ToCharUid, InterServerOpcode.PcmdRecvPost, InterServerOpcode.PcmdPostItemAckOk, InterServerOpcode.PcmdRecvPostAckCancel,
             PostMessages.EncodeReceive(request), body => PostMessages.DecodeReceived(body), ct);
 
@@ -59,16 +59,19 @@ public sealed class MasterPosts
 
     public Task<PostResult<PostListRow?>> DeleteAsync(ulong charUid, PostDeleteMessage message, CancellationToken ct) =>
         CallForAsync(charUid, InterServerOpcode.PcmdDeletePost, InterServerOpcode.PcmdDeletePostAckOk, InterServerOpcode.PcmdDeletePostAckCancel,
-            PostMessages.EncodeDelete(message), body => PostMessages.DecodeDeleted(body), ct);
+            PostMessages.EncodeDelete(charUid, message), body => PostMessages.DecodeDeleted(body), ct);
 
     private delegate T Decoder<out T>(ReadOnlySpan<byte> body);
 
+    private delegate int ErrorDecoder(ReadOnlySpan<byte> body);
+
     private async Task<PostResult<T>> CallForAsync<T>(ulong charUid, InterServerOpcode request, InterServerOpcode ok, InterServerOpcode cancel,
-        byte[] body, Decoder<T> decode, CancellationToken ct)
+        byte[] body, Decoder<T> decode, CancellationToken ct, ErrorDecoder? decodeError = null)
     {
         var reply = await CallAsync(charUid, request, ok, cancel, body, ct).ConfigureAwait(false);
         if (reply is not { } answer) return PostResult.Fail<T>(PostRules.Failed);
-        return answer.Ok ? PostResult.Ok(decode(answer.Body)) : PostResult.Fail<T>(PostMessages.DecodeError(answer.Body));
+        if (answer.Ok) return PostResult.Ok(decode(answer.Body));
+        return PostResult.Fail<T>(decodeError is null ? PostMessages.DecodeError(answer.Body) : decodeError(answer.Body));
     }
 
     private async Task<(bool Ok, byte[] Body)?> CallAsync(ulong charUid, InterServerOpcode request, InterServerOpcode ok, InterServerOpcode? cancel, byte[] body, CancellationToken ct)

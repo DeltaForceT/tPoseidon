@@ -24,7 +24,7 @@ public sealed class ClientFixLog
         }
         catch (JsonException ex)
         {
-            throw new HostingException($"{path} is not valid: {ex.Message}", "Delete the file; it only remembers which files the scanner created.", ex);
+            throw new HostingException(Loc.F(HostStr.HostClientFixLogIsNotValid, path, ex.Message), Loc.T(HostStr.HostClientFixLogDeleteTheFileItOnly), ex);
         }
     }
 

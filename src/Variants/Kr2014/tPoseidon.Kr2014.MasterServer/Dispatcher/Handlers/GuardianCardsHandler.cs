@@ -1,3 +1,4 @@
+using tPoseidon.Core.Common;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.InterServer;
 
@@ -26,12 +27,12 @@ public sealed class GuardianCardsHandler : IInterServerHandler
         byte[] body;
         try
         {
-            (opcode, body) = Save(charUid, GuardianMessages.DecodeCardSave(frame.Body), ctx);
+            (opcode, body) = Save(charUid, GuardianMessages.DecodeCardSave(charUid, frame.Body), ctx);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ctx.Log($"guardian cards char 0x{charUid:X16}: store threw {ex.GetType().Name}: {ex.Message}");
-            (opcode, body) = (InterServerOpcode.CcmdGuardianCardsAckCancel, EquipStatusUpgradeMessages.EncodeError(EquipStatusUpgradeRules.StoreFailed));
+            (opcode, body) = (InterServerOpcode.CcmdGuardianCardsAckCancel, EchoOf(frame.Body, charUid));
         }
         await session.SendAsync(new InterServerFrame
         {
@@ -47,25 +48,37 @@ public sealed class GuardianCardsHandler : IInterServerHandler
         }, ct).ConfigureAwait(false);
     }
 
+    private static byte[] EchoOf(byte[] request, ulong charUid)
+    {
+        try
+        {
+            return GuardianMessages.EncodeCardAnswer(GuardianMessages.DecodeCardSave(charUid, request).Items.Items);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidPacketException or OverflowException or FormatException)
+        {
+            return GuardianMessages.EncodeCardAnswer([]);
+        }
+    }
+
     private (InterServerOpcode, byte[]) Save(ulong charUid, GuardianCardSave save, MasterContext ctx)
     {
-        if (save.Items.CharacterId != charUid || _guardians.Load(charUid, save.GuardianUid) is null)
+        if (_guardians.Load(charUid, save.GuardianUid) is null)
         {
             ctx.Log($"guardian cards char 0x{charUid:X16} guardian {save.GuardianUid}: not the character's guardian");
-            return (InterServerOpcode.CcmdGuardianCardsAckCancel, EquipStatusUpgradeMessages.EncodeError(EquipStatusUpgradeRules.StoreFailed));
+            return (InterServerOpcode.CcmdGuardianCardsAckCancel, GuardianMessages.EncodeCardAnswer(save.Items.Items));
         }
         var taken = _items.Apply(save.Items);
         if (!taken.Succeeded)
         {
             ctx.Log($"guardian cards char 0x{charUid:X16} guardian {save.GuardianUid}: item operation refused with code {taken.Error}");
-            return (InterServerOpcode.CcmdGuardianCardsAckCancel, EquipStatusUpgradeMessages.EncodeError(taken.Error));
+            return (InterServerOpcode.CcmdGuardianCardsAckCancel, GuardianMessages.EncodeCardAnswer(save.Items.Items));
         }
         if (!_guardians.SaveCards(save.GuardianUid, save.SkillPoint, save.UpdateCount, save.Cards))
         {
             ctx.Log($"guardian cards char 0x{charUid:X16} guardian {save.GuardianUid}: slot update failed after the item operations");
-            return (InterServerOpcode.CcmdGuardianCardsAckCancel, EquipStatusUpgradeMessages.EncodeError(EquipStatusUpgradeRules.StoreFailed));
+            return (InterServerOpcode.CcmdGuardianCardsAckCancel, GuardianMessages.EncodeCardAnswer(save.Items.Items));
         }
         ctx.Log($"guardian cards char 0x{charUid:X16} guardian {save.GuardianUid}: {save.Cards.Count} of {save.UpdateCount} cards, {taken.Items.Count} item operations");
-        return (InterServerOpcode.CcmdGuardianCardsAckOk, EquipStatusUpgradeMessages.EncodeResult(taken));
+        return (InterServerOpcode.CcmdGuardianCardsAckOk, GuardianMessages.EncodeCardAnswer(taken.Items));
     }
 }

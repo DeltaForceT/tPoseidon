@@ -41,6 +41,10 @@ public static class CardBattleFrames
         return QuestResultFrames.ItemOperations(operations);
     }
 
+    public const ushort WinGained = 0x00F6;
+
+    public static byte[] WinGainedOperations(IReadOnlyList<BagOperation> operations) => SnatchOperations(operations);
+
     public const ushort MakeBattle = 0x1F41;
     public const ushort Made = 0x1F42;
     public const ushort MakeRefused = 0x1F43;

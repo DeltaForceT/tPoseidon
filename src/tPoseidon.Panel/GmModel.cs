@@ -53,7 +53,7 @@ public sealed class GmServices
 
         if (settings is null)
         {
-            return Unconfigured($"tPoseidon is not set up yet ({paths.SettingsFile} is missing). Run the first-time setup from the main window.");
+            return Unconfigured(Loc.F(Str.GmModelTposeidonIsNotSetUp, paths.SettingsFile));
         }
 
         return new GmServices
@@ -121,6 +121,8 @@ public sealed class GmModel : IDisposable
 
     public string? GameMaster => _login?.Character;
 
+    public GmLogin? Login => _login;
+
     public IReadOnlyList<GmEntry> History => _history;
 
     public IReadOnlyCollection<string> Wired => _wired;
@@ -148,7 +150,7 @@ public sealed class GmModel : IDisposable
         }
 
         var login = new GmLogin(character.Trim(), password);
-        await RunAsync("Connecting", async () =>
+        await RunAsync(Loc.T(Str.GmModelConnecting), async () =>
         {
             Link = await Task.Run(() => GmLink.CheckAsync(_services.Transport, endpoint, login, _services.Accounts, CancellationToken.None)).ConfigureAwait(true);
             _login = Link.Connected ? login : null;
@@ -170,7 +172,7 @@ public sealed class GmModel : IDisposable
         var tool = GameMasterToolCommands.Find(command) ?? throw new ArgumentException($"'{command}' is not a GM tool command.", nameof(command));
         if (_login is not { } login || _services.Endpoint is not { } endpoint)
         {
-            return Fail(title, Link.Connected ? Link.Message : "Connect first: " + Link.Message);
+            return Fail(title, Link.Connected ? Link.Message : Loc.F(Str.GmModelConnectFirst, Link.Message));
         }
 
         GmToolCall call;
@@ -252,7 +254,7 @@ public sealed class GmModel : IDisposable
         ArgumentNullException.ThrowIfNull(text);
         if (_services.Accounts is not { } book)
         {
-            await Fail("Find characters", Link.Message).ConfigureAwait(true);
+            await Fail(Loc.T(Str.GmModelFindCharacters), Link.Message).ConfigureAwait(true);
             return [];
         }
 
@@ -262,7 +264,7 @@ public sealed class GmModel : IDisposable
         }
         catch (HostingException ex)
         {
-            await Fail("Find characters", ex.Message).ConfigureAwait(true);
+            await Fail(Loc.T(Str.GmModelFindCharacters), ex.Message).ConfigureAwait(true);
             return [];
         }
     }
@@ -280,7 +282,7 @@ public sealed class GmModel : IDisposable
         }
         catch (HostingException ex)
         {
-            await Fail("Registered GM characters", ex.Message).ConfigureAwait(true);
+            await Fail(Loc.T(Str.GmAdminPagesRegisteredGmCharacters), ex.Message).ConfigureAwait(true);
             return [];
         }
     }
@@ -298,7 +300,7 @@ public sealed class GmModel : IDisposable
         }
         catch (HostingException ex)
         {
-            await Fail("Penalty kinds", ex.Message).ConfigureAwait(true);
+            await Fail(Loc.T(Str.GmBlocksPagePenaltyKinds), ex.Message).ConfigureAwait(true);
             return [];
         }
     }
@@ -354,7 +356,7 @@ public sealed class GmModel : IDisposable
         var lines = outcome.Results.ToList();
         if (lines.Count == 0)
         {
-            lines.Add(outcome.Ok ? "Sent. The server does not answer this command; check in game that it happened." : "The server did not accept the GM login.");
+            lines.Add(outcome.Ok ? Loc.T(Str.GmModelSentTheServerDoesNot) : Loc.T(Str.GmModelTheServerDidNotAccept));
         }
 
         var kind = outcome.Refused || !outcome.Ok ? GmEntryKind.Refused : GmEntryKind.Done;

@@ -47,7 +47,8 @@ public sealed class WhatsNewWindow : Window
         _systemReduced = systemReduced ?? SystemMotion.PrefersReduced();
         _openLink = openLink ?? LaunchLink;
         _mode = mode;
-        Title = "What's new";
+        Title = Loc.T(Str.PanelPagesWhatSNew);
+        LocBinding.Attach(this);
         SystemDecorations = SystemDecorations.None;
         Background = Brushes.Transparent;
         TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
@@ -149,16 +150,16 @@ public sealed class WhatsNewWindow : Window
 
     private static IEnumerable<Style> InkStyles()
     {
-        yield return ThumbStyle(null, "#8A6232");
-        yield return ThumbStyle(":pointerover", "#6B4A22");
-        yield return ThumbStyle(":pressed", "#5B3A1C");
-        yield return ButtonStyle("ink", null, "#F2E0AE", "#DCC183", "#5B3A1C", "#3B2412");
-        yield return ButtonStyle("ink", ":pointerover", "#F8EBC4", "#E6CD93", "#6B2A14", "#6B2A14");
-        yield return ButtonStyle("ink", ":pressed", "#D9BD80", "#E4CB93", "#5B3A1C", "#3B2412");
+        yield return ThumbStyle(null, "#848CD6");
+        yield return ThumbStyle(":pointerover", "#5A6394");
+        yield return ThumbStyle(":pressed", "#29214A");
+        yield return ButtonStyle("ink", null, "#F7E7BD", "#E8D4A0", "#525273", "#393984");
+        yield return ButtonStyle("ink", ":pointerover", "#FFF3D6", "#F2DFB0", "#29214A", "#393984");
+        yield return ButtonStyle("ink", ":pressed", "#E8D4A0", "#F7E7BD", "#525273", "#393984");
         yield return ButtonStyle("ink", ":disabled", "#E8D9B2", "#E0CDA0", "#A08A60", "#9A8660");
-        yield return ButtonStyle("wax", null, "#B8392E", "#8C231B", "#4F100C", "#F6EAC8");
-        yield return ButtonStyle("wax", ":pointerover", "#C9473A", "#9E2A22", "#4F100C", "#FFF3D6");
-        yield return ButtonStyle("wax", ":pressed", "#8C231B", "#A8302A", "#4F100C", "#F6EAC8");
+        yield return ButtonStyle("wax", null, "#FF6B94", "#E8527F", "#29214A", "#FFFFFF");
+        yield return ButtonStyle("wax", ":pointerover", "#FF85A6", "#F06A91", "#29214A", "#FFFFFF");
+        yield return ButtonStyle("wax", ":pressed", "#E8527F", "#D94A78", "#29214A", "#FFFFFF");
         yield return ButtonStyle("leaf", null, "#00E4CB93", "#00E4CB93", "#00000000", "#3B2412");
         yield return ButtonStyle("leaf", ":pointerover", "#55E4CB93", "#55E4CB93", "#00000000", "#6B2A14");
         yield return ButtonStyle("leaf", ":pressed", "#88D9BD80", "#88D9BD80", "#00000000", "#3B2412");
@@ -422,9 +423,9 @@ public sealed class WhatsNewWindow : Window
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         row.Children.Add(_mode == WhatsNewMode.Latest
-            ? Left(InkButton("Changelog history", "ink", ShowHistory), _notes.Count > 0)
-            : Left(InkButton("Back to what's new", "ink", ShowLatest), true));
-        var close = InkButton("Close", "wax", RequestClose);
+            ? Left(InkButton(Loc.T(Str.PanelPagesChangelogHistory), "ink", ShowHistory), _notes.Count > 0)
+            : Left(InkButton(Loc.T(Str.WhatsNewWindowBackToWhatSNew), "ink", ShowLatest), true));
+        var close = InkButton(Loc.T(Str.GmPlayersPageClose), "wax", RequestClose);
         Grid.SetColumn(close, 1);
         row.Children.Add(close);
         var stack = new StackPanel();
@@ -473,15 +474,15 @@ public sealed class WhatsNewWindow : Window
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         if (_notes.Count == 0)
         {
-            grid.Children.Add(Header("WHAT'S NEW", "tPoseidon", 26));
-            var empty = new InkText { Text = "There is nothing to show yet.", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
+            grid.Children.Add(Header(Loc.T(Str.WhatsNewWindowWhatSNew), "tPoseidon", 26));
+            var empty = new InkText { Text = Loc.T(Str.WhatsNewWindowThereIsNothingToShow), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
             Grid.SetRow(empty, 1);
             grid.Children.Add(empty);
             return grid;
         }
 
         var note = _notes[0];
-        grid.Children.Add(Header("WHAT'S NEW", note.Title, 26));
+        grid.Children.Add(Header(Loc.T(Str.WhatsNewWindowWhatSNew), note.Title, 26));
         var page = Reader(NoteBody(note, includeChanges: note.Post is null));
         Grid.SetRow(page, 1);
         grid.Children.Add(page);
@@ -500,12 +501,12 @@ public sealed class WhatsNewWindow : Window
         grid.Children.Add(right);
         if (_notes.Count == 0)
         {
-            right.Children.Add(Header("CHANGELOG HISTORY", "tPoseidon", 22));
+            right.Children.Add(Header(Loc.T(Str.WhatsNewWindowChangelogHistory), "tPoseidon", 22));
             return grid;
         }
 
         var note = _notes[Math.Clamp(_selected, 0, _notes.Count - 1)];
-        right.Children.Add(Header("CHANGELOG HISTORY", note.Title, 22));
+        right.Children.Add(Header(Loc.T(Str.WhatsNewWindowChangelogHistory), note.Title, 22));
         var page = Reader(NoteBody(note, includeChanges: true));
         Grid.SetRow(page, 1);
         right.Children.Add(page);
@@ -522,7 +523,7 @@ public sealed class WhatsNewWindow : Window
 
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 10) };
-        head.Children.Add(Caption("VERSIONS"));
+        head.Children.Add(Caption(Loc.T(Str.WhatsNewWindowVersions)));
         head.Children.Add(new Flourish { HorizontalAlignment = HorizontalAlignment.Center, Width = 190 });
         grid.Children.Add(head);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = list, Padding = new Thickness(0, 0, 8, 0), OpacityMask = EdgeFade() };
@@ -536,7 +537,7 @@ public sealed class WhatsNewWindow : Window
         var selected = index == _selected;
         var label = new StackPanel { Spacing = 1, Margin = new Thickness(14, 7, 8, 8) };
         label.Children.Add(new TextBlock { Text = note.Version, FontFamily = InkPalette.Heading, FontWeight = FontWeight.Bold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis });
-        label.Children.Add(new TextBlock { Text = note.Post is null ? "Changelog" : note.Title, FontStyle = FontStyle.Italic, FontSize = 13, Foreground = InkPalette.Caption, TextTrimming = TextTrimming.CharacterEllipsis });
+        label.Children.Add(new TextBlock { Text = note.Post is null ? Loc.T(Str.WhatsNewWindowChangelog) : note.Title, FontStyle = FontStyle.Italic, FontSize = 13, Foreground = InkPalette.Caption, TextTrimming = TextTrimming.CharacterEllipsis });
         var button = new Button
         {
             Content = label,
@@ -569,7 +570,7 @@ public sealed class WhatsNewWindow : Window
                 stack.Children.Add(Divider());
             }
 
-            var heading = new InkText { Text = "Changelog", FontFamily = InkPalette.Heading, FontWeight = FontWeight.Bold, FontSize = 18, Foreground = InkPalette.Title, Margin = new Thickness(0, 4, 0, 6) };
+            var heading = new InkText { Text = Loc.T(Str.WhatsNewWindowChangelog), FontFamily = InkPalette.Heading, FontWeight = FontWeight.Bold, FontSize = 18, Foreground = InkPalette.Title, Margin = new Thickness(0, 4, 0, 6) };
             stack.Children.Add(heading);
             stack.Children.Add(InkMarkdown.Build(MarkdownDocument.Parse(changes), _openLink));
         }

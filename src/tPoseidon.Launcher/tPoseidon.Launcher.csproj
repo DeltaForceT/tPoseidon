@@ -26,9 +26,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Core.Content\tPoseidon.Core.Content.csproj" />
     <ProjectReference Include="..\tPoseidon.Hosting\tPoseidon.Hosting.csproj" />
     <ProjectReference Include="..\tPoseidon.LauncherKit\tPoseidon.LauncherKit.csproj" />
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
     <ProjectReference Include="..\tPoseidon.Ui\tPoseidon.Ui.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="tPoseidon.Localization" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
   </ItemGroup>
 
   <ItemGroup>

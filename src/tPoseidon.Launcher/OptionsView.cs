@@ -13,16 +13,17 @@ public sealed class OptionsView : StackPanel
 
     private readonly LauncherModel _model;
     private readonly ComboBox _resolution = Combo();
-    private readonly CheckBox _fullScreen = new() { Content = "Full Screen Mode" };
-    private readonly CheckBox _useEffect = new() { Content = "Use Effect" };
-    private readonly CheckBox _useMapEffect = new() { Content = "Use Map Effect" };
-    private readonly CheckBox _soundOff = new() { Content = "Sound Off" };
+    private readonly CheckBox _fullScreen = new() { Content = Loc.T(LauncherStr.LauncherOptionsViewFullScreenMode) };
+    private readonly CheckBox _useEffect = new() { Content = Loc.T(LauncherStr.LauncherOptionsViewUseEffect) };
+    private readonly CheckBox _useMapEffect = new() { Content = Loc.T(LauncherStr.LauncherOptionsViewUseMapEffect) };
+    private readonly CheckBox _soundOff = new() { Content = Loc.T(LauncherStr.LauncherOptionsViewSoundOff) };
     private readonly ComboBox _sampleRate = Combo();
     private readonly ComboBox _bits = Combo();
     private readonly ComboBox _channels = Combo();
     private readonly ComboBox _format = Combo();
     private readonly ComboBox _quality = Combo();
-    private readonly Button _save = new() { Content = "Save options", Height = FieldHeight, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly Button _save = new() { Content = Loc.T(LauncherStr.LauncherOptionsViewSaveOptions), Height = FieldHeight, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly Button _restoreData = new() { Content = tPoseidon.Core.Content.ContentMessages.Text(tPoseidon.Core.Content.ContentMessages.MergeRestoreButton), Height = FieldHeight, MinHeight = 0, Padding = new Thickness(16, 0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _profile = Tokens.Caption();
     private bool _loading;
 
@@ -32,24 +33,26 @@ public sealed class OptionsView : StackPanel
         Spacing = 8;
         Fill(_resolution, ClientSetup.Resolutions.Select(choice => choice.Label));
         Fill(_sampleRate, ClientSetup.SampleRates.Select(rate => rate.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        Fill(_bits, ClientSetup.BitDepths.Select(bits => $"{bits} Bit"));
+        Fill(_bits, ClientSetup.BitDepths.Select(bits => Loc.F(LauncherStr.LauncherOptionsViewBit, bits)));
         Fill(_channels, ClientSetup.Channels.Select(choice => choice.Label));
         Fill(_format, ClientSetup.ScreenShotFormats);
         Fill(_quality, ClientSetup.Qualities.Select(choice => choice.Label));
         _save.Classes.Add("primary");
         _save.Click += (_, _) => Save();
+        _restoreData.Click += (_, _) => _model.RestoreGameData();
         _soundOff.IsCheckedChanged += (_, _) => Enable();
         _format.SelectionChanged += (_, _) => Enable();
 
-        Children.Add(new TextBlock { Text = "Client options", FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextSecondary, Margin = new Thickness(0, 6, 0, 0) });
+        Children.Add(new TextBlock { Text = Loc.T(LauncherStr.LauncherOptionsViewClientOptions), FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextSecondary, Margin = new Thickness(0, 6, 0, 0) });
         Children.Add(_profile);
-        Children.Add(Pair(Labelled("Resolution", _resolution), _fullScreen));
+        Children.Add(Pair(Labelled(Loc.T(LauncherStr.LauncherOptionsViewResolution), _resolution), _fullScreen));
         Children.Add(Pair(_useEffect, _useMapEffect));
         Children.Add(Pair(_soundOff, new Border()));
-        Children.Add(Pair(Labelled("Sample Rate", _sampleRate), Labelled("Bits", _bits)));
-        Children.Add(Pair(Labelled("Channel", _channels), new Border()));
-        Children.Add(Pair(Labelled("Screen shot format", _format), Labelled("JPG option", _quality)));
+        Children.Add(Pair(Labelled(Loc.T(LauncherStr.LauncherOptionsViewSampleRate), _sampleRate), Labelled(Loc.T(LauncherStr.LauncherOptionsViewBits), _bits)));
+        Children.Add(Pair(Labelled(Loc.T(LauncherStr.LauncherOptionsViewChannel), _channels), new Border()));
+        Children.Add(Pair(Labelled(Loc.T(LauncherStr.LauncherOptionsViewScreenShotFormat), _format), Labelled(Loc.T(LauncherStr.LauncherOptionsViewJpgOption), _quality)));
         Children.Add(_save);
+        Children.Add(_restoreData);
         IsVisible = _model.OptionsAvailable;
         if (IsVisible)
         {
@@ -98,7 +101,7 @@ public sealed class OptionsView : StackPanel
         _channels.SelectedIndex = setup.ChannelChoice;
         _format.SelectedIndex = ClientSetup.ScreenShotFormats.ToList().IndexOf(setup.ScreenShotFormat);
         _quality.SelectedIndex = ClientSetup.Qualities.ToList().FindIndex(choice => choice.Value == setup.JpgQuality);
-        _profile.Text = $"Saved for the {(_model.SetupProfileName() == ClientSetupProfile.English ? "English" : "Korean")} client mode.";
+        _profile.Text = Loc.F(LauncherStr.LauncherOptionsViewSavedForTheClientMode, (_model.SetupProfileName() == ClientSetupProfile.English ? Loc.T(LauncherStr.LauncherLauncherModelEnglish) : Loc.T(LauncherStr.LauncherLauncherModelKorean)));
         _loading = false;
         Enable();
     }

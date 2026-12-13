@@ -11,17 +11,11 @@ var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpo
 const string LogTag = "[lobby]";
 Console.WriteLine($"{LogTag} {ServerEndpointConfig.Summary()}");
 
-var serverListReply = new ServerListPacket
-{
-    PublisherUrl = string.Empty,
-    OccupiedEntry = ServerEntry.Empty,
-};
-var serverListPlaintext = serverListReply.EncodePayload();
-Console.WriteLine($"{LogTag} SERVER_LIST encoder ready ({serverListPlaintext.Length} bytes plaintext)");
-
 var pg = await PostgresStoreBootstrap.InitializeAsync();
 var accountStore = pg.Store;
 var launchTickets = new PostgresLaunchTicketStore(pg.DataSource);
+var registry = pg.Registry;
+var eventNotices = new PostgresEventNoticeStore(pg.DataSource);
 Console.WriteLine($"{LogTag} account store ready (PostgreSQL)");
 
 var clientText = tPoseidon.Core.Common.ClientText.Encoding;
@@ -46,9 +40,17 @@ var host = new TridentServerHost
     OnSessionAccepted = (ctx, _) =>
     {
         uint? sessionAccountId = null;
+        var reserved = false;
 
         ctx.Dispatcher.Register(Opcode.LOGIN_REQUEST, async (_, payload, innerCt) =>
         {
+            if (sessionAccountId is not null)
+            {
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} LOGIN_REQUEST on a connection that already holds account {sessionAccountId}: refused with {(uint)LobbyLoginRefusal.SessionAlreadyLoggedIn}");
+                await SendFrameAsync(LobbyLogin.RefusalOpcode, 0x8C, LobbyLogin.RefusalPayload(LobbyLoginRefusal.SessionAlreadyLoggedIn)).ConfigureAwait(false);
+                return;
+            }
+
             LoginRequestPacket pkt;
             try
             {
@@ -86,17 +88,16 @@ var host = new TridentServerHost
                 return;
             }
 
-            var lobbyState = accountStore.GetLobbyAccountState(account.AccountId)
-                ?? new LobbyAccountState(0, 0, 0, null);
-            var runningPenalty = lobbyState.GameAccess == LobbyLogin.BlockedGameAccess ? accountStore.FindRunningPenalty(account.AccountId) : null;
-            if (lobbyState.GameAccess == LobbyLogin.BlockedGameAccess && runningPenalty is null)
+            var lobbyState = accountStore.GetLobbyAccountState(account.AccountId);
+            var runningPenalty = lobbyState?.GameAccess == LobbyLogin.BlockedGameAccess ? accountStore.FindRunningPenalty(account.AccountId) : null;
+            if (lobbyState?.GameAccess == LobbyLogin.BlockedGameAccess && runningPenalty is null)
             {
                 Console.Error.WriteLine($"{LogTag} {ctx.Remote} account {account.AccountId} '{pkt.Username}': game access 1 without a running penalty row (penalty data error); login allowed");
             }
-            var accessRefusal = LobbyLogin.Decide(lobbyState, runningPenalty, DateTimeOffset.UtcNow);
+            var accessRefusal = LobbyLogin.Decide(lobbyState, runningPenalty, DateTimeOffset.UtcNow, registry.IsLobbyOpen(LobbyLogin.FirstLoginServerNumber));
             if (accessRefusal != LobbyLoginRefusal.None)
             {
-                Console.Error.WriteLine($"{LogTag} {ctx.Remote} login for '{pkt.Username}' refused: {accessRefusal} ({(uint)accessRefusal}), account state {lobbyState.State}");
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} login for '{pkt.Username}' refused: {accessRefusal} ({(uint)accessRefusal}), account state {lobbyState?.State}");
                 if (accessRefusal == LobbyLoginRefusal.GameBlocked && runningPenalty is not null)
                 {
                     await SendFrameAsync(LobbyLogin.BlockNoticeOpcode, 0x8C, LobbyLogin.BlockNoticePayload(runningPenalty, TimeZoneInfo.Local, clientText)).ConfigureAwait(false);
@@ -118,15 +119,14 @@ var host = new TridentServerHost
             Console.WriteLine($"{LogTag} {ctx.Remote} auth OK account={account.AccountId} authcode=0x{authcode:X16} (session token 0x{token.Value:X8}, state=2)");
             ctx.Guard.LoginSucceeded(pkt.Username);
 
-            await SendFrameAsync((ushort)Opcode.SERVER_LIST, 0xA1, serverListPlaintext);
+            await SendFrameAsync((ushort)Opcode.SERVER_LIST, 0xA1, LobbyLogin.NoticePayload(eventNotices.Latest(), TimeZoneInfo.Local, clientText));
 
-            var worldName   = Environment.GetEnvironmentVariable("MT_WORLD_NAME")   ?? "ModernTrickster";
-            var channelName = Environment.GetEnvironmentVariable("MT_CHANNEL_NAME") ?? "Main";
-            var loginResult = LoginResultPacket.Create(account.AccountId, authcode, worldName, channelName);
+            var worlds = registry.GetLobbyWorlds(LobbyLogin.GameCode);
+            var loginResult = LoginResultPacket.Create(account.AccountId, authcode, worlds, lobbyState!.Authority != LobbyLogin.PlayerAuthority);
             sessionAccountId = account.AccountId;
             lobbySessions[ctx] = account.AccountId;
             await SendFrameAsync((ushort)Opcode.LOGIN_RESULT, 0x8C, loginResult.EncodePayload());
-            Console.WriteLine($"{LogTag} {ctx.Remote} sent SERVER_LIST + LOGIN_RESULT world='{worldName}' channel='{channelName}' (sendKey now 0x{ctx.SessionInfo.SendKey:X2})");
+            Console.WriteLine($"{LogTag} {ctx.Remote} sent SERVER_LIST + LOGIN_RESULT with {loginResult.Bytes[LoginResultPacket.RowCountOffset]} world row(s) (sendKey now 0x{ctx.SessionInfo.SendKey:X2})");
 
             async Task SendFrameAsync(ushort op, byte randKey, byte[] payload)
             {
@@ -154,15 +154,29 @@ var host = new TridentServerHost
                 return;
             }
             Console.WriteLine($"{LogTag} {ctx.Remote} SELECT_SERVER server={pkt.ServerIndex} channel={pkt.ChannelIndex}");
-            if (sessionAccountId is not { } selectingAccount)
+            var worlds = registry.GetLobbyWorlds(LobbyLogin.GameCode);
+            var accountState = sessionAccountId is { } known ? accountStore.GetLobbyAccountState(known)?.State ?? 0 : (short)0;
+            var reserveRefusal = LobbyLogin.DecideReserve(sessionAccountId is not null, accountState, reserved, worlds, (ushort)pkt.ServerIndex, (ushort)pkt.ChannelIndex);
+            if (reserveRefusal == LobbyReserveRefusal.None
+                && !accountStore.TransitionToServerSelected(sessionAccountId!.Value, (short)pkt.ServerIndex, (short)pkt.ChannelIndex))
             {
-                Console.Error.WriteLine($"{LogTag} {ctx.Remote} SELECT_SERVER before a successful login; no channel hand-off");
+                reserveRefusal = LobbyReserveRefusal.StateChangeFailed;
+            }
+            if (reserveRefusal != LobbyReserveRefusal.None)
+            {
+                Console.Error.WriteLine($"{LogTag} {ctx.Remote} SELECT_SERVER refused: {reserveRefusal} ({(uint)reserveRefusal})");
+                var refusalFrame = ctx.Cipher.Encrypt(
+                    opcode: LobbyLogin.ReserveRefusalOpcode,
+                    sequence: 0,
+                    randKey: 0xE0,
+                    flags: PackingFlags.KeyUpdate | PackingFlags.PayloadEncrypted,
+                    plaintextPayload: LobbyLogin.RefusalPayload(reserveRefusal),
+                    session: ctx.SessionInfo);
+                await ctx.Session.SendAsync(refusalFrame, innerCt).ConfigureAwait(false);
                 return;
             }
-            if (!accountStore.TransitionToServerSelected(selectingAccount, (short)pkt.ServerIndex, (short)pkt.ChannelIndex))
-            {
-                Console.Error.WriteLine($"{LogTag} {ctx.Remote} SELECT_SERVER account={selectingAccount}: account is not in the logged-in state 2; the channel will refuse it");
-            }
+            reserved = true;
+            var selectingAccount = sessionAccountId!.Value;
 
             var handoff = new ChannelHandoffPacket
             {

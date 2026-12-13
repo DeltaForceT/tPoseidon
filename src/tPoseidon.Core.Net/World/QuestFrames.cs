@@ -131,6 +131,19 @@ public static class QuestFrames
         return w.ToArray();
     }
 
+    public const int MonsterGiveUpSize = 8;
+
+    public static bool TryReadMonsterGiveUp(ReadOnlySpan<byte> payload, out int questId, out int monster)
+    {
+        questId = 0;
+        monster = 0;
+        if (payload.Length < MonsterGiveUpSize) return false;
+        var r = new PacketReader(payload);
+        questId = r.ReadInt32();
+        monster = r.ReadInt32();
+        return true;
+    }
+
     public static byte[] MonsterQuestRemoved(int questId) => QuestIdOnly(questId);
 
     public static byte[] MonsterQuestTimedOut(int questId) => QuestIdOnly(questId);

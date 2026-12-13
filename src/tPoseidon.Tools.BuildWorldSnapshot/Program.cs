@@ -97,6 +97,8 @@ Hash("map-info.json", mapInfoPath);
 Hash("portals.json", portalsPath);
 Hash("monster-spawns.json", monsterSpawnsPath);
 Hash("zone-mob-pools.json", zonePoolsPath);
+var contentSettings = tPoseidon.Core.Content.ServerContentSettings.Create(libconfigPath, dataDir, md3Dir, line => Console.WriteLine($"{LogTag} {line}"));
+sourceHashes["content-packs"] = tPoseidon.Core.Content.ServerContent.FingerprintOf(dataDir);
 Hash(Path.GetFileName(libconfigPath), libconfigPath);
 
 Console.WriteLine($"{LogTag} libconfig: {libconfigPath}");
@@ -133,7 +135,7 @@ IMonItemDropInfoLookup dropCatalog;
 INpcTalkLookup npcTalkCatalog;
 try
 {
-    var catalog = tPoseidon.Core.DataCatalog.SharedCatalog.For(libconfigPath);
+    var catalog = tPoseidon.Core.Content.ServerContent.Catalog(contentSettings);
 
     var monsterEntries = catalog.Monsters.MonsterParamEx2;
     monsterCatalog = new InMemoryMonsterParamLookup(monsterEntries);
@@ -243,7 +245,7 @@ Console.WriteLine($"{LogTag} zone geometry read for {zoneGeometry.Count} of {zon
 System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 var clientRoot = Path.GetFullPath(Path.Combine(md3Dir, "..", ".."));
 var combatInfos = CharacterCombatInfo.Build(
-    tPoseidon.Core.DataCatalog.SharedCatalog.For(libconfigPath).Npcs.CharacterInfo,
+    tPoseidon.Core.Content.ServerContent.Catalog(contentSettings).Npcs.CharacterInfo,
     clientRoot,
     System.Text.Encoding.GetEncoding(NoriAnimationReader.NameCodePage));
 Console.WriteLine($"{LogTag} combat info for {combatInfos.Count} character types ({combatInfos.Count(c => c.AttackMs > 0)} with attack timing) from {clientRoot}");

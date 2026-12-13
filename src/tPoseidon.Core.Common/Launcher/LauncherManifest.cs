@@ -18,7 +18,8 @@ public sealed record LauncherManifest(
     IReadOnlyList<NewsItem> News,
     IReadOnlyList<ManifestFile> Files,
     string? BannerSha256 = null,
-    LauncherRelease? Launcher = null)
+    LauncherRelease? Launcher = null,
+    ContentRelease? Packs = null)
 {
     public const string FormatName = "tposeidon-launcher";
     public const int CurrentVersion = 1;
@@ -82,7 +83,8 @@ public sealed record LauncherManifest(
             document.News ?? [],
             document.Files ?? [],
             document.BannerSha256,
-            document.Launcher);
+            document.Launcher,
+            document.Packs);
         manifest.Validate();
         return manifest;
     }
@@ -90,7 +92,7 @@ public sealed record LauncherManifest(
     public byte[] ToJson()
     {
         Validate();
-        return JsonSerializer.SerializeToUtf8Bytes(new Document(FormatName, CurrentVersion, Name, Color, Banner, Maintenance, LauncherVersion, News, Files, BannerSha256, Launcher), JsonOptions);
+        return JsonSerializer.SerializeToUtf8Bytes(new Document(FormatName, CurrentVersion, Name, Color, Banner, Maintenance, LauncherVersion, News, Files, BannerSha256, Launcher, Packs), JsonOptions);
     }
 
     public void Validate()
@@ -142,6 +144,8 @@ public sealed record LauncherManifest(
         {
             ValidateLauncher(Launcher);
         }
+
+        Packs?.Validate();
 
         if (Files.Count > MaxFiles)
         {
@@ -236,5 +240,6 @@ public sealed record LauncherManifest(
         IReadOnlyList<NewsItem>? News,
         IReadOnlyList<ManifestFile>? Files,
         string? BannerSha256,
-        LauncherRelease? Launcher);
+        LauncherRelease? Launcher,
+        ContentRelease? Packs);
 }

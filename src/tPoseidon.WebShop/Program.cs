@@ -12,7 +12,7 @@ var options = ShopOptions.FromEnvironment();
 Console.WriteLine($"{LogTag} urls {options.Urls}, libconfig {LogPaths.Scrub(options.LibConfigPath)} (exists={File.Exists(options.LibConfigPath)})");
 
 var bootstrap = await PostgresStoreBootstrap.InitializeAsync().ConfigureAwait(false);
-var names = File.Exists(options.LibConfigPath) ? tPoseidon.Core.DataCatalog.SharedCatalog.For(options.LibConfigPath).Items.ToItemNames() : new ItemNames([]);
+var names = File.Exists(options.LibConfigPath) ? tPoseidon.Core.Content.ServerContent.CatalogForEnvironment(options.LibConfigPath, line => Console.WriteLine($"{LogTag} {line}")).Items.ToItemNames() : new ItemNames([]);
 Console.WriteLine($"{LogTag} {names.Count} item names loaded");
 
 var shop = new ShopApp(
@@ -56,10 +56,7 @@ app.Use(async (context, next) =>
     }
 });
 
-app.MapMethods("/BuyItem.aspx", [HttpMethods.Get, HttpMethods.Post], (Delegate)shop.BuyItemPageAsync);
-app.MapMethods("/GiftItem.aspx", [HttpMethods.Get, HttpMethods.Post], (Delegate)shop.GiftItemPageAsync);
-app.MapMethods("/mypoint.aspx", [HttpMethods.Get, HttpMethods.Post], (Delegate)shop.MyPointAsync);
-app.MapMethods("/chargepoint.aspx", [HttpMethods.Get, HttpMethods.Post], (Delegate)shop.ChargePointPageAsync);
+ShopRoutes.Map(app, shop);
 var playTickets = new PlayTicketEndpoint(
     bootstrap.Store,
     new PostgresLaunchTicketStore(bootstrap.DataSource),
@@ -73,6 +70,7 @@ app.MapGet(LauncherEndpoints.BannerPath, (Delegate)launcher.BannerAsync);
 app.MapGet(LauncherEndpoints.NewsPicturePrefix + "{name}", (HttpContext context, string name) => launcher.NewsPictureAsync(context, name));
 app.MapGet(LauncherEndpoints.FilesPrefix + "{**path}", (HttpContext context, string path) => launcher.FileAsync(context, path));
 app.MapGet(LauncherEndpoints.LauncherFilesPrefix + "{**path}", (HttpContext context, string path) => launcher.LauncherFileAsync(context, path));
+app.MapGet(LauncherEndpoints.ContentFilesPrefix + "{**path}", (HttpContext context, string path) => launcher.ContentFileAsync(context, path));
 Console.WriteLine($"{LogTag} cash: {options.Cash.Mode.ToString().ToLowerInvariant()}{(options.Cash.Mode == tPoseidon.Core.Data.CashMode.Balance ? $", accounts start with {options.Cash.StartingBalance}" : "")}");
 
 Console.WriteLine($"{LogTag} listening");

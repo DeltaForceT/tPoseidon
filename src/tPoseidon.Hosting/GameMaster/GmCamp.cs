@@ -23,7 +23,7 @@ public static class GmCamp
         var stock = gifts.Stock(owner);
         return new GmOutcome(GmOutcome.Done, new[]
         {
-            string.Create(CultureInfo.InvariantCulture, $"{owner.CharacterName}: {stock.NewItems} new and {stock.StoredItems} stored My Camp items on the account"),
+            Loc.F(HostStr.HostGmCampNewAndStoredMyCamp, owner.CharacterName, stock.NewItems, stock.StoredItems),
         });
     }
 
@@ -32,12 +32,12 @@ public static class GmCamp
         ArgumentNullException.ThrowIfNull(gifts);
         if (!MyCampGifts.IsItemIndex(itemIndex))
         {
-            return Refuse(string.Create(CultureInfo.InvariantCulture, $"{itemIndex} is not a My Camp item id ({MyCampGifts.MinItemIndex} to {MyCampGifts.MaxItemIndex})."));
+            return Refuse(Loc.F(HostStr.HostGmCampIsNotAMyCamp, itemIndex, MyCampGifts.MinItemIndex, MyCampGifts.MaxItemIndex));
         }
 
         if (!MyCampGifts.IsCount(count))
         {
-            return Refuse(string.Create(CultureInfo.InvariantCulture, $"{count} is not a count ({MyCampGifts.MinCount} to {MyCampGifts.MaxCount})."));
+            return Refuse(Loc.F(HostStr.HostGmCampIsNotACountTo, count, MyCampGifts.MinCount, MyCampGifts.MaxCount));
         }
 
         var owner = gifts.Find(character);
@@ -49,7 +49,7 @@ public static class GmCamp
         gifts.Give(owner, itemIndex, count);
         return new GmOutcome(GmOutcome.Done, new[]
         {
-            string.Create(CultureInfo.InvariantCulture, $"{owner.CharacterName}: added {count} of My Camp item {itemIndex} to the new items of the account; the character sees them in My Camp after the next camp is opened"),
+            Loc.F(HostStr.HostGmCampAddedOfMyCampItem, owner.CharacterName, count, itemIndex),
         });
     }
 
@@ -58,7 +58,7 @@ public static class GmCamp
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(text);
         var ids = catalog.FindCampItems(text).Select(item => item.Id).ToArray();
-        return GiveAll(gifts, character, ids, catalog.Problem ?? (text.Trim().Length == 0 ? "The game data has no My Camp items." : $"No My Camp item matches '{text.Trim()}'."));
+        return GiveAll(gifts, character, ids, catalog.Problem ?? (text.Trim().Length == 0 ? Loc.T(HostStr.HostGmCampTheGameDataHasNo) : Loc.F(HostStr.HostGmCampNoMyCampItemMatches, text.Trim())));
     }
 
     public static GmOutcome GiveAll(IMyCampGifts gifts, string character, IReadOnlyList<int> itemIndexes, string noneReason)
@@ -79,11 +79,11 @@ public static class GmCamp
         var result = gifts.GiveMany(owner, itemIndexes);
         return new GmOutcome(GmOutcome.Done, new[]
         {
-            string.Create(CultureInfo.InvariantCulture, $"{owner.CharacterName}: added {result.Given} My Camp items to the new items of the account, {result.Skipped} skipped; the character sees them in My Camp after the next camp is opened"),
+            Loc.F(HostStr.HostGmCampAddedMyCampItemsTo, owner.CharacterName, result.Given, result.Skipped),
         });
     }
 
-    private static GmOutcome Unknown(string character) => Refuse($"There is no character named '{character}'.");
+    private static GmOutcome Unknown(string character) => Refuse(Loc.F(HostStr.HostGmCampThereIsNoCharacterNamed, character));
 
     private static GmOutcome Refuse(string line) => new(GmOutcome.NotDone, new[] { line }, Refused: true);
 }

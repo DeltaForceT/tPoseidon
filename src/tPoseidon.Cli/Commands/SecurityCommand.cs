@@ -7,27 +7,27 @@ namespace tPoseidon.Cli.Commands;
 
 internal static class SecurityCommand
 {
-    private static readonly (string Key, string Label)[] CounterLabels =
+    private static (string Key, string Label)[] CounterLabels =>
     [
         ("accepted", "accepted"),
-        ("refusedBanned", "refused (banned)"),
-        ("refusedAddressRate", "refused (connection rate)"),
-        ("refusedAddressLimit", "refused (connections per address)"),
-        ("refusedServerFull", "refused (server full)"),
-        ("refusedTooManyPending", "refused (too many logging in)"),
-        ("handshakeTimeouts", "closed (no valid frame)"),
-        ("loginTimeouts", "closed (no login)"),
-        ("idleTimeouts", "closed (idle)"),
-        ("partialFrames", "closed (partial frame)"),
-        ("oversizedFrames", "closed (oversized frame)"),
-        ("malformedFrames", "closed (malformed frame)"),
-        ("packetFloods", "closed (packet flood)"),
-        ("loginFailures", "failed logins"),
-        ("lockouts", "login lockouts"),
-        ("lockedOutAttempts", "logins refused while locked out"),
+        ("refusedBanned", Loc.T(CliStr.CliSecurityCommandRefusedBanned)),
+        ("refusedAddressRate", Loc.T(CliStr.CliSecurityCommandRefusedConnectionRate)),
+        ("refusedAddressLimit", Loc.T(CliStr.CliSecurityCommandRefusedConnectionsPerAddress)),
+        ("refusedServerFull", Loc.T(CliStr.CliSecurityCommandRefusedServerFull)),
+        ("refusedTooManyPending", Loc.T(CliStr.CliSecurityCommandRefusedTooManyLoggingIn)),
+        ("handshakeTimeouts", Loc.T(CliStr.CliSecurityCommandClosedNoValidFrame)),
+        ("loginTimeouts", Loc.T(CliStr.CliSecurityCommandClosedNoLogin)),
+        ("idleTimeouts", Loc.T(CliStr.CliSecurityCommandClosedIdle)),
+        ("partialFrames", Loc.T(CliStr.CliSecurityCommandClosedPartialFrame)),
+        ("oversizedFrames", Loc.T(CliStr.CliSecurityCommandClosedOversizedFrame)),
+        ("malformedFrames", Loc.T(CliStr.CliSecurityCommandClosedMalformedFrame)),
+        ("packetFloods", Loc.T(CliStr.CliSecurityCommandClosedPacketFlood)),
+        ("loginFailures", Loc.T(CliStr.CliSecurityCommandFailedLogins)),
+        ("lockouts", Loc.T(CliStr.CliSecurityCommandLoginLockouts)),
+        ("lockedOutAttempts", Loc.T(CliStr.CliSecurityCommandLoginsRefusedWhileLockedOut)),
         ("bans", "auto-bans"),
-        ("banKicks", "sessions closed by bans"),
-        ("requestsRefused", "web requests refused"),
+        ("banKicks", Loc.T(CliStr.CliSecurityCommandSessionsClosedByBans)),
+        ("requestsRefused", Loc.T(CliStr.CliSecurityCommandWebRequestsRefused)),
     ];
 
     public static int Run(InstallPaths paths, CommandLine commandLine)
@@ -36,7 +36,7 @@ internal static class SecurityCommand
         var target = commandLine.Positionals.Count > 1 ? commandLine.Positionals[1] : null;
         if (commandLine.Positionals.Count > 2)
         {
-            throw new CliException($"Unexpected argument '{commandLine.Positionals[2]}'.");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[2]));
         }
 
         return action switch
@@ -46,34 +46,34 @@ internal static class SecurityCommand
             "unban" => Unban(paths, commandLine, Required(target, "unban")),
             "allow" => Allow(paths, commandLine, Required(target, "allow")),
             "disallow" => Disallow(paths, commandLine, Required(target, "disallow")),
-            _ => throw new CliException($"Unknown security command '{action}'. Run 'tposeidon security --help'."),
+            _ => throw new CliException(Loc.F(CliStr.CliSecurityCommandUnknownSecurityCommandRunTposeidon, action)),
         };
     }
 
     public static int Help()
     {
-        Console.WriteLine("tposeidon security [status|ban|unban|allow|disallow] [address]");
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandTposeidonSecurityStatusBanUnban));
         Console.WriteLine();
-        Console.WriteLine("The connection guard in every server limits connections, frames and logins per address and");
-        Console.WriteLine("bans addresses that keep breaking the limits. Changes here reach running servers within seconds.");
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandTheConnectionGuardInEvery));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandBansAddressesThatKeepBreaking));
         Console.WriteLine();
-        Console.WriteLine("Commands:");
-        Console.WriteLine("  status                      what each server's guard sees, blocked addresses, recent incidents");
-        Console.WriteLine("  ban <address|range>         block an address or range like 203.0.113.0/24 on every server");
-        Console.WriteLine("      [--minutes <n>]         for n minutes (default: until you unban it)");
-        Console.WriteLine("      [--reason <text>]       a note kept with the ban");
-        Console.WriteLine("  unban <address|range>       lift a manual ban and any automatic ban on that address");
-        Console.WriteLine("  allow <address|range>       always allow an address (never limited or banned)");
-        Console.WriteLine("      [--reason <text>]");
-        Console.WriteLine("  disallow <address|range>    take an address off the allow list");
+        Console.WriteLine(Loc.T(CliStr.CliGmCommandCommands));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandStatusWhatEachServerS));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandBanAddressRangeBlockAn));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandMinutesNForNMinutes));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandReasonTextANoteKept));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandUnbanAddressRangeLiftA));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandAllowAddressRangeAlwaysAllow));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandReasonText));
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandDisallowAddressRangeTakeAn));
         Console.WriteLine();
-        Console.WriteLine("Loopback and the security.trustedAddresses in tposeidon.json are always allowed.");
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandLoopbackAndTheSecurityTrustedaddress));
         return 0;
     }
 
     private static string Required(string? target, string action) =>
         string.IsNullOrWhiteSpace(target)
-            ? throw new CliException($"Say which address: tposeidon security {action} <address|range>")
+            ? throw new CliException(Loc.F(CliStr.CliSecurityCommandSayWhichAddressTposeidonSecurity, action))
             : target.Trim();
 
     private static int Status(InstallPaths paths, CommandLine commandLine, string? target)
@@ -81,58 +81,56 @@ internal static class SecurityCommand
         commandLine.RejectUnknown();
         if (target is not null)
         {
-            throw new CliException($"Unexpected argument '{target}'.");
+            throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, target));
         }
 
         var now = DateTimeOffset.UtcNow;
         var overview = SecurityState.Read(paths, now);
-        Console.WriteLine($"Connection guard status ({overview.Folder})");
+        Console.WriteLine(Loc.F(CliStr.CliSecurityCommandConnectionGuardStatus, overview.Folder));
         Console.WriteLine();
         if (overview.Servers.Count == 0)
         {
-            Console.WriteLine("  No server has reported yet. Start the servers with 'tposeidon start'.");
+            Console.WriteLine(Loc.T(CliStr.CliSecurityCommandNoServerHasReportedYet));
         }
 
         foreach (var server in overview.Servers)
         {
             var snapshot = server.Snapshot;
             var state = server.Running
-                ? string.Create(CultureInfo.InvariantCulture, $"{snapshot.Connections} connections ({snapshot.Pending} logging in, {snapshot.TrustedConnections} trusted)")
-                : $"not running (last report {Local(snapshot.UpdatedAt)})";
+                ? Loc.F(CliStr.CliSecurityCommandConnectionsLoggingInTrusted, snapshot.Connections, snapshot.Pending, snapshot.TrustedConnections)
+                : Loc.F(CliStr.CliSecurityCommandNotRunningLastReport, Local(snapshot.UpdatedAt));
             Console.WriteLine($"  {snapshot.Server,-12} {state}");
             var counts = CounterLabels
                 .Where(label => snapshot.Counters.TryGetValue(label.Key, out var value) && value > 0 && label.Key != "accepted")
                 .Select(label => string.Create(CultureInfo.InvariantCulture, $"{label.Label} {snapshot.Counters[label.Key]}"))
                 .ToList();
             var accepted = snapshot.Counters.GetValueOrDefault("accepted");
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {"",-12} accepted {accepted}{(counts.Count > 0 ? "; " + string.Join("; ", counts) : "; nothing refused or closed")}"));
+            Console.WriteLine(Loc.F(CliStr.CliSecurityCommandAccepted, "", accepted, (counts.Count > 0 ? "; " + string.Join("; ", counts) : Loc.T(CliStr.CliSecurityCommandNothingRefusedOrClosed))));
         }
 
         Console.WriteLine();
-        Console.WriteLine("Blocked addresses:");
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandBlockedAddresses));
         if (overview.Blocked.Count == 0)
         {
-            Console.WriteLine("  none");
+            Console.WriteLine(Loc.T(CliStr.CliSecurityCommandNone));
         }
 
         foreach (var blocked in overview.Blocked.OrderBy(b => b.Until ?? DateTimeOffset.MaxValue))
         {
-            var until = blocked.Until is { } end ? $"until {Local(end)}" : "until unbanned";
-            var source = blocked.Manual ? "manual" : "auto, " + string.Join(", ", blocked.Servers);
+            var until = blocked.Until is { } end ? Loc.F(CliStr.CliSecurityCommandUntil, Local(end)) : Loc.T(CliStr.CliSecurityCommandUntilUnbanned);
+            var source = blocked.Manual ? "manual" : Loc.F(CliStr.CliSecurityCommandAuto, string.Join(", ", blocked.Servers));
             var reason = string.IsNullOrWhiteSpace(blocked.Reason) ? "" : $" - {blocked.Reason}";
             Console.WriteLine($"  {blocked.Address,-20} {until,-27} {source}{reason}");
         }
 
         Console.WriteLine();
-        Console.WriteLine("Always allowed: loopback"
-            + string.Concat(overview.Trusted.Select(text => ", " + text + " (settings)"))
-            + string.Concat(overview.Allowed.Select(entry => ", " + entry.Address)));
+        Console.WriteLine(Loc.F(CliStr.CliSecurityCommandAlwaysAllowedLoopback, string.Concat(overview.Trusted.Select(text => Loc.F(CliStr.CliSecurityCommandSettings, text))), string.Concat(overview.Allowed.Select(entry => ", " + entry.Address))));
 
         Console.WriteLine();
-        Console.WriteLine("Recent incidents:");
+        Console.WriteLine(Loc.T(CliStr.CliSecurityCommandRecentIncidents));
         if (overview.Incidents.Count == 0)
         {
-            Console.WriteLine("  none");
+            Console.WriteLine(Loc.T(CliStr.CliSecurityCommandNone));
         }
 
         foreach (var incident in overview.Incidents.Take(15))
@@ -151,11 +149,11 @@ internal static class SecurityCommand
         {
             length = int.TryParse(minutesText, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes > 0
                 ? TimeSpan.FromMinutes(minutes)
-                : throw new CliException($"'{minutesText}' is not a number of minutes.");
+                : throw new CliException(Loc.F(CliStr.CliSecurityCommandIsNotANumberOf, minutesText));
         }
 
         var ban = SecurityState.Ban(paths, target, length, commandLine.Option("reason") ?? "", DateTimeOffset.UtcNow);
-        Console.WriteLine($"Banned {ban.Address} {(ban.Until is { } until ? "until " + Local(until) : "until you unban it")}. Running servers close its sessions within a few seconds.");
+        Console.WriteLine(Loc.F(CliStr.CliSecurityCommandBannedRunningServersCloseIts, ban.Address, (ban.Until is { } until ? Loc.F(CliStr.CliSecurityCommandUntil, Local(until)) : Loc.T(CliStr.CliSecurityCommandUntilYouUnbanIt))));
         return 0;
     }
 
@@ -166,17 +164,17 @@ internal static class SecurityCommand
         var parts = new List<string>();
         if (result.ManualRemoved > 0)
         {
-            parts.Add("removed the manual ban");
+            parts.Add(Loc.T(CliStr.CliSecurityCommandRemovedTheManualBan));
         }
 
         if (result.AutoLifted > 0)
         {
-            parts.Add("lifted the automatic ban");
+            parts.Add(Loc.T(CliStr.CliSecurityCommandLiftedTheAutomaticBan));
         }
 
         Console.WriteLine(parts.Count == 0
-            ? $"{SecurityState.Parse(target)} was not banned; its strikes and login lockouts are cleared anyway."
-            : $"{SecurityState.Parse(target)}: {string.Join(" and ", parts)}. Running servers pick this up within a few seconds.");
+            ? Loc.F(CliStr.CliSecurityCommandWasNotBannedItsStrikes, SecurityState.Parse(target))
+            : Loc.F(CliStr.CliSecurityCommandRunningServersPickThisUp, SecurityState.Parse(target), string.Join(" and ", parts)));
         return 0;
     }
 
@@ -185,8 +183,8 @@ internal static class SecurityCommand
         commandLine.RejectUnknown("reason");
         var added = SecurityState.Allow(paths, target, commandLine.Option("reason") ?? "", DateTimeOffset.UtcNow);
         Console.WriteLine(added
-            ? $"{SecurityState.Parse(target)} is now always allowed."
-            : $"{SecurityState.Parse(target)} was already on the allow list.");
+            ? Loc.F(CliStr.CliSecurityCommandIsNowAlwaysAllowed, SecurityState.Parse(target))
+            : Loc.F(CliStr.CliSecurityCommandWasAlreadyOnTheAllow, SecurityState.Parse(target)));
         return 0;
     }
 
@@ -195,8 +193,8 @@ internal static class SecurityCommand
         commandLine.RejectUnknown();
         var removed = SecurityState.Disallow(paths, target);
         Console.WriteLine(removed > 0
-            ? $"{SecurityState.Parse(target)} is off the allow list."
-            : $"{SecurityState.Parse(target)} was not on the allow list.");
+            ? Loc.F(CliStr.CliSecurityCommandIsOffTheAllowList, SecurityState.Parse(target))
+            : Loc.F(CliStr.CliSecurityCommandWasNotOnTheAllow, SecurityState.Parse(target)));
         return 0;
     }
 

@@ -118,7 +118,7 @@ public sealed class AngelService
         {
             if (_rude.TryGetValue(newbieId, out var rude) && AngelRules.RemainingRudeWait(rude.Count, rude.At, now) is { } wait)
             {
-                outbox.Send(newbieId, AngelFrames.Refused, AngelFrames.RudeWait(wait));
+                outbox.Send(newbieId, AngelFrames.Refused, AngelFrames.RudeWait(wait, rude.At));
                 outbox.Notes.Add($"rude wait {wait.TotalSeconds:0} s");
                 return outbox;
             }
@@ -289,7 +289,7 @@ public sealed class AngelService
         var now = _time.GetUtcNow();
         var count = _rude.TryGetValue(newbieId, out var previous) ? previous.Count + 1 : 1;
         _rude[newbieId] = (count, now);
-        outbox.Send(newbieId, AngelFrames.Refused, AngelFrames.RudeWait(AngelRules.RudeWait(count)));
+        outbox.Send(newbieId, AngelFrames.Refused, AngelFrames.RudeWait(AngelRules.RudeWait(count), now));
     }
 
     private sealed class Record

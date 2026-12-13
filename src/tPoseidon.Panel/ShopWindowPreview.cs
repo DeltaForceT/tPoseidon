@@ -19,9 +19,9 @@ public static class ShopPreviewOrder
 
 public sealed class ShopWindowPreview : Border
 {
-    public static readonly string[] TabCaptions = ["Use", "Equip", "Drill", "Pet", "Card", "Others"];
-    public static readonly string[] HeaderCaptions = ["View", "Name", "Price", "Own", "Number"];
-    public static readonly string[] StatCaptions = ["Remaining WT", "Weight", "Cur. Galder", "Galder"];
+    public static string[] TabCaptions => [Loc.T(Str.ShopWindowPreviewUse), Loc.T(Str.ShopWindowPreviewEquip), Loc.T(Str.ShopWindowPreviewDrill), Loc.T(Str.ShopWindowPreviewPet), Loc.T(Str.ShopWindowPreviewCard), Loc.T(Str.ShopWindowPreviewOthers)];
+    public static string[] HeaderCaptions => [Loc.T(Str.ShopWindowPreviewView), Loc.T(Str.GmBlocksPageName), Loc.T(Str.ShopWindowPreviewPrice), Loc.T(Str.ShopWindowPreviewOwn), Loc.T(Str.MyShopPageNumber)];
+    public static string[] StatCaptions => [Loc.T(Str.ShopWindowPreviewRemainingWt), Loc.T(Str.ShopWindowPreviewWeight), Loc.T(Str.ShopWindowPreviewCurGalder), Loc.T(Str.ShopWindowPreviewGalder)];
 
     private static readonly IBrush Paper = new SolidColorBrush(Color.Parse("#F1EDE4"));
     private static readonly IBrush Ink = new SolidColorBrush(Color.Parse("#575757"));
@@ -33,8 +33,8 @@ public sealed class ShopWindowPreview : Border
     private readonly ClientPieceSurface _surface;
     private readonly StackPanel _rows = new();
     private readonly ScrollViewer _scroll;
-    private readonly TextBlock _empty = new() { Text = "Pick a seller to see its shop window.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _noClient = new() { Text = "Set the client folder to see the game window.", Foreground = Dim, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly TextBlock _empty = new() { Text = Loc.T(Str.ShopWindowPreviewPickASellerToSee), Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _noClient = new() { Text = Loc.T(Str.MyShopWindowPreviewSetTheClientFolderTo), Foreground = Dim, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
     private readonly Canvas _canvas = new();
 
     public ShopWindowPreview(ShopsModel model)
@@ -128,7 +128,7 @@ public sealed class ShopWindowPreview : Border
             _surface.Slice3(common, ShopPreviewSpec.StatPieces, new PieceRect(soft.X + number.X, soft.Y + number.Y, Math.Min(ShopPreviewSpec.NpcStatNumberWidth, soft.Width - number.X), ShopPreviewSpec.NpcStatNumberHeight));
         }
 
-        Caption("Buy", new PieceRect(0, 0, width, ShopPreviewSpec.FrameTop), Brushes.White, HorizontalAlignment.Center);
+        Caption(Loc.T(Str.ShopWindowPreviewBuy), new PieceRect(0, 0, width, ShopPreviewSpec.FrameTop), Brushes.White, HorizontalAlignment.Center);
         var body = new PieceRect(list.X, list.Y + ShopPreviewSpec.NpcHeaderHeight, list.Width, list.Height - ShopPreviewSpec.NpcHeaderHeight);
         _surface.Slice9(common, ShopPreviewSpec.ListViewPieces, body);
         if (_surface.HasArt)
@@ -175,7 +175,7 @@ public sealed class ShopWindowPreview : Border
         var name = new TextBlock { Text = row.Name, Foreground = ink, FontSize = Tokens.FontSizeCaption, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var price = new TextBlock
         {
-            Text = row.Sold ? row.Price is { } value ? value.ToString("N0", CultureInfo.InvariantCulture) : string.Empty : "not sold",
+            Text = row.Sold ? row.Price is { } value ? value.ToString("N0", CultureInfo.InvariantCulture) : string.Empty : Loc.T(Str.ShopWindowPreviewNotSold),
             Foreground = ink,
             FontSize = Tokens.FontSizeCaption,
             HorizontalAlignment = HorizontalAlignment.Right,

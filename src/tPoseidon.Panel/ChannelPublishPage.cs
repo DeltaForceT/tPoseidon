@@ -14,27 +14,27 @@ public sealed class ChannelPublishPage : StackPanel
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _details = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _warning = new() { Foreground = Tokens.Warning, TextWrapping = TextWrapping.Wrap, IsVisible = false };
-    private readonly TextBox _note = ChannelContext.Field("A short note for the history (optional)");
-    private readonly Button _publish = ChannelContext.Small("Publish", primary: true);
+    private readonly TextBox _note = ChannelContext.Field(Loc.T(Str.ChannelPublishPageAShortNoteForThe));
+    private readonly Button _publish = ChannelContext.Small(Loc.T(Str.ChannelPublishPagePublish), primary: true);
     private readonly TextBlock _launcherInfo = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _launcherWarning = new() { Foreground = Tokens.Warning, TextWrapping = TextWrapping.Wrap, IsVisible = false };
-    private readonly Button _chooseLauncher = ChannelContext.Small("Choose a launcher zip...");
-    private readonly Button _dropLauncher = ChannelContext.Small("Stop handing out a launcher");
+    private readonly Button _chooseLauncher = ChannelContext.Small(Loc.T(Str.ChannelPublishPageChooseALauncherZip));
+    private readonly Button _dropLauncher = ChannelContext.Small(Loc.T(Str.ChannelPublishPageStopHandingOutALauncher));
     private readonly TextBlock _keyInfo = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _changeKey = ChannelContext.Small("Change the signing key...");
+    private readonly Button _changeKey = ChannelContext.Small(Loc.T(Str.ChannelPublishPageChangeTheSigningKey));
 
     public ChannelPublishPage(ChannelContext context)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         Spacing = 12;
         _note.MaxLength = PublishHistory.MaxNoteLength;
-        Children.Add(Tokens.Caption("Publishing builds the update list your players' launchers read. Nothing reaches players before you press Publish."));
+        Children.Add(Tokens.Caption(Loc.T(Str.ChannelPublishPagePublishingBuildsTheUpdateList)));
         Children.Add(_summary);
         Children.Add(_details);
         Children.Add(_warning);
-        Children.Add(ChannelContext.Labelled("Note", _note));
+        Children.Add(ChannelContext.Labelled(Loc.T(Str.ChannelPublishPageNote), _note));
         Children.Add(ChannelContext.RowOf(_publish));
-        Children.Add(Tokens.Caption("Launcher update"));
+        Children.Add(Tokens.Caption(Loc.T(Str.ChannelPublishPageLauncherUpdate)));
         Children.Add(_launcherInfo);
         Children.Add(_launcherWarning);
         Children.Add(ChannelContext.RowOf(_chooseLauncher, _dropLauncher));
@@ -76,8 +76,8 @@ public sealed class ChannelPublishPage : StackPanel
         {
             SigningKeyStore.EnsureCreated(_context.Paths);
             var import = await Task.Run(() => LauncherUpdatePackage.Import(_context.Paths, zipPath)).ConfigureAwait(true);
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, $"Prepared the launcher update {import.Info.Version} ({import.Files} files).");
-            _context.Notice.Show(import.Info.TestOnThisComputer ? BannerKind.Warning : BannerKind.Success, import.Info.TestOnThisComputer ? "A test launcher was added" : "The launcher update is ready", import.Info.TestOnThisComputer ? LauncherUpdatePackage.TestLauncherWarning : "It goes out with the next publish. Branded launchers that are older update themselves.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.ChannelPublishPagePreparedTheLauncherUpdateFiles, import.Info.Version, import.Files));
+            _context.Notice.Show(import.Info.TestOnThisComputer ? BannerKind.Warning : BannerKind.Success, import.Info.TestOnThisComputer ? Loc.T(Str.ChannelPublishPageATestLauncherWasAdded) : Loc.T(Str.ChannelPublishPageTheLauncherUpdateIsReady), import.Info.TestOnThisComputer ? LauncherUpdatePackage.TestLauncherWarning : Loc.T(Str.ChannelPublishPageItGoesOutWithThe));
             await RefreshAsync().ConfigureAwait(true);
             return true;
         }
@@ -114,8 +114,8 @@ public sealed class ChannelPublishPage : StackPanel
         try
         {
             var key = await Task.Run(() => SigningKeyStore.Rotate(_context.Paths)).ConfigureAwait(true);
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, $"Changed the launcher signing key to {key.Fingerprint}.");
-            _context.Notice.Show(BannerKind.Success, "The signing key was changed", "Publish again so the new key signs your updates. Launchers you already handed out follow the change.");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.ChannelPublishPageChangedTheLauncherSigningKey, key.Fingerprint));
+            _context.Notice.Show(BannerKind.Success, Loc.T(Str.ChannelPublishPageTheSigningKeyWasChanged), Loc.T(Str.ChannelPublishPagePublishAgainSoTheNew));
             ShowKey();
             return true;
         }
@@ -134,15 +134,15 @@ public sealed class ChannelPublishPage : StackPanel
             var guard = await _context.GuardAsync().ConfigureAwait(true);
             var preview = await Task.Run(() => UpdateChannel.Preview(_context.Paths, _context.Settings, guard)).ConfigureAwait(true);
             _summary.Text = preview.Changes.Describe();
-            _details.Text = $"{preview.Manifest.Files.Count} files in total ({ChannelContext.Size(preview.Manifest.TotalBytes)}). Maintenance: {(preview.Manifest.Maintenance is null ? "off" : "on")}.";
+            _details.Text = Loc.F(Str.ChannelPublishPageFilesInTotalMaintenance, preview.Manifest.Files.Count, ChannelContext.Size(preview.Manifest.TotalBytes), (preview.Manifest.Maintenance is null ? Loc.T(Str.ChannelPublishPageOff) : Loc.T(Str.ChannelPublishPageOn)));
             _warning.IsVisible = preview.OriginalNameMatches.Count > 0;
-            _warning.Text = preview.OriginalNameMatches.Count == 0 ? "" : $"These files have the same name as files in the original client: {string.Join(", ", preview.OriginalNameMatches.Take(5))}{(preview.OriginalNameMatches.Count > 5 ? ", ..." : "")}. Only publish files you made yourself.";
+            _warning.Text = preview.OriginalNameMatches.Count == 0 ? "" : Loc.F(Str.ChannelPublishPageTheseFilesHaveTheSame, string.Join(", ", preview.OriginalNameMatches.Take(5)), (preview.OriginalNameMatches.Count > 5 ? ", ..." : ""));
             _publish.IsEnabled = true;
             ShowLauncher(preview.Launcher, preview.Manifest.Launcher);
         }
         catch (Exception ex) when (ChannelContext.IsExpected(ex))
         {
-            _summary.Text = "Nothing can be published yet";
+            _summary.Text = Loc.T(Str.ChannelPublishPageNothingCanBePublishedYet);
             _details.Text = "";
             _warning.IsVisible = false;
             _publish.IsEnabled = false;
@@ -154,9 +154,9 @@ public sealed class ChannelPublishPage : StackPanel
     {
         var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose the launcher zip the panel built",
+            Title = Loc.T(Str.ChannelPublishPageChooseTheLauncherZipThe),
             AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Launcher zip") { Patterns = ["*.zip"] }],
+            FileTypeFilter = [new FilePickerFileType(Loc.T(Str.ChannelPublishPageLauncherZip)) { Patterns = ["*.zip"] }],
         }).ConfigureAwait(true);
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
         {
@@ -170,12 +170,12 @@ public sealed class ChannelPublishPage : StackPanel
         _launcherWarning.IsVisible = package is { TestOnThisComputer: true };
         _launcherWarning.Text = package is { TestOnThisComputer: true } ? LauncherUpdatePackage.TestLauncherWarning : "";
         _launcherInfo.Text = package is null || release is null
-            ? "No launcher update goes out. Choose the zip the launcher wizard built for this server to let your players' launchers update themselves."
-            : $"Version {package.Version} goes out: {release.Files.Count} files ({ChannelContext.Size(release.Files.Sum(file => file.Size))}). Launchers that are older download it, check it and restart into it.";
+            ? Loc.T(Str.ChannelPublishPageNoLauncherUpdateGoesOut)
+            : Loc.F(Str.ChannelPublishPageVersionGoesOutFilesLaunchers, package.Version, release.Files.Count, ChannelContext.Size(release.Files.Sum(file => file.Size)));
     }
 
     private Task<bool> ConfirmKeyChangeAsync() =>
-        AskWindow.ConfirmAsync(TopLevel.GetTopLevel(this) as Window, "Change the signing key?", "Launchers you already handed out follow the change automatically. Keep your backup of the old key until all your players have updated.", "Change the key");
+        AskWindow.ConfirmAsync(TopLevel.GetTopLevel(this) as Window, Loc.T(Str.ChannelPublishPageChangeTheSigningKey2), Loc.T(Str.ChannelPublishPageLaunchersYouAlreadyHandedOut), Loc.T(Str.ChannelPublishPageChangeTheKey));
 
     private void ShowKey()
     {
@@ -183,8 +183,8 @@ public sealed class ChannelPublishPage : StackPanel
         {
             var key = SigningKeyStore.Load(_context.Paths);
             _keyInfo.Text = key is null
-                ? "Your updates are signed with a key that is created the first time you publish or build a launcher. The key is stored with your server files and is part of the backup."
-                : $"Your updates are signed. Key {key.Fingerprint}{(key.Rotations.Count == 0 ? "" : $", changed {key.Rotations.Count} time(s)")}. The key file is part of the backup; keep it private.";
+                ? Loc.T(Str.ChannelPublishPageYourUpdatesAreSignedWith)
+                : Loc.F(Str.ChannelPublishPageYourUpdatesAreSignedKey, key.Fingerprint, (key.Rotations.Count == 0 ? "" : Loc.F(Str.ChannelPublishPageChangedTimeS, key.Rotations.Count)));
             _changeKey.IsEnabled = key is not null;
         }
         catch (HostingException ex)
@@ -202,14 +202,14 @@ public sealed class ChannelPublishPage : StackPanel
             var note = _note.Text;
             LastOutcome = await Task.Run(() => UpdateChannel.Publish(_context.Paths, _context.Settings, note)).ConfigureAwait(true);
             var record = LastOutcome.Record;
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, $"Published the launcher update '{LastOutcome.Manifest.Name}': {record.TotalFiles} files, {record.NewsPosts} news posts ({record.Added} added, {record.Changed} changed, {record.Removed} removed).");
+            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.ChannelPublishPagePublishedTheLauncherUpdateFiles, LastOutcome.Manifest.Name, record.TotalFiles, record.NewsPosts, record.Added, record.Changed, record.Removed));
             if (UpdateChannel.ReadLauncher(_context.Paths) is { TestOnThisComputer: true })
             {
-                _context.Notice.Show(BannerKind.Warning, "A test launcher was published", LauncherUpdatePackage.TestLauncherWarning);
+                _context.Notice.Show(BannerKind.Warning, Loc.T(Str.ChannelPublishPageATestLauncherWasPublished), LauncherUpdatePackage.TestLauncherWarning);
             }
             else
             {
-                _context.Notice.Show(BannerKind.Success, "Launcher update published", $"{record.NewsPosts} news posts, {record.TotalFiles} files. Players get it the next time their launcher opens.");
+                _context.Notice.Show(BannerKind.Success, Loc.T(Str.ChannelPublishPageLauncherUpdatePublished), Loc.F(Str.ChannelPublishPageNewsPostsFilesPlayersGet, record.NewsPosts, record.TotalFiles));
             }
 
             _note.Text = "";

@@ -15,27 +15,27 @@ public sealed class ClientProgramCheck : IClientCheck
         ArgumentNullException.ThrowIfNull(context);
         if (!Directory.Exists(context.ClientFolder))
         {
-            return [ScanFinding.Problem(Id, $"The folder {context.ClientFolder} does not exist.")];
+            return [ScanFinding.Problem(Id, Loc.F(HostStr.HostClientProgramCheckTheFolderDoesNotExist, context.ClientFolder))];
         }
 
         if (context.ExecutablePath is not { } executable)
         {
-            return [ScanFinding.Problem(Id, "There is no Trickster.bin or Trickster.exe in this folder. Pick the folder you installed the game into.")];
+            return [ScanFinding.Problem(Id, Loc.T(HostStr.HostClientProgramCheckThereIsNoTricksterBin))];
         }
 
         var name = Path.GetFileName(executable);
         var bytes = File.ReadAllBytes(executable);
         if (ClientAddressPatch.Slots.Any(slot => ClientAddressPatch.FindSlot(bytes, slot) < 0))
         {
-            return [ScanFinding.Problem(Id, $"{name} is not the KR 2014 client tPoseidon knows: the lobby addresses it connects to were not found. Use the 2014.01.28 KR client, or reinstall it.")];
+            return [ScanFinding.Problem(Id, Loc.F(HostStr.HostClientProgramCheckIsNotTheKrClient, name))];
         }
 
         var extraction = KeyTableExtractor.Extract(bytes);
         if (extraction.Table is null)
         {
-            return [ScanFinding.Problem(Id, $"The packet key table could not be read from {name}: {extraction.Outcome} Use an unmodified KR 2014 client.")];
+            return [ScanFinding.Problem(Id, Loc.F(HostStr.HostClientProgramCheckThePacketKeyTableCould, name, extraction.Outcome))];
         }
 
-        return [ScanFinding.Pass(Id, $"{name} is the KR 2014 client and its packet key table reads cleanly.")];
+        return [ScanFinding.Pass(Id, Loc.F(HostStr.HostClientProgramCheckIsTheKrClientAnd, name))];
     }
 }

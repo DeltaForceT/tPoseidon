@@ -14,6 +14,8 @@ public interface IStartupObserver : IProgress<ServerStartReport>
     void StartingServers();
 
     void RollingBack();
+
+    void Failed(ServerDefinition server);
 }
 
 public static class ServerStartup
@@ -60,11 +62,16 @@ public static class ServerStartup
         var started = new List<ServerDefinition>();
         try
         {
-            foreach (var server in ServerCatalog.Enabled(settings))
+            var enabled = ServerCatalog.Enabled(settings).ToList();
+            foreach (var server in enabled.Where(server => !server.StartsWithOthers))
             {
-                await supervisor.StartAsync(server, observer, ct).ConfigureAwait(false);
                 started.Add(server);
+                await StartOneAsync(supervisor, server, observer, ct).ConfigureAwait(false);
             }
+
+            var together = enabled.Where(server => server.StartsWithOthers).ToList();
+            started.AddRange(together);
+            await StartTogetherAsync(together, (server, token) => StartOneAsync(supervisor, server, observer, token), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HostingException or OperationCanceledException)
         {
@@ -79,6 +86,49 @@ public static class ServerStartup
 
         settings.LastStartedVersion = CurrentVersion;
         settings.Save(paths);
+    }
+
+    public static async Task StartTogetherAsync(
+        IReadOnlyList<ServerDefinition> servers, Func<ServerDefinition, CancellationToken, Task> start, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(servers);
+        ArgumentNullException.ThrowIfNull(start);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        HostingException? failure = null;
+        async Task Guarded(ServerDefinition server)
+        {
+            try
+            {
+                await start(server, stop.Token).ConfigureAwait(false);
+            }
+            catch (HostingException ex)
+            {
+                Interlocked.CompareExchange(ref failure, ex, null);
+                await stop.CancelAsync().ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (Volatile.Read(ref failure) is not null)
+            {
+            }
+        }
+
+        await Task.WhenAll(servers.Select(Guarded)).ConfigureAwait(false);
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    private static async Task StartOneAsync(ServerSupervisor supervisor, ServerDefinition server, IStartupObserver observer, CancellationToken ct)
+    {
+        try
+        {
+            await supervisor.StartAsync(server, observer, ct).ConfigureAwait(false);
+        }
+        catch (HostingException)
+        {
+            observer.Failed(server);
+            throw;
+        }
     }
 
     public static IReadOnlyList<ServerDefinition> StopAll(InstallPaths paths, HostSettings settings)
