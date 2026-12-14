@@ -9,13 +9,13 @@
   <a href="https://github.com/DeltaForceT/tPoseidon/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/DeltaForceT/tPoseidon?include_prereleases&label=release"></a>
   <a href="LICENSE"><img alt="License: GPL v3 or later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey">
-  <a href="https://discord.gg/RAfSMmBm7"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white"></a>
+  <a href="https://discord.gg/7nvdKhMhE"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/DeltaForceT/tPoseidon/releases"><strong>Download</strong></a> &middot;
   <a href="https://github.com/DeltaForceT/tPoseidon/wiki"><strong>Wiki (guides)</strong></a> &middot;
-  <a href="https://discord.gg/RAfSMmBm7"><strong>Discord</strong></a> &middot;
+  <a href="https://discord.gg/7nvdKhMhE"><strong>Discord</strong></a> &middot;
   <a href="#getting-started">Getting started</a> &middot;
   <a href="docs/beta/SYSTEMS.md">Systems status</a> &middot;
   <a href="https://github.com/DeltaForceT/tPoseidon/issues/new?template=bug_report.yml">Report a bug</a>
@@ -133,7 +133,7 @@ The [scripting reference](docs/scripting/README.md) has the language, and [four 
 
 ## Community
 
-Join the tPoseidon Discord: **https://discord.gg/RAfSMmBm7**
+Join the tPoseidon Discord: **https://discord.gg/7nvdKhMhE**
 
 - `#announcements`: every new release, posted automatically.
 - `#help-setup`: questions about installing and hosting.
@@ -146,7 +146,7 @@ Game and server files are not allowed there, or anywhere else in this project's 
 
 - **Bug:** use the [Bug report form](https://github.com/DeltaForceT/tPoseidon/issues/new?template=bug_report.yml), or post on the forum with [the forum template](docs/beta/forum-bug-report-template.md). Include your version, your system, the steps and the server logs.
 - **Idea:** use the [Feature request form](https://github.com/DeltaForceT/tPoseidon/issues/new?template=feature_request.yml).
-- **Stuck on setup?** Ask in the `#help-setup` channel on [Discord](https://discord.gg/RAfSMmBm7), on the forum or in [Discussions](https://github.com/DeltaForceT/tPoseidon/discussions). The issue tracker is for bugs.
+- **Stuck on setup?** Ask in the `#help-setup` channel on [Discord](https://discord.gg/7nvdKhMhE), on the forum or in [Discussions](https://github.com/DeltaForceT/tPoseidon/discussions). The issue tracker is for bugs.
 - **Security problem?** See [SECURITY.md](SECURITY.md).
 
 ## Building from source
