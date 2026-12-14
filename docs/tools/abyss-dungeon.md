@@ -2,14 +2,26 @@
 
 The shipwreck dungeon under the Abyss is a server option and is off by default. It was never released for the 2014 client, so it is rebuilt from the files of a newer client and needs a few files that a 2014 client doesn't have. tPoseidon doesn't include them.
 
+## Where the files come from
+
+Take them from a newer Korean client that contains the dungeon. The files must be unencrypted: `libconfig_ext.dat` starts with the bytes `DAT` and the server can't read an encrypted copy. Clients whose `libconfig` files are encrypted usually encrypt this file too, so pick one whose files are readable.
+
 ## Switch it on
 
-1. Put `libconfig_ext.dat` next to the game's `libconfig` on the server.
-2. Put the newer dungeon map files in the server's client map folder. A map whose file is missing is left out.
-3. Tick **Abyss Dungeon** in the panel's server options (`Features.AbyssDungeon` in `server_rates.json`).
-4. Restart the game servers.
+1. Find tPoseidon's own copy of the game data: `server-data\client-data` inside the tPoseidon install folder. The game servers read the `libconfig` from this folder, not from the client folder.
+2. Put `libconfig_ext.dat` in that `server-data\client-data` folder, next to the `libconfig` file already there.
+3. Put the newer `map_dg21*.md3` files in the `data\map` folder of the client that tPoseidon is set to. A floor whose map file is missing is left out.
+4. Tick **Abyss Dungeon** in the panel's server options (`Features.AbyssDungeon` in `server_rates.json`).
+5. Restart the game servers.
+
+The server log shows whether it worked:
+
+- `Abyss Dungeon: on, reading libconfig_ext.dat` and a line with the number of tables and rows added: it is on.
+- `Abyss Dungeon: on, but libconfig_ext.dat is not beside the libconfig`: the file is not in `server-data\client-data`.
 
 Without the option or without `libconfig_ext.dat` nothing changes.
+
+When the client's `libconfig` changes (another client folder, a game data restore), tPoseidon refreshes `server-data\client-data` and `libconfig_ext.dat` is removed with the old copy. Put it back and restart the game servers. A later version copies it along by itself.
 
 ## What is in it
 
@@ -34,4 +46,4 @@ Files the 2014 client has, but in an older version:
 - `data/map/map_fd21d.md3` (adds the entrance)
 - `data/item/itm003.nri` and `data/item/itm_ear_068.nri` (two item icons)
 
-The client's libconfig must carry the same rows the server adds. The Abyss fields themselves (maps 429 to 434 and 526) are part of the 2014 game and work without any of this.
+The client's libconfig must carry the same rows the server adds. tPoseidon has no tool yet that adds them to a 2014 client, and playing the dungeon from a 2014 client is still being checked. The Abyss fields themselves (maps 429 to 434 and 526) are part of the 2014 game and work without any of this.
