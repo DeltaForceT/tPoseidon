@@ -27,6 +27,7 @@ internal sealed class HarconController : IDisposable
         public Dictionary<ulong, int> Deaths { get; } = new();
         public Dictionary<ulong, int> TowersBuilt { get; } = new();
         public Dictionary<ulong, int> TowerScore { get; } = new();
+        public Dictionary<ulong, ushort> Listed { get; } = new();
         public bool Lost { get; set; }
         public bool TargetDestroyed { get; set; }
         public DateTimeOffset? DestroyAt { get; set; }
@@ -485,6 +486,7 @@ internal sealed class HarconController : IDisposable
                 if (state.DeadNow.Add(member.CharacterId)) state.Deaths[member.CharacterId] = state.Deaths.GetValueOrDefault(member.CharacterId) + 1;
             }
             if (!state.Run.Started) continue;
+            await SendScoresAsync(room, state).ConfigureAwait(false);
             await SendGaugesAsync(room, state, false).ConfigureAwait(false);
             await ExpireTurretsAsync(state, playMap, now).ConfigureAwait(false);
             if (state.Lost || state.TargetDestroyed)
@@ -502,6 +504,7 @@ internal sealed class HarconController : IDisposable
                 await SendRoomAsync(room, Opcode.S2C_HARCON_WAVE, new[] { (byte)state.Run.WaveIndex }).ConfigureAwait(false);
                 Console.WriteLine($"{_logTag} [harcon] room {room.Key}: wave {state.Run.WaveIndex + 1}");
             }
+            await SendScoresAsync(room, state).ConfigureAwait(false);
             if (state.Targets.Count == 0 && state.Run.Won(Alive(state))) await EndAsync(room, state, true, tables, now).ConfigureAwait(false);
         }
     });
@@ -574,6 +577,7 @@ internal sealed class HarconController : IDisposable
         }
         room.State = HarconRoomState.Playing;
         var state = new RunState(new HarconRun(tables.Waves[room.Stage.WaveTable], tables.Points, room.Members.Select(member => member.CharacterId)));
+        foreach (var listed in room.Members) state.Listed[listed.CharacterId] = listed.EntityId;
         _runs[room.Key] = state;
         foreach (var (monsterId, regionId, count) in tables.DefendedSpawns.GetValueOrDefault(_mapMonsterTable(room.Stage.PlayMap)) ?? Array.Empty<(int, int, int)>())
         {
@@ -610,6 +614,7 @@ internal sealed class HarconController : IDisposable
         tables.Drops.TryGetValue(room.Stage.DropId, out var drop);
         var keepsRecords = HarconRules.KeepsRecords(room.Stage);
         var placings = state.Run.Finish(won, drop);
+        await SendScoresAsync(room, state).ConfigureAwait(false);
         foreach (var placing in placings)
         {
             var coins = _store.AddCoins(placing.CharacterId, placing.Coins);
@@ -748,6 +753,16 @@ internal sealed class HarconController : IDisposable
         }
         if (changed.Count == 0) return;
         await SendRoomAsync(room, Opcode.S2C_HARCON_GAUGES, HarconFrames.Gauges(changed), null).ConfigureAwait(false);
+    }
+
+    private async Task SendScoresAsync(HarconRoom room, RunState state)
+    {
+        var changed = state.Run.TakeScoreChanges()
+            .Where(change => state.Listed.ContainsKey(change.CharacterId))
+            .Select(change => (state.Listed[change.CharacterId], change.Score))
+            .ToArray();
+        if (changed.Length == 0) return;
+        await SendRoomAsync(room, (Opcode)HarconFrames.MemberPoints, HarconFrames.MemberPointsUpdate(changed), null).ConfigureAwait(false);
     }
 
     private int Alive(RunState state)

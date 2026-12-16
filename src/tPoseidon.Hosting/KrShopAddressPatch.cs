@@ -48,6 +48,22 @@ public static class KrShopAddressPatch
         (0x1B015, 0x00DAF6F0, BaseSlotVa),
         (0x1B00B, 0x00DAF71C, BalanceSlotVa),
         (0x1B01F, 0x00DAF6B0, AgreeSlotVa),
+        (0x1ADD3, 0x00DB0044, BalanceSlotVa),
+        (0x1ADDD, 0x00DB001C, BaseSlotVa),
+        (0x1ADE7, 0x00DAFFDC, ChargePageVa),
+        (0x1ADF1, 0x00DAFFA0, AgreeSlotVa),
+        (0x1ADFC, 0x00DAFF68, BalanceSlotVa),
+        (0x1AE06, 0x00DAFF44, BaseSlotVa),
+        (0x1AE10, 0x00DAFF08, ChargePageVa),
+        (0x1AE1A, 0x00DAFED0, AgreeSlotVa),
+        (0x1AE3D, 0x00DAFE94, BalanceSlotVa),
+        (0x1AE47, 0x00DAFE68, BaseSlotVa),
+        (0x1AE51, 0x00DAFE28, ChargePageVa),
+        (0x1AE5B, 0x00DAFDE8, AgreeSlotVa),
+        (0x1AE66, 0x00DAFDB0, BalanceSlotVa),
+        (0x1AE70, 0x00DAFD88, BaseSlotVa),
+        (0x1AE7A, 0x00DAFD4C, ChargePageVa),
+        (0x1AE84, 0x00DAFD10, AgreeSlotVa),
     ];
 
     public static string BaseUrl(string host, int port) =>
@@ -91,7 +107,7 @@ public static class KrShopAddressPatch
     public static string? PatchedBaseUrl(byte[] image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        if (image.Length < RequestFlagsOffset + sizeof(uint) || Read(image, Pointers[0].Offset) != BaseSlotVa || Read(image, RequestFlagsOffset) != PlainRequestFlags) return null;
+        if (image.Length < RequestFlagsOffset + sizeof(uint) || Read(image, RequestFlagsOffset) != PlainRequestFlags || Pointers.Any(pointer => Read(image, pointer.Offset) != pointer.Patched)) return null;
         var slot = image.AsSpan(BaseSlot, SlotSize);
         var end = slot.IndexOf((byte)0);
         return end <= 0 ? null : Encoding.ASCII.GetString(slot[..end]);

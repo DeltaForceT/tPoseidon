@@ -23,6 +23,8 @@ public interface IEventsBackend
 {
     bool ServersRunning { get; }
 
+    string CatalogStamp => string.Empty;
+
     Task<EventsData> LoadAsync();
 
     ServerEvents LoadEvents();
@@ -41,6 +43,8 @@ public sealed class EventsBackend(PanelHost host) : IEventsBackend
     private readonly DropsBackend _drops = new(host);
 
     public bool ServersRunning => host.AnyServerRunning();
+
+    public string CatalogStamp => _drops.CatalogStamp;
 
     public async Task<EventsData> LoadAsync()
     {
@@ -100,9 +104,17 @@ public sealed class EventsBackend(PanelHost host) : IEventsBackend
         folder.Length > 0 && Directory.Exists(folder) && Directory.EnumerateFiles(folder, Path.GetFileNameWithoutExtension(ClientFiles.Normalize(file.Trim())) + MapLooks.Marker + "*.md3").Any();
 }
 
+public enum PlanView
+{
+    Month,
+    Week,
+    Day,
+}
+
 public sealed class EventsModel(IEventsBackend backend)
 {
     private readonly IEventsBackend _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+    private readonly CatalogFollower _follower = new();
     private List<ServerEvent> _events = [];
 
     public event Action? Changed;
@@ -127,14 +139,118 @@ public sealed class EventsModel(IEventsBackend backend)
 
     public IReadOnlyList<EventPack> Packs { get; private set; } = [];
 
+    public bool PlannerOpen { get; private set; }
+
+    public PlanView View { get; private set; } = PlanView.Month;
+
+    public DateTime Anchor { get; private set; }
+
+    public DateTime PickedDay { get; private set; }
+
+    public void OpenPlanner(bool open)
+    {
+        PlannerOpen = open;
+        if (open && Anchor == default)
+        {
+            Anchor = Now().Date;
+            PickedDay = Anchor;
+        }
+
+        Changed?.Invoke();
+    }
+
+    public void ShowView(PlanView view)
+    {
+        View = view;
+        Changed?.Invoke();
+    }
+
+    public void StepPlanner(int direction)
+    {
+        Anchor = View switch
+        {
+            PlanView.Month => new DateTime(Anchor.Year, Anchor.Month, 1).AddMonths(direction),
+            PlanView.Week => Anchor.AddDays(7 * direction),
+            _ => Anchor.AddDays(direction),
+        };
+        Changed?.Invoke();
+    }
+
+    public void PlannerToday()
+    {
+        Anchor = Now().Date;
+        PickedDay = Anchor;
+        Changed?.Invoke();
+    }
+
+    public void PickDay(DateTime day)
+    {
+        PickedDay = day.Date;
+        if (View == PlanView.Day) Anchor = PickedDay;
+        Changed?.Invoke();
+    }
+
+    public DateTime FirstDay() => View switch
+    {
+        PlanView.Month => StartOfWeek(new DateTime(Anchor.Year, Anchor.Month, 1)),
+        PlanView.Week => StartOfWeek(Anchor),
+        _ => Anchor.Date,
+    };
+
+    public int DayCount() => View switch
+    {
+        PlanView.Month => 42,
+        PlanView.Week => 7,
+        _ => 1,
+    };
+
+    public static DateTime StartOfWeek(DateTime day) => day.Date.AddDays(-(int)day.DayOfWeek);
+
+    public IReadOnlyList<PlanEntry> PlanEntries(DateTime from, DateTime until) => EventPlanner.Entries(_events, from, until, Now());
+
+    public IReadOnlyList<PlanEntry> PlanEntriesShown() => PlanEntries(FirstDay(), FirstDay().AddDays(DayCount()));
+
+    public bool PlanEvent(string id, DateTime from, DateTime until, bool everyYear)
+    {
+        if (until <= from) return Say(Loc.T(Str.DropsBadDate), problem: true);
+        return EditEvent(id, old => EventPlanner.Plan(old, from, until) with { EveryYear = everyYear }, Loc.F(Str.EventsPlanned, _events.Find(item => item.Id == id)?.Name ?? string.Empty));
+    }
+
+    public bool MoveEntry(PlanEntry entry, DateTime day)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return EditEvent(entry.Event.Id, old => EventPlanner.Move(old, entry.From, day), Loc.F(Str.EventsPlanned, entry.Event.Name));
+    }
+
+    public bool Unplan(string id) => EditEvent(id, EventPlanner.Unplan, Loc.F(Str.EventsUnplanned, _events.Find(item => item.Id == id)?.Name ?? string.Empty));
+
+    public bool NewOnDay(bool rates, DateTime day)
+    {
+        if (!(rates ? AddRates() : AddEmpty())) return false;
+        return Selected is { } made && EditEvent(made.Id, old => EventPlanner.PlanOnDay(old, day), Loc.F(Str.EventsPlanned, made.Name));
+    }
+
+    public static string RatesText(EventBoost boost)
+    {
+        ArgumentNullException.ThrowIfNull(boost);
+        var parts = new List<(Str Label, double Value)> { (Str.RatesExp, boost.Exp), (Str.RatesTm, boost.Tm), (Str.RatesGalder, boost.Galder), (Str.RatesDrop, boost.Drop), (Str.EventsRateCompound, boost.Compound), (Str.EventsRateMaturing, boost.Maturing), (Str.EventsRateRefine, boost.Refine), (Str.EventsRateSpot, boost.Spot) };
+        return string.Join(", ", parts.Where(part => part.Value != 1).Select(part => Loc.F(Str.EventsRateTimes, Loc.T(part.Label), part.Value.ToString("0.##", Loc.Culture))));
+    }
+
+    public EventBoost ActiveBoost() => _events.Where(item => item.IsRunning(Now())).Aggregate(EventBoost.None, (boost, item) => boost.And(item.Boost));
+
+    public string ActiveRatesText() => RatesText(ActiveBoost()) is { Length: > 0 } text ? Loc.F(Str.EventsRatesNow, text) : Loc.T(Str.EventsRatesNoneNow);
+
     public async Task LoadAsync()
     {
         try
         {
-            if (Data is null)
+            var stamp = _backend.CatalogStamp;
+            if (Data is null || !_follower.IsCurrent(stamp))
             {
                 Problem = string.Empty;
                 Data = await _backend.LoadAsync().ConfigureAwait(true);
+                _follower.Accept(stamp);
             }
 
             _events = _backend.LoadEvents().Events.ToList();
@@ -165,6 +281,7 @@ public sealed class EventsModel(IEventsBackend backend)
         ReadyEvents.Christmas => Str.EventsChristmas,
         ReadyEvents.NewYear => Str.EventsNewYear,
         ReadyEvents.Valentine => Str.EventsValentine,
+        ServerEvent.RatesKind => Str.EventsRatesKind,
         _ => Str.EventsMyEvent,
     });
 
@@ -182,6 +299,24 @@ public sealed class EventsModel(IEventsBackend backend)
         return Add(made with { Name = name, StartMessage = start, EndMessage = Loc.F(Str.EventsOverMessage, name), RemindMinutes = 60 });
     }
 
+    public bool AddRates()
+    {
+        var name = KindName(ServerEvent.RatesKind);
+        for (var number = 2; _events.Exists(item => item.Name == name); number++) name = KindName(ServerEvent.RatesKind) + " " + number.ToString(CultureInfo.InvariantCulture);
+        var start = new DateTime(Now().Year, Now().Month, Now().Day, Now().Hour, 0, 0).AddHours(1);
+        return Add(new ServerEvent
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Name = name,
+            Kind = ServerEvent.RatesKind,
+            From = start,
+            Until = start.AddDays(2),
+            Boost = new EventBoost(2, 2, 1, 1),
+            StartMessage = Loc.F(Str.EventsRatesStart, name),
+            EndMessage = Loc.F(Str.EventsOverMessage, name),
+        });
+    }
+
     public bool AddEmpty()
     {
         var name = KindName(string.Empty);
@@ -189,10 +324,12 @@ public sealed class EventsModel(IEventsBackend backend)
         return Add(new ServerEvent { Id = Guid.NewGuid().ToString("N"), Name = name });
     }
 
-    public bool Edit(Func<ServerEvent, ServerEvent> change, string? done = null)
+    public bool Edit(Func<ServerEvent, ServerEvent> change, string? done = null) => EditEvent(SelectedId, change, done);
+
+    public bool EditEvent(string id, Func<ServerEvent, ServerEvent> change, string? done = null)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (Selected is not { } old) return false;
+        if (_events.Find(item => item.Id == id) is not { } old) return false;
         var changed = change(old);
         if (!changed.IsValid) return Say(Loc.T(Str.EventsNotValid), problem: true);
         var events = _events.ToList();
@@ -228,6 +365,12 @@ public sealed class EventsModel(IEventsBackend backend)
         if (!Save(_events.Where(other => other.Id != item.Id).ToList(), Loc.F(Str.EventsRemoved, item.Name))) return false;
         SelectedId = _events.FirstOrDefault()?.Id ?? string.Empty;
         return Release(item.Packs) && await DressAsync().ConfigureAwait(true);
+    }
+
+    public async Task<bool> RefreshLooksAsync(string id)
+    {
+        if (_events.Find(item => item.Id == id) is not { } item || (item.Looks.Count == 0 && item.Packs.Count == 0) || Busy) return false;
+        return await DressAsync().ConfigureAwait(true);
     }
 
     public IDropsBackend DropsOfSelected() => new EventDrops(this, SelectedId);

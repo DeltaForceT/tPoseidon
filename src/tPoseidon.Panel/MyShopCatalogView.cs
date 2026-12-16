@@ -2,8 +2,10 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using tPoseidon.Core.ClientArt;
 using tPoseidon.Hosting;
 
@@ -18,11 +20,14 @@ public sealed class MyShopCatalogView : StackPanel
     private readonly ComboBox _sub = GmKit.Choice([Loc.T(Str.MyShopPickerAllSubTabs)], 190);
     private readonly ComboBox _state = GmKit.Choice([Loc.T(Str.MyShopPickerAnyState), Loc.T(Str.MyShopPickerOnSale), Loc.T(Str.MyShopPickerNotOnSale)], 130);
     private readonly TextBox _search = GmKit.Box(Loc.T(Str.MyShopPickerSearch), 260);
-    private readonly ListBox _list = new() { Height = 300, Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), FontSize = Tokens.FontSizeBody };
+    private readonly ListBox _list = new() { Height = 300, Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), FontSize = Tokens.FontSizeBody, SelectionMode = SelectionMode.Multiple };
+    private readonly TextBlock _hint = new() { Text = Loc.T(Str.MyShopBulkSelectHint), FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextMuted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _count = new() { FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextMuted, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _message = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly Button _put = GmKit.Plain(Loc.T(Str.MyShopPickerPutOnSale), primary: true);
     private readonly Button _take = GmKit.Plain(Loc.T(Str.MyShopPickerTakeOffSale));
+    private List<CatalogRow> _pressedSelection = [];
+    private CatalogRow? _pressedRow;
     private bool _refreshing;
     private (int Catalog, int Goods) _seen = (-1, -1);
     private (byte Group, int Tab) _tabsFor = (255, -1);
@@ -35,6 +40,7 @@ public sealed class MyShopCatalogView : StackPanel
         _list.ItemTemplate = new FuncDataTemplate<CatalogRow>((row, _) => row is null ? new Avalonia.Controls.Panel() : RowLine(row), false);
         Children.Add(GmKit.Line(GmKit.Field(Loc.T(Str.MyShopPickerGroup), _group), GmKit.Field(Loc.T(Str.MyShopPickerTab), _tab), GmKit.Field(Loc.T(Str.MyShopPickerSubTab), _sub), GmKit.Field(Loc.T(Str.MyShopPickerState), _state), GmKit.Field(Loc.T(Str.MyShopPickerSearchLabel), _search)));
         Children.Add(_message);
+        Children.Add(_hint);
         Children.Add(_list);
         Children.Add(_count);
         Children.Add(GmKit.Line(_put, _take));
@@ -106,15 +112,42 @@ public sealed class MyShopCatalogView : StackPanel
                 _model.FilterCatalog(text: _search.Text ?? string.Empty);
             }
         };
-        _list.SelectionChanged += (_, _) =>
+        _list.SelectionChanged += (_, e) =>
         {
-            if (!_refreshing && _list.SelectedItem is CatalogRow row)
+            if (_refreshing)
             {
-                _model.PickStock(row.Entry);
+                return;
             }
+
+            var picked = Picked();
+            var last = e.AddedItems.OfType<CatalogRow>().LastOrDefault(picked.Contains) ?? picked.LastOrDefault();
+            _model.PickStocks(picked.Select(row => row.Entry).ToList(), last?.Entry);
         };
-        _put.Click += (_, _) => _model.SetStockSale(true);
-        _take.Click += (_, _) => _model.SetStockSale(false);
+        _put.Click += (_, _) => _model.SetStockSale(_model.StockPicked.Where(entry => !OnSaleNow(entry)).ToList(), true);
+        _take.Click += (_, _) => _model.SetStockSale(_model.StockPicked.Where(OnSaleNow).ToList(), false);
+        _list.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+        {
+            _pressedSelection = Picked();
+            _pressedRow = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(true)?.DataContext as CatalogRow;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        PreviewDrag.Source(_list, DragPayload, PreviewDrag.StockFormat, afterSelection: true);
+        PreviewDrag.Target(this, (text, _) => DropListed(text), over => _list.BorderBrush = over ? Tokens.Accent : Tokens.BorderSubtle, PreviewDrag.ListedFormat);
+    }
+
+    public void DropListed(string payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        _model.TakeOffListed(PreviewDrag.Split(payload));
+    }
+
+    private bool OnSaleNow(ClientGoodsEntry entry) => _model.ShopGoodsOf(entry.GoodsCode)?.OnSale == true;
+
+    private List<CatalogRow> Picked() => _list.SelectedItems?.OfType<CatalogRow>().ToList() ?? [];
+
+    private string? DragPayload()
+    {
+        var rows = _pressedRow is not null && _pressedSelection.Any(row => row.Entry.GoodsCode == _pressedRow.Entry.GoodsCode) ? _pressedSelection : Picked();
+        return rows.Count == 0 ? null : PreviewDrag.Join(rows.Select(row => row.Entry.GoodsCode));
     }
 
     private StackPanel RowLine(CatalogRow row)
@@ -186,12 +219,25 @@ public sealed class MyShopCatalogView : StackPanel
                     : Loc.T(Str.MyShopPickerNoMatch);
             }
 
-            var stockCode = _model.Stock?.GoodsCode;
+            var wanted = _model.StockPicked.Select(entry => entry.GoodsCode).ToHashSet();
             var rowsNow = _list.ItemsSource as List<CatalogRow> ?? [];
-            _list.SelectedIndex = stockCode is { } code ? rowsNow.FindIndex(row => row.Entry.GoodsCode == code) : -1;
-            var selected = _list.SelectedItem as CatalogRow;
-            _put.IsEnabled = selected is { OnSale: false };
-            _take.IsEnabled = selected is { OnSale: true };
+            var current = Picked();
+            if (!current.Select(row => row.Entry.GoodsCode).ToHashSet().SetEquals(wanted) || current.Count != wanted.Count)
+            {
+                _list.SelectedItems?.Clear();
+                foreach (var row in rowsNow.Where(row => wanted.Contains(row.Entry.GoodsCode)))
+                {
+                    _list.SelectedItems?.Add(row);
+                }
+            }
+
+            var chosen = Picked();
+            var puttable = chosen.Count(row => !row.OnSale);
+            var takeable = chosen.Count(row => row.OnSale);
+            _put.IsEnabled = puttable > 0;
+            _take.IsEnabled = takeable > 0;
+            _put.Content = puttable > 1 ? Loc.F(Str.MyShopBulkPutCount, puttable) : Loc.T(Str.MyShopPickerPutOnSale);
+            _take.Content = takeable > 1 ? Loc.F(Str.MyShopBulkTakeCount, takeable) : Loc.T(Str.MyShopPickerTakeOffSale);
         }
         finally
         {

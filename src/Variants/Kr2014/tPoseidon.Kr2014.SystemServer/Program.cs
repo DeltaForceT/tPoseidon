@@ -6,6 +6,8 @@ using tPoseidon.Core.Net.Social;
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.SystemPort;
 const string LogTag = "[sserver1]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 void Log(string message) => Console.WriteLine($"{LogTag} {message}");
 
 Log("SystemServer (Kr2014 variant; social subsystems: Friend/Couple/Party/Gift/GM) — mesh registration only in this build");
@@ -228,7 +230,7 @@ var cardBattleServer = new tPoseidon.Kr2014.SystemServer.CardBattleServer(
 
 var rankingStore = new tPoseidon.Core.Data.Postgres.PostgresRankingStore(postgres.DataSource);
 var rankServer = new tPoseidon.Kr2014.SystemServer.RankServer(
-    new RankService(rankingStore, tPoseidon.Core.Common.ClientText.Encoding),
+    new RankService(rankingStore, tPoseidon.Core.Common.ClientText.Encoding, cardBattlePoints),
     rankingStore,
     socialRoom,
     Log);
@@ -425,6 +427,7 @@ gameLinks.OnKindChanged = async (characterId, kind, job, ct) =>
     if (socialRoom.Find(characterId) is { } changed) changed.CharacterType = kind;
     await friendServer.TypeChangedAsync(characterId, kind, job, ct).ConfigureAwait(false);
     await partyServer.KindChangedAsync(characterId, kind, job, ct).ConfigureAwait(false);
+    await chatServer.KindChangedAsync(characterId, kind, job, ct).ConfigureAwait(false);
 };
 gameLinks.OnRenamed = async (characterId, _, newName, ct) =>
 {
@@ -432,6 +435,7 @@ gameLinks.OnRenamed = async (characterId, _, newName, ct) =>
     await guildServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
     await friendServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
     await partyServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
+    await chatServer.RenamedAsync(characterId, newName, ct).ConfigureAwait(false);
 };
 gameLinks.OnCoupleMessage = coupleServer.LinkMessageAsync;
 gameLinks.OnReport = async (report, ct) =>

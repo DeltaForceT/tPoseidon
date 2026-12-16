@@ -1,0 +1,218 @@
+[
+ {
+  "offset": "0x9b5808",
+  "k": "파일을 로드할수 없습니다. 파일체크를 해주세요!\nfilename:%s",
+  "bytes": 58,
+  "use": "start-up error box: a data file could not be loaded"
+ },
+ {
+  "offset": "0x9b5a78",
+  "k": "잘못된 GameID 입니다.\n접속을 종료합니다.",
+  "bytes": 40,
+  "use": "start-up error box: wrong game id"
+ },
+ {
+  "offset": "0x9b5aa4",
+  "k": "<QASITE> 잘못된 GameID 입니다.\n접속을 종료합니다.",
+  "bytes": 49,
+  "use": "start-up error box: wrong game id (QA site)"
+ },
+ {
+  "offset": "0x9b5ad8",
+  "k": "경고",
+  "bytes": 4,
+  "use": "start-up message box caption (Warning)"
+ },
+ {
+  "offset": "0x9b5af4",
+  "k": "잘못된 실행 방법입니다",
+  "bytes": 22,
+  "use": "start-up error box: wrong way to start the game"
+ },
+ {
+  "offset": "0x9b5b38",
+  "k": "젠장",
+  "bytes": 4,
+  "use": "start-up message box caption"
+ },
+ {
+  "offset": "0x9c98f8",
+  "k": "24bit 화면모드에서는 실행할 수 없습니다. 화면모드를 16bit로 변경한 후 실행해 보시기 바랍니다",
+  "bytes": 92,
+  "use": "start-up error box: 24-bit desktop colour mode"
+ },
+ {
+  "offset": "0x9c9958",
+  "k": "8bit 화면모드에서는 실행할 수 없습니다. 화면모드를 16bit로 변경한 후 실행해 보시기 바랍니다",
+  "bytes": 91,
+  "use": "start-up error box: 8-bit desktop colour mode"
+ },
+ {
+  "offset": "0x9c99b8",
+  "k": "*확인해 보세요~\n1.그래픽 드라이버가 최신버전인지\n2.DirectX의 버전 8.1이상인지\n\n**컴퓨터의 정확한 사양을 확인하시고 질문게시판을 이용해주십시오",
+  "bytes": 142,
+  "use": "start-up error box: graphics driver / DirectX hint"
+ },
+ {
+  "offset": "0x9c9a48",
+  "k": "화면을 초기화할 수 없습니다 : 오류번호(%d) \n\n",
+  "bytes": 45,
+  "use": "start-up error box: screen could not be initialised"
+ },
+ {
+  "offset": "0x9c9c10",
+  "k": "노리 파일의 bit 모드가 틀립니다.",
+  "bytes": 32,
+  "use": "error box: art file bit mode mismatch"
+ },
+ {
+  "offset": "0x9df650",
+  "k": "게임을 로드 할 수 없습니다.",
+  "bytes": 27,
+  "use": "error box: game could not be loaded"
+ },
+ {
+  "offset": "0x9f2840",
+  "k": "*Gametree 캐쉬충전*",
+  "bytes": 19,
+  "use": "chat system line: shop cash charge header"
+ },
+ {
+  "offset": "0x9f2e20",
+  "k": "* 복사됩니다. 체팅창에서 /시세 뒤에 <Ctrl+V> 를 눌러서 붙여넣으세요..",
+  "bytes": 69,
+  "use": "chat system help line for the item price command"
+ },
+ {
+  "offset": "0x9f2e68",
+  "k": "* 인벤이나 개인상점, 1:1거래의 아이템그림에 <Shift+클릭>하면 아이템이름이",
+  "bytes": 73,
+  "use": "chat system help line for the item price command"
+ },
+ {
+  "offset": "0x9f2eb4",
+  "k": "*  사용법: /시세 아이템이름",
+  "bytes": 27,
+  "use": "chat system help line for the item price command"
+ },
+ {
+  "offset": "0x9f2ed0",
+  "k": "* - 아이템 거래 정보 보기 사용법 -",
+  "bytes": 34,
+  "use": "chat system help line for the item price command"
+ },
+ {
+  "offset": "0x9f933c",
+  "k": "먼저 메시지창을 닫아 주세요.",
+  "bytes": 28,
+  "use": "notice: close the message window first"
+ },
+ {
+  "offset": "0x9fb394",
+  "k": "%d개",
+  "bytes": 4,
+  "use": "label: count of items (%d)"
+ },
+ {
+  "offset": "0xa03e30",
+  "k": "이미 구매한 엠블럼패키지입니다.",
+  "bytes": 31,
+  "use": "notice: emblem package already bought"
+ },
+ {
+  "offset": "0xa0451c",
+  "k": "준비중.....",
+  "bytes": 11,
+  "use": "notice: not available yet"
+ },
+ {
+  "offset": "0xa16d1c",
+  "k": "방이름 넣기..",
+  "bytes": 13,
+  "use": "room name input placeholder"
+ },
+ {
+  "offset": "0xa16d40",
+  "k": "캐릭터",
+  "bytes": 6,
+  "use": "label: Character"
+ },
+ {
+  "offset": "0xa16d48",
+  "k": "마이캠프",
+  "bytes": 8,
+  "use": "label: My Camp"
+ },
+ {
+  "offset": "0xa172b0",
+  "k": "없음",
+  "bytes": 4,
+  "use": "label: None"
+ },
+ {
+  "offset": "0xa19108",
+  "k": "서버에서 정보를 받아오고 있는 중",
+  "bytes": 32,
+  "use": "notice: waiting for server information"
+ },
+ {
+  "offset": "0xa1912c",
+  "k": "슬롯",
+  "bytes": 4,
+  "use": "label: Slot"
+ },
+ {
+  "offset": "0xa21a18",
+  "k": "조건이 맞지 않습니다. 거래를 종료합니다.",
+  "bytes": 40,
+  "use": "notice: trade ended, conditions not met"
+ },
+ {
+  "offset": "0xa2c02c",
+  "k": "%d 대전",
+  "bytes": 7,
+  "use": "label: %d duels"
+ },
+ {
+  "offset": "0xa435e0",
+  "k": "수령",
+  "bytes": 4,
+  "use": "button: Receive"
+ },
+ {
+  "offset": "0xa4384c",
+  "k": "  물품 등록",
+  "bytes": 11,
+  "use": "button: Register goods"
+ },
+ {
+  "offset": "0xa4934c",
+  "k": "퀘스트",
+  "bytes": 6,
+  "use": "main screen mini quest list heading"
+ },
+ {
+  "offset": "0xa4ebf0",
+  "k": "삭제",
+  "bytes": 4,
+  "use": "button: Delete"
+ },
+ {
+  "offset": "0xa52fc0",
+  "k": "%d명",
+  "bytes": 4,
+  "use": "label: number of people (%d)"
+ },
+ {
+  "offset": "0xc8a7f4",
+  "k": "DLL 로드 실패",
+  "bytes": 13,
+  "use": "login web component error box caption"
+ },
+ {
+  "offset": "0xc8a804",
+  "k": "SSO WebBrowser DLL모듈을 로드할 수 없습니다.\n파일이 삭제되었거나 손상된 경우입니다.\n홈페이지에서 다운로드 받아서 직접 설치하시기 바랍니다.",
+  "bytes": 138,
+  "use": "login web component error box"
+ }
+]

@@ -1,3 +1,16 @@
 {
-  "UiNewsCardPinned": "Fixada"
+  "UiNewsCardPinned": "Fixada",
+  "UiClientNoticeTitle": "Licença e alterações no seu cliente do jogo",
+  "UiClientNoticeIntro": "O tPoseidon altera o seu próprio cliente do jogo quando o jogo é iniciado. Leia isto antes de continuar.",
+  "UiClientNoticeChangesHeading": "O que o tPoseidon altera",
+  "UiClientNoticeChangeAddresses": "Os endereços de servidor embutidos no cliente e as páginas da loja de itens e da My Shop passam a apontar para o seu servidor.",
+  "UiClientNoticeChangeText": "Tratamento de texto: a digitação em coreano mantém as sílabas já concluídas, e o cliente converte o texto com a página de código do seu modo de idioma, o que corrige \"????\" e acentos.",
+  "UiClientNoticeChangeFixes": "Pequenas correções: o minimapa não mostra NPCs ocultos, as dicas de item mostram o bloco de elemento acima das linhas de conjunto, o e-mail de GM mostra o ícone certo e o limite de peso do armazém segue a configuração do seu servidor.",
+  "UiClientNoticeChangeHeader": "Um sinalizador do cabeçalho do programa é desligado, para que o programa sempre carregue no mesmo endereço.",
+  "UiClientNoticeChangeLanguage": "Modos de idioma: o modo inglês usa a página de código 1252, os modos japonês e chinês apontam para o seu servidor, e o tPoseidon grava os próprios arquivos de texto e de fonte do idioma a partir dos seus originais intactos.",
+  "UiClientNoticeChangeContent": "Pacotes de conteúdo: edições de mapas, NPCs e lojas alteram arquivos de dados na pasta do cliente.",
+  "UiClientNoticeSafety": "Cada alteração é conferida antes com os bytes originais, e nada é gravado se o programa não for a versão original do KR 2014. O programa intacto é guardado como Trickster.bin.tposeidon-original, os arquivos substituídos têm cópia de segurança e Restaurar devolve tudo ao que era. Use um cliente KR 2014 sem modificações.",
+  "UiClientNoticeMore": "A lista completa está em docs/client-changes.md e na wiki do projeto, na página \"Client changes\".",
+  "UiClientNoticeLicenseHeading": "Licença: GNU General Public License, versão 3 ou posterior",
+  "UiClientNoticeAccept": "Li a licença e entendo que o tPoseidon altera o meu cliente do jogo"
 }

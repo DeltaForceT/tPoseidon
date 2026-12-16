@@ -1,3 +1,16 @@
 {
-  "UiNewsCardPinned": "固定済み"
+  "UiNewsCardPinned": "固定済み",
+  "UiClientNoticeTitle": "ライセンスとゲームクライアントの変更について",
+  "UiClientNoticeIntro": "tPoseidon は、ゲームの起動時にお使いのゲームクライアントを変更します。先に進む前にお読みください。",
+  "UiClientNoticeChangesHeading": "tPoseidon が変更する内容",
+  "UiClientNoticeChangeAddresses": "クライアントに組み込まれたサーバーアドレスと、アイテムショップおよび My Shop のページが、お使いのサーバーを指すようになります。",
+  "UiClientNoticeChangeText": "文字の扱い: 韓国語入力で確定した文字が保持され、クライアントは言語モードのコードページでテキストを変換します。これにより「????」やアクセント付き文字の表示が直ります。",
+  "UiClientNoticeChangeFixes": "細かな修正: ミニマップに隠れた NPC を表示せず、アイテムのツールチップでは属性ブロックをセット行の上に表示し、GM メールに正しいアイコンを表示し、倉庫の重量上限はサーバーの設定に従います。",
+  "UiClientNoticeChangeHeader": "プログラムヘッダーのフラグを 1 つ無効にし、プログラムが常に同じアドレスに読み込まれるようにします。",
+  "UiClientNoticeChangeLanguage": "言語モード: 英語モードはコードページ 1252 を使い、日本語・中国語モードはお使いのサーバーを指し、tPoseidon は変更前のオリジナルファイルから独自の言語テキストとフォントのファイルを作成します。",
+  "UiClientNoticeChangeContent": "コンテンツパック: マップ、NPC、ショップの編集内容が、クライアントフォルダー内のデータファイルに反映されます。",
+  "UiClientNoticeSafety": "すべての変更は、先に元のバイト列と照合し、プログラムが元の KR 2014 ビルドである場合にのみ書き込みます。変更前のプログラムは Trickster.bin.tposeidon-original として保管され、置き換えたファイルはバックアップされ、「復元」ですべて元に戻せます。変更されていない KR 2014 クライアントをお使いください。",
+  "UiClientNoticeMore": "一覧の全体は docs/client-changes.md と、プロジェクトの Wiki の「Client changes」ページにあります。",
+  "UiClientNoticeLicenseHeading": "ライセンス: GNU 一般公衆利用許諾契約書 バージョン 3 以降",
+  "UiClientNoticeAccept": "ライセンスを読み、tPoseidon がゲームクライアントを変更することを理解しました"
 }

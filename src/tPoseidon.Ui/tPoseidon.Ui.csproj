@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE.txt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -14,12 +14,36 @@ public sealed class PostgresRankingStore : IRankingStore
         _dataSource = dataSource ?? throw new ArgumentNullException(nameof(dataSource));
     }
 
-    public int RebuildMonsterRanks(DateTime weekStart, DateTime weekEnd, int topCount)
+    public int RebuildRanks(DateTime weekStart, DateTime weekEnd, int topCount)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();
         using var tx = conn.BeginTransaction();
         using (var clear = new NpgsqlCommand("DELETE FROM ranking", conn, tx)) clear.ExecuteNonQuery();
         var inserted = 0;
+        foreach (var (type, order) in new[]
+        {
+            (1, "card.wincount DESC, card.winpoint DESC"),
+            (2, "card.winpoint DESC, card.wincount DESC"),
+            (3, "card.battlecount DESC, card.winpoint DESC"),
+            (4, "card.wincount::float8 / (card.battlecount + 1) DESC"),
+        })
+        {
+            using var cardFill = new NpgsqlCommand($"""
+                INSERT INTO ranking (ranking_type, monster_id, ranking_order, char_uid, char_type, char_name, value1, value2, value3)
+                SELECT @type, 0, ranked, char_uid, species, name, winpoint, wincount, battlecount
+                FROM (
+                    SELECT card.char_uid, c.species, c.name, card.winpoint, card.wincount, card.battlecount,
+                           ROW_NUMBER() OVER (ORDER BY {order}) AS ranked
+                    FROM cardbattle card JOIN characters c ON c.character_id = card.char_uid
+                    WHERE c.char_authority <> @sleeping
+                ) ordered
+                WHERE ranked <= @top
+                """, conn, tx);
+            cardFill.Parameters.AddWithValue("type", (short)type);
+            cardFill.Parameters.AddWithValue("sleeping", (short)CharacterAuthorities.Sleeping);
+            cardFill.Parameters.AddWithValue("top", topCount);
+            inserted += cardFill.ExecuteNonQuery();
+        }
         foreach (var (type, order) in new[] { (KillsFirstType, "h.kill_count DESC, h.record_time"), (TimeFirstType, "h.record_time, h.kill_count DESC") })
         {
             using var fill = new NpgsqlCommand($"""

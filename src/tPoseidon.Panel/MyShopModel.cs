@@ -19,6 +19,10 @@ public sealed record MyShopRow(ShopGoods Goods, int Tab = 0, int SubTab = 0)
     }
 }
 
+public sealed record MyShopBox(int ItemId, string Name);
+
+public sealed record MyShopSale(int GoodsCode, string GoodsName, string Tab, string Group);
+
 public enum CatalogState
 {
     Any,
@@ -38,6 +42,7 @@ public sealed class MyShopModel
     private readonly string? _layoutPath;
     private readonly Func<ClientGoodsCategories> _categories;
     private readonly Func<ShopArt?> _art;
+    private string _itemQuery = string.Empty;
     private readonly List<int> _order = [];
     private readonly List<int> _natural = [];
     private readonly Dictionary<int, (int Tab, int Sub)> _placed = [];
@@ -45,6 +50,8 @@ public sealed class MyShopModel
     private ClientGoodsCategories? _loadedCategories;
     private ICashShopStore? _store;
     private MyShopRow? _selected;
+    private List<MyShopRow> _chosen = [];
+    private List<ClientGoodsEntry> _stocks = [];
     private bool _layoutDirty;
     private byte _viewGroup;
     private int _viewTab;
@@ -70,6 +77,35 @@ public sealed class MyShopModel
     }
 
     public event Action? Changed;
+
+    public event Action<int>? OpenBoxRequested;
+
+    public Func<int, string?>? BoxNameOf { get; set; }
+
+    public IReadOnlyList<MyShopBox> SpecialBoxes
+    {
+        get
+        {
+            var found = new List<MyShopBox>();
+            if (BoxNameOf is null)
+            {
+                return found;
+            }
+
+            foreach (var part in ItemsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var cut = part.IndexOf('x', StringComparison.OrdinalIgnoreCase);
+                if (cut > 0 && int.TryParse(part[..cut], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) && found.All(box => box.ItemId != id) && BoxNameOf(id) is { } name)
+                {
+                    found.Add(new MyShopBox(id, name));
+                }
+            }
+
+            return found;
+        }
+    }
+
+    public void OpenBox(int id) => OpenBoxRequested?.Invoke(id);
 
     public int GoodsVersion { get; private set; }
 
@@ -180,6 +216,10 @@ public sealed class MyShopModel
 
     public MyShopRow? Selected => _selected;
 
+    public IReadOnlyList<MyShopRow> SelectedRows => _chosen;
+
+    public IReadOnlyList<ClientGoodsEntry> StockPicked => _stocks;
+
     public string CodeText { get; set; } = string.Empty;
 
     public string NameText { get; set; } = string.Empty;
@@ -194,9 +234,14 @@ public sealed class MyShopModel
 
     public bool CampCategory { get; set; }
 
-    public void Choose(MyShopRow? row)
+    public void Choose(MyShopRow? row) => ChooseRows(row is null ? [] : [row], row);
+
+    public void ChooseRows(IReadOnlyList<MyShopRow> rows, MyShopRow? form)
     {
-        _selected = row is null ? null : Goods.FirstOrDefault(candidate => candidate.Goods.GoodsCode == row.Goods.GoodsCode);
+        ArgumentNullException.ThrowIfNull(rows);
+        _chosen = Resolve(rows.Select(row => row.Goods.GoodsCode));
+        var last = form is not null && _chosen.Any(row => row.Goods.GoodsCode == form.Goods.GoodsCode) ? form : _chosen.LastOrDefault();
+        _selected = last is null ? null : Row(last.Goods.GoodsCode);
         if (_selected is { } chosen)
         {
             var goods = chosen.Goods;
@@ -214,6 +259,9 @@ public sealed class MyShopModel
 
         Raise();
     }
+
+    private List<MyShopRow> Resolve(IEnumerable<int> codes) =>
+        codes.Distinct().Select(Row).OfType<MyShopRow>().ToList();
 
     public static string StockItemsText(ClientGoodsEntry entry) =>
         string.Join(", ", entry.Items.Select(item => $"{item.ItemIndex.ToString(CultureInfo.InvariantCulture)}x{item.ItemCount.ToString(CultureInfo.InvariantCulture)}@{item.ItemClass.ToString(CultureInfo.InvariantCulture)}"));
@@ -254,7 +302,7 @@ public sealed class MyShopModel
         {
             return new CatalogRead(ClientGoodsCatalog.Entries(File.ReadAllBytes(file)), string.Empty, null);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or HostingException)
+        catch (Exception ex) when (PackFlow.IsLoadFailure(ex))
         {
             return new CatalogRead(null, Loc.F(Str.MyShopModelTheClientsMyShopFileCould, ex.Message), Loc.F(Str.MyShopModelShopsMyShopBaseFile, ex.Message));
         }
@@ -309,8 +357,13 @@ public sealed class MyShopModel
         Raise();
     }
 
-    public void PickStock(ClientGoodsEntry? entry)
+    public void PickStock(ClientGoodsEntry? entry) => PickStocks(entry is null ? [] : [entry], entry);
+
+    public void PickStocks(IReadOnlyList<ClientGoodsEntry> entries, ClientGoodsEntry? form)
     {
+        ArgumentNullException.ThrowIfNull(entries);
+        _stocks = entries.GroupBy(entry => entry.GoodsCode).Select(group => group.First()).ToList();
+        var entry = form is not null && _stocks.Any(candidate => candidate.GoodsCode == form.GoodsCode) ? form : _stocks.LastOrDefault();
         _stock = entry;
         if (entry is null)
         {
@@ -327,34 +380,133 @@ public sealed class MyShopModel
         CampCategory = entry.Category == ClientGoodsCatalog.CampCategory;
         OnSaleChecked = true;
         FormVersion++;
-        Status = Loc.F(Str.MyShopModelGoodsTakenFromTheClientFile, entry.GoodsCode, entry.Name);
+        Status = _stocks.Count > 1
+            ? Loc.F(Str.MyShopBulkPicked, _stocks.Count)
+            : Loc.F(Str.MyShopModelGoodsTakenFromTheClientFile, entry.GoodsCode, entry.Name);
         Raise();
     }
 
-    public void SetStockSale(bool onSale)
+    public void SetStockSale(bool onSale) => SetStockSale(_stocks, onSale);
+
+    public void SetStockSale(IEnumerable<ClientGoodsEntry> entries, bool onSale)
     {
+        ArgumentNullException.ThrowIfNull(entries);
+        var picked = entries.GroupBy(entry => entry.GoodsCode).Select(group => group.First()).ToList();
         var store = Store();
-        if (store is null || _stock is not { } entry)
+        if (store is null || picked.Count == 0)
         {
             return;
         }
 
+        if (!ApplyStockSale(store, picked, onSale, out var said, out var changed))
+        {
+            return;
+        }
+
+        if (changed > 0)
+        {
+            BuildClientFile();
+            said = said + " " + Status;
+        }
+
+        Status = said;
+        Raise();
+    }
+
+    public void DropStocks(IEnumerable<int> goodsCodes, int? tab = null, int? sub = null)
+    {
+        ArgumentNullException.ThrowIfNull(goodsCodes);
+        var codes = goodsCodes.Distinct().ToList();
+        var entries = Catalog.Where(entry => codes.Contains(entry.GoodsCode)).ToList();
+        var store = Store();
+        if (store is null || entries.Count == 0)
+        {
+            return;
+        }
+
+        if (!ApplyStockSale(store, entries, true, out var said, out var changed))
+        {
+            return;
+        }
+
+        var placed = string.Empty;
+        if (tab is { } targetTab && CanArrange)
+        {
+            var moved = 0;
+            var problems = new List<string>();
+            foreach (var entry in entries)
+            {
+                if (Row(entry.GoodsCode) is null)
+                {
+                    continue;
+                }
+
+                if (Place(entry.GoodsCode, targetTab, sub ?? 0, out var problem))
+                {
+                    moved++;
+                }
+                else if (problem is not null)
+                {
+                    problems.Add(problem);
+                }
+            }
+
+            if (moved > 0)
+            {
+                placed = Loc.F(Str.MyShopBulkPlaced, moved, Categories.NameOf(targetTab, sub ?? 0));
+                Rearranged(placed);
+            }
+
+            if (problems.Count > 0)
+            {
+                placed = (placed.Length > 0 ? placed + " " : string.Empty) + string.Join(" ", problems.Distinct());
+            }
+        }
+
+        if (changed > 0 || placed.Length > 0)
+        {
+            BuildClientFile();
+            said = said + " " + (placed.Length > 0 ? placed + " " : string.Empty) + Status;
+        }
+
+        Status = said;
+        Raise();
+    }
+
+    private bool ApplyStockSale(ICashShopStore store, IReadOnlyList<ClientGoodsEntry> picked, bool onSale, out string said, out int changed)
+    {
+        changed = 0;
+        var left = 0;
+        var missing = 0;
+        var last = picked[0];
         try
         {
-            var existing = store.FindGoods(entry.GoodsCode);
-            if (existing is not null)
+            foreach (var entry in picked)
             {
-                store.SaveGoods(existing with { OnSale = onSale });
-            }
-            else if (onSale)
-            {
-                ShopGoodsAdmin.Add(store, new ShopGoodsRequest(entry.GoodsCode, entry.Name, StockItemsText(entry), entry.Price, entry.Hours, entry.Category, entry.Description));
-            }
-            else
-            {
-                Status = Loc.F(Str.MyShopModelGoodsIsNotInTheShop, entry.GoodsCode);
-                Raise();
-                return;
+                var existing = store.FindGoods(entry.GoodsCode);
+                if (existing is not null)
+                {
+                    if (existing.OnSale == onSale)
+                    {
+                        left++;
+                        continue;
+                    }
+
+                    store.SaveGoods(existing with { OnSale = onSale });
+                }
+                else if (onSale)
+                {
+                    ShopGoodsAdmin.Add(store, new ShopGoodsRequest(entry.GoodsCode, entry.Name, StockItemsText(entry), entry.Price, entry.Hours, entry.Category, entry.Description));
+                }
+                else
+                {
+                    left++;
+                    missing++;
+                    continue;
+                }
+
+                last = entry;
+                changed++;
             }
 
             Refresh();
@@ -364,13 +516,29 @@ public sealed class MyShopModel
             Status = Loc.F(Str.MyShopModelTheSaleStateCouldNot, ex.Message);
             _log(Loc.F(Str.MyShopModelShopsMyShopSaleFailed, ex.Message));
             Raise();
-            return;
+            said = Status;
+            return false;
         }
 
-        var said = onSale ? Loc.F(Str.MyShopModelGoodsPutOnSale, entry.GoodsCode) : Loc.F(Str.MyShopModelGoodsTakenOffSale, entry.GoodsCode);
-        BuildClientFile();
-        Status = said + " " + Status;
-        Raise();
+        if (changed == 0)
+        {
+            Status = picked.Count == 1 && missing == 1
+                ? Loc.F(Str.MyShopModelGoodsIsNotInTheShop, picked[0].GoodsCode)
+                : Loc.T(Str.MyShopBulkNothingToChange);
+            said = Status;
+            Raise();
+            return true;
+        }
+
+        said = changed == 1
+            ? (onSale ? Loc.F(Str.MyShopModelGoodsPutOnSale, last.GoodsCode) : Loc.F(Str.MyShopModelGoodsTakenOffSale, last.GoodsCode))
+            : Loc.F(onSale ? Str.MyShopBulkPutDone : Str.MyShopBulkTakeDone, changed);
+        if (left > 0 && picked.Count > 1)
+        {
+            said += " " + Loc.F(Str.MyShopBulkLeftAlone, left);
+        }
+
+        return true;
     }
 
     public void ShowItemKind(bool camp)
@@ -381,6 +549,7 @@ public sealed class MyShopModel
 
     public void SearchItems(string text)
     {
+        _itemQuery = text ?? string.Empty;
         ItemResults.Clear();
         ItemChosen = null;
         if (_art() is { } art)
@@ -418,6 +587,12 @@ public sealed class MyShopModel
     {
         GoodsVersion++;
         CatalogVersion++;
+        if (ItemResultsVersion > 0 && _art() is not null)
+        {
+            SearchItems(_itemQuery);
+            return;
+        }
+
         Raise();
     }
 
@@ -425,6 +600,12 @@ public sealed class MyShopModel
         entry.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
         || entry.GoodsCode.ToString(CultureInfo.InvariantCulture).StartsWith(text, StringComparison.Ordinal)
         || entry.Items.Any(item => item.ItemIndex.ToString(CultureInfo.InvariantCulture).StartsWith(text, StringComparison.Ordinal));
+
+    public bool GoodsLoaded { get; private set; }
+
+    public bool Reading { get; private set; }
+
+    public string ReadProblem { get; private set; } = string.Empty;
 
     public void Refresh()
     {
@@ -436,25 +617,104 @@ public sealed class MyShopModel
 
         try
         {
-            var keep = _selected?.Goods.GoodsCode;
-            var stored = store.ListGoods();
-            var layoutProblem = LoadLayout();
-            var listed = Arranged(stored);
-            Goods.Clear();
-            Goods.AddRange(listed);
-            EnsureView();
-            GoodsVersion++;
-            ViewVersion++;
-            _selected = keep is { } code ? Goods.FirstOrDefault(row => row.Goods.GoodsCode == code) : null;
-            Status = (Goods.Count == 0 ? Loc.T(Str.MyShopModelTheMyShopHasNo) : Loc.F(Str.MyShopModelGoodsInTheMyShop, Goods.Count)) + (layoutProblem is null ? string.Empty : " " + layoutProblem);
+            Show(store.ListGoods());
         }
         catch (Exception ex) when (ShopsBackend.IsDatabaseFailure(ex))
         {
-            Status = Loc.F(Str.MyShopModelTheGoodsCouldNotBe, ex.Message);
-            _log(Loc.F(Str.MyShopModelShopsMyShopReadFailed, ex.Message));
+            ReadFailed(ex);
         }
 
         Raise();
+    }
+
+    public async Task LoadAsync()
+    {
+        if (GoodsLoaded)
+        {
+            return;
+        }
+
+        var store = Store();
+        if (store is null)
+        {
+            return;
+        }
+
+        Reading = true;
+        ReadProblem = string.Empty;
+        Raise();
+        try
+        {
+            var stored = await Task.Run(() => store.ListGoods()).ConfigureAwait(true);
+            if (!GoodsLoaded)
+            {
+                Show(stored);
+            }
+        }
+        catch (Exception ex) when (ShopsBackend.IsDatabaseFailure(ex))
+        {
+            ReadFailed(ex);
+        }
+        finally
+        {
+            Reading = false;
+        }
+
+        Raise();
+    }
+
+    public IReadOnlyList<MyShopSale> SoldBy(int itemId)
+    {
+        var found = new List<MyShopSale>();
+        foreach (var row in Goods)
+        {
+            if (row.Goods.Items.Any(item => item.ItemIndex == itemId))
+            {
+                found.Add(new MyShopSale(row.Goods.GoodsCode, row.Goods.Name, Categories.NameOf(row.Tab, row.SubTab), row.Goods.Category == ClientGoodsCatalog.CampCategory ? Loc.T(Str.GmBlocksPageMyCamp) : Loc.T(Str.MyShopModelCharacter)));
+            }
+        }
+
+        return found;
+    }
+
+    public void ChooseGoods(int goodsCode)
+    {
+        var row = Goods.FirstOrDefault(candidate => candidate.Goods.GoodsCode == goodsCode);
+        if (row is null)
+        {
+            return;
+        }
+
+        _viewGroup = row.Goods.Category == ClientGoodsCatalog.CampCategory ? ClientGoodsCatalog.CampCategory : ClientGoodsCatalog.CharacterCategory;
+        _viewTab = row.Tab;
+        _viewSub = row.SubTab;
+        EnsureView();
+        ViewVersion++;
+        Choose(row);
+    }
+
+    private void Show(IReadOnlyList<ShopGoods> stored)
+    {
+        var keep = _selected?.Goods.GoodsCode;
+        var keepChosen = _chosen.Select(row => row.Goods.GoodsCode).ToList();
+        var layoutProblem = LoadLayout();
+        var listed = Arranged(stored);
+        Goods.Clear();
+        Goods.AddRange(listed);
+        EnsureView();
+        GoodsVersion++;
+        ViewVersion++;
+        _selected = keep is { } code ? Goods.FirstOrDefault(row => row.Goods.GoodsCode == code) : null;
+        _chosen = Resolve(keepChosen);
+        GoodsLoaded = true;
+        Status = (Goods.Count == 0 ? Loc.T(Str.MyShopModelTheMyShopHasNo) : Loc.F(Str.MyShopModelGoodsInTheMyShop, Goods.Count)) + (layoutProblem is null ? string.Empty : " " + layoutProblem);
+    }
+
+    private void ReadFailed(Exception ex)
+    {
+        Status = Loc.F(Str.MyShopModelTheGoodsCouldNotBe, ex.Message);
+        ReadProblem = Status;
+        _log(Loc.F(Str.MyShopModelShopsMyShopReadFailed, ex.Message));
     }
 
     public void SaveGoods() => Save();
@@ -509,52 +769,123 @@ public sealed class MyShopModel
         Raise();
     }
 
-    public void RemoveGoods()
+    public void RemoveGoods() => Remove(_chosen.Count > 0 ? _chosen : _selected is { } single ? [single] : []);
+
+    public void Remove(IEnumerable<MyShopRow> rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
+        var picked = rows.GroupBy(row => row.Goods.GoodsCode).Select(group => group.First()).ToList();
         var store = Store();
-        if (store is null || _selected is not { } row)
+        if (store is null || picked.Count == 0)
         {
             return;
         }
 
+        var removed = 0;
         try
         {
-            var removed = store.RemoveGoods(row.Goods.GoodsCode);
+            foreach (var row in picked)
+            {
+                if (store.RemoveGoods(row.Goods.GoodsCode))
+                {
+                    removed++;
+                }
+            }
+
             Refresh();
-            Status = removed
-                ? Loc.F(Str.MyShopModelGoodsRemovedGoodsThatWere, row.Goods.GoodsCode)
-                : Loc.F(Str.MyShopModelThereAreNoGoodsWith, row.Goods.GoodsCode);
         }
         catch (Exception ex) when (ShopsBackend.IsDatabaseFailure(ex))
         {
+            Refresh();
             Status = Loc.F(Str.MyShopModelTheGoodsCouldNotBe2, ex.Message);
             _log(Loc.F(Str.MyShopModelShopsMyShopRemoveFailed, ex.Message));
+            Raise();
+            return;
         }
 
+        var said = picked.Count == 1
+            ? (removed == 1 ? Loc.F(Str.MyShopModelGoodsRemovedGoodsThatWere, picked[0].Goods.GoodsCode) : Loc.F(Str.MyShopModelThereAreNoGoodsWith, picked[0].Goods.GoodsCode))
+            : Loc.F(Str.MyShopBulkRemoved, removed);
+        if (removed > 0)
+        {
+            BuildClientFile();
+            said = said + " " + Status;
+        }
+
+        Status = said;
         Raise();
     }
 
     public void ToggleSale()
     {
+        if (_selected is { } row)
+        {
+            SetSale(!row.Goods.OnSale);
+        }
+    }
+
+    public void SetSale(bool onSale) => Sale(_chosen.Count > 0 ? _chosen : _selected is { } single ? [single] : [], onSale);
+
+    public void TakeOffListed(IEnumerable<int> goodsCodes)
+    {
+        ArgumentNullException.ThrowIfNull(goodsCodes);
+        Sale(Resolve(goodsCodes), false);
+    }
+
+    public void Sale(IEnumerable<MyShopRow> rows, bool onSale)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var picked = rows.GroupBy(row => row.Goods.GoodsCode).Select(group => group.First()).ToList();
         var store = Store();
-        if (store is null || _selected is not { } row)
+        if (store is null || picked.Count == 0)
         {
             return;
         }
 
-        var goods = row.Goods;
+        var changed = 0;
+        var last = picked[0].Goods;
         try
         {
-            store.SaveGoods(goods with { OnSale = !goods.OnSale });
+            foreach (var row in picked)
+            {
+                if (row.Goods.OnSale == onSale)
+                {
+                    continue;
+                }
+
+                store.SaveGoods(row.Goods with { OnSale = onSale });
+                last = row.Goods;
+                changed++;
+            }
+
             Refresh();
-            Status = goods.OnSale ? Loc.F(Str.MyShopModelGoodsTakenOffSale, goods.GoodsCode) : Loc.F(Str.MyShopModelGoodsPutOnSale, goods.GoodsCode);
         }
         catch (Exception ex) when (ShopsBackend.IsDatabaseFailure(ex))
         {
+            Refresh();
             Status = Loc.F(Str.MyShopModelTheSaleStateCouldNot, ex.Message);
             _log(Loc.F(Str.MyShopModelShopsMyShopSaleFailed, ex.Message));
+            Raise();
+            return;
         }
 
+        if (changed == 0)
+        {
+            Status = Loc.T(Str.MyShopBulkNothingToChange);
+            Raise();
+            return;
+        }
+
+        var said = changed == 1
+            ? (onSale ? Loc.F(Str.MyShopModelGoodsPutOnSale, last.GoodsCode) : Loc.F(Str.MyShopModelGoodsTakenOffSale, last.GoodsCode))
+            : Loc.F(onSale ? Str.MyShopBulkPutDone : Str.MyShopBulkTakeDone, changed);
+        if (picked.Count > changed)
+        {
+            said += " " + Loc.F(Str.MyShopBulkLeftAlone, picked.Count - changed);
+        }
+
+        BuildClientFile();
+        Status = said + " " + Status;
         Raise();
     }
 
@@ -673,18 +1004,35 @@ public sealed class MyShopModel
             return;
         }
 
-        var kind = KindOf(source);
-        if (!TabFor(kind, tab, sub))
+        if (!Place(goodsCode, tab, sub, out var problem))
         {
-            Fail(Loc.F(Str.MyShopModelIsAGoodsAndCannot, source.Goods.Name, GroupName(kind), Categories.NameOf(tab, sub)));
+            Fail(problem!);
             return;
         }
 
+        Rearranged(Loc.F(Str.MyShopModelMovedToSaveTheLayout, source.Goods.Name, Categories.NameOf(tab, sub)));
+    }
+
+    private bool Place(int goodsCode, int tab, int sub, out string? problem)
+    {
+        problem = null;
+        if (Row(goodsCode) is not { } source)
+        {
+            return false;
+        }
+
+        var kind = KindOf(source);
+        if (!TabFor(kind, tab, sub))
+        {
+            problem = Loc.F(Str.MyShopModelIsAGoodsAndCannot, source.Goods.Name, GroupName(kind), Categories.NameOf(tab, sub));
+            return false;
+        }
+
         _order.Remove(goodsCode);
-        var last = _order.FindLastIndex(code => Row(code) is { } row && row.Tab == tab && row.SubTab == sub);
+        var last = _order.FindLastIndex(code => Row(code) is { } row && (_placed.TryGetValue(code, out var at) ? at : (row.Tab, row.SubTab)) == (tab, sub));
         _order.Insert(last < 0 ? _order.Count : last + 1, goodsCode);
         _placed[goodsCode] = (tab, sub);
-        Rearranged(Loc.F(Str.MyShopModelMovedToSaveTheLayout, source.Goods.Name, Categories.NameOf(tab, sub)));
+        return true;
     }
 
     public void ResetLayout()
@@ -855,7 +1203,7 @@ public sealed class MyShopModel
                     found[code] = tab;
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException or HostingException)
+            catch (Exception ex) when (PackFlow.IsLoadFailure(ex))
             {
                 _log(Loc.F(Str.MyShopModelShopsMyShopBaseFile, ex.Message));
             }
@@ -883,9 +1231,11 @@ public sealed class MyShopModel
     {
         var rows = _order.Select(code => Goods.First(row => row.Goods.GoodsCode == code)).Select(row => RowOf(row.Goods)).ToList();
         var keep = _selected?.Goods.GoodsCode;
+        var keepChosen = _chosen.Select(row => row.Goods.GoodsCode).ToList();
         Goods.Clear();
         Goods.AddRange(rows);
         _selected = keep is { } code ? Goods.FirstOrDefault(row => row.Goods.GoodsCode == code) : null;
+        _chosen = Resolve(keepChosen);
         _layoutDirty = true;
         Status = message;
         GoodsVersion++;

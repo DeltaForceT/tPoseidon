@@ -1,3 +1,4 @@
+using tPoseidon.Core.Content;
 using System.Globalization;
 using tPoseidon.Core.ClientArt;
 using tPoseidon.Core.Common;
@@ -11,7 +12,10 @@ using tPoseidon.Hosting.GameMaster;
 
 namespace tPoseidon.Panel;
 
-public sealed record DropsData(GameCatalog Catalog, Func<int, IReadOnlyDictionary<int, double>?> DigChances, Func<int, IReadOnlyDictionary<int, double>> MonsterChances, ClientArtLibrary? Art);
+public sealed record DropsData(GameCatalog Catalog, Func<int, IReadOnlyDictionary<int, double>?> DigChances, Func<int, IReadOnlyDictionary<int, double>> MonsterChances, ClientArtLibrary? Art)
+{
+    public Func<int, int, int, IReadOnlyDictionary<int, double>>? OriginalOf { get; init; }
+}
 
 public sealed record DropRow(int Item, string Name, GmArt? Art, double? Original, ZoneDropRule? Rule)
 {
@@ -23,6 +27,8 @@ public sealed record DropWish(int Item, int Count, double Chance, bool EveryMap,
 public interface IDropsBackend
 {
     bool ServersRunning { get; }
+
+    string CatalogStamp => string.Empty;
 
     Task<DropsData> LoadAsync();
 
@@ -36,6 +42,8 @@ public sealed class DropsBackend(PanelHost host) : IDropsBackend
     private const int TriedKills = 40000;
 
     public bool ServersRunning => host.AnyServerRunning();
+
+    public string CatalogStamp => host.Settings is { } settings ? CatalogHub.Stamp(ServerClientData.LibConfigOrClient(settings), host.Paths.ServerData) : string.Empty;
 
     private string RulesPath => Path.Combine(host.Paths.ServerData, ZoneDrops.FileName);
 
@@ -56,7 +64,16 @@ public sealed class DropsBackend(PanelHost host) : IDropsBackend
         var roller = new MonsterDropRoller(SeasonalDropRules.ApplyToRows(rows, season), SeasonalDropRules.ApplyToTables(tables, season));
         var byId = monsters.GroupBy(monster => monster.Id).ToDictionary(group => group.Key, group => group.First());
         var known = new Dictionary<int, IReadOnlyDictionary<int, double>>();
-        return new DropsData(names, Dig, Kill, art);
+        var byIndex = new Dictionary<(int, int, int), IReadOnlyDictionary<int, double>>();
+        return new DropsData(names, Dig, Kill, art) { OriginalOf = Index };
+
+        IReadOnlyDictionary<int, double> Index(int monster, int dropIndex, int dropCount)
+        {
+            if (byIndex.TryGetValue((monster, dropIndex, dropCount), out var chances)) return chances;
+            chances = roller.Chances(dropIndex, dropCount, TriedKills, new Random(monster));
+            byIndex[(monster, dropIndex, dropCount)] = chances;
+            return chances;
+        }
 
         IReadOnlyDictionary<int, double>? Dig(int map)
         {
@@ -90,7 +107,13 @@ public sealed class DropsModel(IDropsBackend backend)
     private const string Between = " · ";
 
     private readonly IDropsBackend _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+    private readonly CatalogFollower _follower = new();
     private List<ZoneDropRule> _rules = [];
+    private bool _pinnedMonster;
+    private int _dropIndex;
+    private int _dropCount;
+    private string _pinnedName = string.Empty;
+    private int? _wantedMap;
 
     public event Action? Changed;
 
@@ -114,20 +137,40 @@ public sealed class DropsModel(IDropsBackend backend)
 
     public bool CanDig => Map is { } map && Data?.DigChances(map.Id) is not null;
 
+    public bool IsPinnedMonster => _pinnedMonster;
+
+    public string WhoName
+    {
+        get
+        {
+            if (Source == ZoneDropSource.Drilling) return Loc.T(Str.DropsDigging);
+            if (Monster == EveryMonster) return Loc.T(Str.DropsEveryMonster);
+            if (_pinnedMonster && _pinnedName.Length > 0) return _pinnedName;
+            return Data?.Catalog.Monsters.FirstOrDefault(monster => monster.Type == Monster)?.Name ?? Monster.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    public string WhereName => Map?.Name ?? (_pinnedMonster ? Loc.T(Str.DropsEveryMap) : string.Empty);
+
+    public bool NeedsMonster => !_pinnedMonster && Source == ZoneDropSource.Monsters && Monster == EveryMonster && _wantedMap is null;
+
     public void Show(DropsData data) => Data = data;
 
     public async Task LoadAsync()
     {
         try
         {
-            if (Data is null)
+            var stamp = _backend.CatalogStamp;
+            if (Data is null || !_follower.IsCurrent(stamp))
             {
                 Problem = string.Empty;
                 Data = await _backend.LoadAsync().ConfigureAwait(true);
+                _follower.Accept(stamp);
             }
 
             _rules = _backend.LoadRules().Rules.ToList();
-            ChooseMap(Map?.Id ?? Data.Catalog.Maps.FirstOrDefault(map => map.Monsters.Count > 0 && Data.DigChances(map.Id) is not null)?.Id ?? 0);
+            if (_pinnedMonster) Changed?.Invoke();
+            else ChooseMap(_wantedMap ?? Map?.Id ?? Data.Catalog.Maps.FirstOrDefault(map => map.Monsters.Count > 0 && Data.DigChances(map.Id) is not null)?.Id ?? 0);
         }
         catch (Exception ex) when (FashionBackend.IsFailure(ex) || ex is HostingException)
         {
@@ -146,9 +189,46 @@ public sealed class DropsModel(IDropsBackend backend)
 
     public GmArt? ItemArt(int item) => Data?.Catalog.Items.Find(item) is { } found ? GmPickers.Icon(found.Definition) : null;
 
+    public void ShowMonster(int monster, int dropIndex, int dropCount, string name)
+    {
+        if (_pinnedMonster && Monster == monster && _dropIndex == dropIndex && _dropCount == dropCount && _pinnedName == name) return;
+        var same = _pinnedMonster && Monster == monster;
+        _pinnedMonster = true;
+        _wantedMap = null;
+        Source = ZoneDropSource.Monsters;
+        Monster = monster;
+        _dropIndex = dropIndex;
+        _dropCount = dropCount;
+        _pinnedName = name ?? string.Empty;
+        if (!same)
+        {
+            Map = null;
+            Editing = null;
+            Status = string.Empty;
+        }
+
+        Changed?.Invoke();
+    }
+
+    public void ShowZone(int map)
+    {
+        _pinnedMonster = false;
+        _wantedMap = map;
+        if (Data is not null) ChooseMap(map);
+    }
+
+    public IReadOnlyList<CatalogMap> MapsOfMonster() => Data is { } data && _pinnedMonster ? data.Catalog.Maps.Where(map => map.Monsters.Contains((uint)Monster)).OrderBy(map => map.Name, StringComparer.CurrentCultureIgnoreCase).ToList() : [];
+
     public void ChooseMap(int id)
     {
         Map = Data?.Catalog.Maps.FirstOrDefault(map => map.Id == id);
+        if (_pinnedMonster)
+        {
+            Editing = null;
+            Changed?.Invoke();
+            return;
+        }
+
         Monster = EveryMonster;
         if (Source == ZoneDropSource.Drilling && !CanDig) Source = ZoneDropSource.Monsters;
         else if (Source == ZoneDropSource.Monsters && Map is { Monsters.Count: 0 } && CanDig) Source = ZoneDropSource.Drilling;
@@ -174,8 +254,9 @@ public sealed class DropsModel(IDropsBackend backend)
 
     public IReadOnlyList<DropRow> Rows()
     {
-        if (Data is not { } data || Map is not { } map) return [];
-        var originals = Source == ZoneDropSource.Drilling ? data.DigChances(map.Id) ?? new Dictionary<int, double>() : Monster == EveryMonster ? new Dictionary<int, double>() : data.MonsterChances(Monster);
+        if (Data is not { } data || (Map is null && !_pinnedMonster)) return [];
+        var originals = _pinnedMonster ? data.OriginalOf?.Invoke(Monster, _dropIndex, _dropCount) ?? data.MonsterChances(Monster)
+            : Source == ZoneDropSource.Drilling ? data.DigChances(Map!.Id) ?? new Dictionary<int, double>() : Monster == EveryMonster ? new Dictionary<int, double>() : data.MonsterChances(Monster);
         var covering = _rules.Where(Reaches).ToList();
         var rows = new List<DropRow>();
         foreach (var (item, chance) in originals.OrderByDescending(entry => entry.Value).ThenBy(entry => entry.Key))
@@ -199,12 +280,13 @@ public sealed class DropsModel(IDropsBackend backend)
     public bool Apply(DropWish wish)
     {
         ArgumentNullException.ThrowIfNull(wish);
-        if (Map is not { } map) return false;
+        if (Map is null && !_pinnedMonster) return false;
+        IReadOnlyList<int> maps = _pinnedMonster && Editing?.Rule is { } existing ? existing.Maps : wish.EveryMap || Map is null ? [] : [Map.Id];
         var rule = new ZoneDropRule
         {
             Source = Source,
             Monster = Source == ZoneDropSource.Monsters ? Monster : EveryMonster,
-            Maps = wish.EveryMap ? [] : [map.Id],
+            Maps = maps,
             Item = Editing?.Item ?? wish.Item,
             Count = Source == ZoneDropSource.Drilling ? 1 : wish.Count,
             Chance = wish.Chance,
@@ -269,7 +351,14 @@ public sealed class DropsModel(IDropsBackend backend)
         return !problem;
     }
 
+    public string ScopeText(ZoneDropRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        return rule.Maps.Count == 0 ? Loc.T(Str.DropsEveryMap) : string.Join(", ", rule.Maps.Select(id => Data?.Catalog.MapName(id) ?? id.ToString(CultureInfo.InvariantCulture)));
+    }
+
     private bool Reaches(ZoneDropRule rule) =>
+        _pinnedMonster ? rule.Source == ZoneDropSource.Monsters && rule.Monster == Monster :
         Map is { } map && rule.Source == Source && (rule.Maps.Count == 0 || rule.Maps.Contains(map.Id)) && (Source == ZoneDropSource.Drilling || rule.Monster == Monster || rule.Monster == EveryMonster);
 
     private DropRow Row(int item, double? original, ZoneDropRule? rule) => new(item, ItemName(item), ItemArt(item), original, rule);

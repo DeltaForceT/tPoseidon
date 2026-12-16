@@ -4,6 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using tPoseidon.LauncherKit;
 using tPoseidon.Ui;
 
 namespace tPoseidon.Launcher.Installer;
@@ -17,11 +18,14 @@ public sealed class SetupWindow : Window
     private readonly Banner _banner = new();
     private readonly Func<IProgress<double>, string> _run;
     private readonly Action? _afterAction;
+    private readonly NoticeAcceptance? _acceptance;
+    private readonly ClientNoticeView? _notice;
 
-    public SetupWindow(string title, byte[]? logo, byte[]? icon, string accent, string description, string folder, string actionLabel, Func<IProgress<double>, string> run, (string Label, Action Action)? after)
+    public SetupWindow(string title, byte[]? logo, byte[]? icon, string accent, string description, string folder, string actionLabel, Func<IProgress<double>, string> run, (string Label, Action Action)? after, NoticeAcceptance? acceptance = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         _run = run;
+        _acceptance = acceptance;
         Title = title;
         Width = 480;
         SizeToContent = SizeToContent.Height;
@@ -91,6 +95,14 @@ public sealed class SetupWindow : Window
         var body = new StackPanel { Margin = new Thickness(24, 20), Spacing = 12 };
         body.Children.Add(head);
         body.Children.Add(new TextBlock { Text = description, Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap });
+        if (acceptance is { IsCurrent: false })
+        {
+            _notice = new ClientNoticeView(150, 100);
+            _notice.AcceptedChanged += () => _action.IsEnabled = _notice.Accepted;
+            _action.IsEnabled = false;
+            body.Children.Insert(2, _notice);
+        }
+
         body.Children.Add(Tokens.Caption(folder));
         body.Children.Add(_progress);
         body.Children.Add(_banner);
@@ -98,9 +110,11 @@ public sealed class SetupWindow : Window
         Content = body;
     }
 
-    internal Button ActionButton => _action;
+    public Button ActionButton => _action;
 
-    internal Banner Result => _banner;
+    public Banner Result => _banner;
+
+    public ClientNoticeView? Notice => _notice;
 
     public static SetupWindow Failure(string message)
     {
@@ -112,6 +126,17 @@ public sealed class SetupWindow : Window
 
     private void Start()
     {
+        if (_notice is not null)
+        {
+            if (!_notice.Accepted)
+            {
+                return;
+            }
+
+            _acceptance?.Accept();
+            _notice.IsVisible = false;
+        }
+
         _action.IsEnabled = false;
         _close.IsEnabled = false;
         _progress.IsVisible = true;

@@ -152,14 +152,9 @@ public class GameWindow : Window
         _close.Clicked += Close;
         _minimize.Clicked += () => WindowState = WindowState.Minimized;
         _maximize.Clicked += ToggleMaximize;
-        ScalingChanged += (_, _) => ApplyTextMode();
-        Opened += (_, _) =>
-        {
-            ApplyTextMode();
-            Sync();
-        };
+        Opened += (_, _) => Sync();
         LocBinding.Attach(this);
-        ApplyTextMode();
+        RenderOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -195,11 +190,6 @@ public class GameWindow : Window
     public Control TitleBar => _bar;
 
     public IReadOnlyList<Control> Grips => _grips;
-
-    public static bool CrispText(double renderScaling) => renderScaling <= 1.0;
-
-    public void ApplyTextMode() =>
-        RenderOptions.SetTextRenderingMode(this, CrispText(RenderScaling) ? TextRenderingMode.Alias : TextRenderingMode.Antialias);
 
     public void ToggleMaximize()
     {

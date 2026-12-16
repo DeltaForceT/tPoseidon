@@ -6,7 +6,7 @@ namespace tPoseidon.Hosting;
 
 public sealed record ClientCheck(bool Ok, string Executable, IReadOnlyList<string> Problems, IReadOnlyList<string>? MissingData = null);
 
-public sealed record ClientFileCopy(string Source, string Target);
+public sealed record ClientFileCopy(string Source, string Target, bool ReplaceWithBackup = false);
 
 public sealed record ClientLaunchPlan(string Service, string LibConfig, IReadOnlyList<ClientFileCopy> Copies, string Explanation);
 
@@ -34,9 +34,19 @@ public static class ClientFolder
         ("libconfig.idx", "libconfig_eng.idx"),
     };
 
-    public static ClientLaunchPlan Plan(string clientFolder, string configuredService)
+    public static ClientLaunchPlan Plan(string clientFolder, string configuredService, ClientLanguage? language = null)
     {
         var data = DataFolder(clientFolder);
+        if (language is not null && IsCountryMode(language))
+        {
+            return CountryPlan(data, language);
+        }
+
+        if (language is not null)
+        {
+            configuredService = language.ServiceWord;
+        }
+
         var english = ClientFiles.Locate(Path.Combine(data, "libconfig_eng.dat"));
         var korean = ClientFiles.Locate(Path.Combine(data, "libconfig.dat"));
         var automatic = string.IsNullOrWhiteSpace(configuredService) || string.Equals(configuredService, AutomaticService, StringComparison.OrdinalIgnoreCase);
@@ -54,7 +64,28 @@ public static class ClientFolder
     public static ClientLaunchPlan Plan(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return Plan(settings.ClientFolder, settings.Launch.ServiceName);
+        var language = ActiveLanguage(settings);
+        var plan = Plan(settings.ClientFolder, settings.Launch.EffectiveService, language);
+        if (language is null)
+        {
+            return plan;
+        }
+
+        return plan with { Explanation = plan.Explanation + " " + DescribeLanguage(settings) };
+    }
+
+    public static ClientLanguage? ActiveLanguage(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ClientLanguage.Find(settings.Launch.ClientLanguage);
+    }
+
+    public static string DescribeLanguage(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return ActiveLanguage(settings) is { } language
+            ? Loc.F(HostStr.HostClientFolderClientLanguageCodePage, language.EnglishName, language.CodePage.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            : Loc.F(HostStr.HostClientFolderClientLanguageNotSet, ClientText.KoreanCodePage.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     public static ClientLaunchPlan Prepare(HostSettings settings)
@@ -73,6 +104,18 @@ public static class ClientFolder
         ArgumentNullException.ThrowIfNull(copy);
         try
         {
+            if (copy.ReplaceWithBackup && File.Exists(copy.Target))
+            {
+                var backup = copy.Target + ClientAddressPatch.BackupSuffix;
+                if (!File.Exists(backup))
+                {
+                    File.Copy(copy.Target, backup, overwrite: false);
+                }
+
+                File.Copy(copy.Source, copy.Target, overwrite: true);
+                return;
+            }
+
             File.Copy(copy.Source, copy.Target, overwrite: false);
         }
         catch (IOException ex)
@@ -83,6 +126,73 @@ public static class ClientFolder
         {
             throw new PlayFailure(PlayFailureReason.ClientNotWritable, Loc.F(HostStr.HostClientFolderCouldNotCreate, copy.Target, ex.Message), Loc.T(HostStr.HostClientFolderMoveTheClientToA), ex);
         }
+    }
+
+    public static bool IsCountryMode(ClientLanguage language)
+    {
+        ArgumentNullException.ThrowIfNull(language);
+        return !string.Equals(language.ServiceWord, EnglishService, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(language.ServiceWord, KoreanService, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static (string Target, string? Source)[] CountryFiles(ClientLanguage language)
+    {
+        var files = new List<(string Target, string? Source)>
+        {
+            (language.TextFile, "libconfig.dat"),
+            (language.IndexFile, "libconfig.idx"),
+        };
+        if (language.Font is not null)
+        {
+            files.Add((language.Font, null));
+        }
+
+        return [.. files];
+    }
+
+    private static ClientLaunchPlan CountryPlan(string data, ClientLanguage language)
+    {
+        var copies = new List<ClientFileCopy>();
+        foreach (var (target, source) in CountryFiles(language))
+        {
+            var existing = ClientFiles.Locate(Path.Combine(data, target));
+            if (source is null)
+            {
+                var font = ClientFonts.Locate(target);
+                if (font is not null && (existing is null || !SameContent(font, existing)))
+                {
+                    copies.Add(new ClientFileCopy(font, existing ?? Path.Combine(data, target), existing is not null));
+                }
+
+                continue;
+            }
+
+            if (existing is not null)
+            {
+                continue;
+            }
+
+            var found = ClientFiles.Locate(Path.Combine(data, source));
+            if (found is not null)
+            {
+                copies.Add(new ClientFileCopy(found, Path.Combine(data, target)));
+            }
+        }
+
+        var text = ClientFiles.Locate(Path.Combine(data, language.TextFile))
+            ?? copies.FirstOrDefault(copy => string.Equals(Path.GetFileName(copy.Target), language.TextFile, StringComparison.OrdinalIgnoreCase))?.Source
+            ?? Path.Combine(data, language.TextFile);
+        var origin = ClientFiles.Locate(Path.Combine(data, language.TextFile));
+        var copied = origin is null ? Loc.F(HostStr.HostClientFolderMadeAsACopyOf, language.TextFile) : "";
+        var explanation = Loc.F(HostStr.HostClientFolderClientModeTheClientAnd, language.EnglishName, Loc.T(HostStr.HostClientFolderSetInThePanel), language.TextFile, copied);
+        return new ClientLaunchPlan(language.ServiceWord, text, copies, explanation);
+    }
+
+    private static bool SameContent(string first, string second)
+    {
+        var left = new FileInfo(first);
+        var right = new FileInfo(second);
+        return left.Length == right.Length && File.ReadAllBytes(first).AsSpan().SequenceEqual(File.ReadAllBytes(second));
     }
 
     private static List<ClientFileCopy> MissingFiles(string data, (string Target, string Source)[] files)
@@ -103,6 +213,41 @@ public static class ClientFolder
         }
 
         return copies;
+    }
+
+    public static ClientLanguage? LanguageOfService(string clientFolder, string? service)
+    {
+        if (!string.IsNullOrWhiteSpace(service) && !string.Equals(service, AutomaticService, StringComparison.OrdinalIgnoreCase))
+        {
+            return ClientLanguage.All.FirstOrDefault(language => string.Equals(language.ServiceWord, service.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        return DetectLanguage(clientFolder);
+    }
+
+    public static ClientLanguage? DetectLanguage(string clientFolder)
+    {
+        if (string.IsNullOrWhiteSpace(clientFolder) || !Directory.Exists(clientFolder))
+        {
+            return null;
+        }
+
+        var data = DataFolder(clientFolder);
+        var english = ClientFiles.Locate(Path.Combine(data, "libconfig_eng.dat"));
+        var korean = ClientFiles.Locate(Path.Combine(data, "libconfig.dat"));
+        if (english is null && korean is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return string.Equals(DetectService(english, korean), EnglishService, StringComparison.Ordinal) ? ClientLanguage.English : ClientLanguage.Korean;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null;
+        }
     }
 
     private static string DetectService(string? english, string? korean)
@@ -145,7 +290,7 @@ public static class ClientFolder
     public static string Service(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return ServiceFor(settings.ClientFolder, settings.Launch.ServiceName);
+        return Plan(settings).Service;
     }
 
     public static string ServiceFor(string clientFolder, string configuredService) =>
@@ -170,7 +315,13 @@ public static class ClientFolder
         return false;
     }
 
-    public static ClientCheck Check(string clientFolder)
+    public static ClientCheck Check(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return Check(settings.ClientFolder, ClientLanguage.Find(settings.Launch.ClientLanguage));
+    }
+
+    public static ClientCheck Check(string clientFolder, ClientLanguage? language = null)
     {
         var problems = new List<string>();
         var missing = new List<string>();
@@ -194,9 +345,25 @@ public static class ClientFolder
         }
         else
         {
-            foreach (var (target, source) in EnglishModeFiles)
+            var required = language is not null && IsCountryMode(language)
+                ? CountryFiles(language)
+                : EnglishModeFiles.Select(file => (file.Target, (string?)file.Source)).ToArray();
+            foreach (var (target, source) in required)
             {
-                if (ClientFiles.Locate(Path.Combine(data, target)) is null && ClientFiles.Locate(Path.Combine(data, source)) is null)
+                if (ClientFiles.Locate(Path.Combine(data, target)) is not null)
+                {
+                    continue;
+                }
+
+                if (source is null)
+                {
+                    if (ClientFonts.Locate(target) is null)
+                    {
+                        problems.Add(Loc.F(HostStr.HostClientFolderNoFont, target));
+                        missing.Add($"data/{target}");
+                    }
+                }
+                else if (ClientFiles.Locate(Path.Combine(data, source)) is null)
                 {
                     problems.Add(Loc.F(HostStr.HostClientFolderNoDataOrData, target, source));
                     missing.Add(Loc.F(HostStr.HostClientFolderDataOrData, target, source));
@@ -215,7 +382,7 @@ public static class ClientFolder
     public static void EnsureUsable(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var check = Check(settings.ClientFolder);
+        var check = Check(settings);
         if (!check.Ok)
         {
             throw new HostingException(Loc.F(HostStr.HostClientFolderTheClientFolderIsNot, settings.ClientFolder, string.Join("; ", check.Problems)));

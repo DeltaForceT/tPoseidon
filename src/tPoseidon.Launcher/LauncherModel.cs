@@ -88,6 +88,7 @@ public sealed class LauncherModel
         }
 
         ClientCheck = CheckClient(_settings.ClientFolder);
+        ClientIntegrity = CheckIntegrity(_settings.ClientFolder, ClientCheck);
         if (_branding is null && SelectedServer is null && _settings.Servers.Count > 0)
         {
             _settings.SelectedServer = _settings.Servers[0].Address;
@@ -99,6 +100,8 @@ public sealed class LauncherModel
     public string ClientFolderPath => _settings.ClientFolder;
 
     public ClientCheck ClientCheck { get; private set; }
+
+    public ClientIntegrityResult? ClientIntegrity { get; private set; }
 
     public bool Locked => _branding is not null;
 
@@ -167,6 +170,7 @@ public sealed class LauncherModel
         var trimmed = (folder ?? "").Trim().Trim('"');
         _settings.ClientFolder = Normalized(trimmed);
         ClientCheck = CheckClient(_settings.ClientFolder);
+        ClientIntegrity = CheckIntegrity(_settings.ClientFolder, ClientCheck);
         ForgetSession();
         Notice = null;
         Save();
@@ -979,6 +983,9 @@ public sealed class LauncherModel
         ProgressFraction = 0;
         ProgressText = "";
     }
+
+    private ClientIntegrityResult? CheckIntegrity(string folder, ClientCheck check) =>
+        check.Ok && _branding is null ? tPoseidon.Hosting.ClientIntegrity.Check(folder) : null;
 
     private static ClientCheck CheckClient(string folder) =>
         folder.Length == 0 ? new ClientCheck(false, "", []) : ClientFolder.Check(folder);

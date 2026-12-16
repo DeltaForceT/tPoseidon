@@ -10,8 +10,10 @@ public static class PanelGuides
 {
     public const string QuestKey = "quest";
     public const string DrawKey = "fashion-draw";
+    public const string ShopsKey = "shops";
+    public const string MyShopKey = "my-shop";
 
-    public static IReadOnlyList<string> Keys { get; } = [PanelPages.ToolsMapEditor, PanelPages.ToolsShops, PanelPages.ToolsMyShop, PanelPages.ToolsFashion, PanelPages.ToolsDrops, PanelPages.ToolsEvents, PanelPages.ToolsContent, QuestKey, DrawKey];
+    public static IReadOnlyList<string> Keys { get; } = [PanelPages.ToolsMapEditor, ShopsKey, MyShopKey, PanelPages.ToolsFashion, PanelPages.ToolsEvents, PanelPages.ToolsContent, QuestKey, DrawKey];
 
     public static Guide? Of(GameWindow window)
     {
@@ -24,12 +26,10 @@ public static class PanelGuides
         ArgumentNullException.ThrowIfNull(window);
         if (Of(window) is { } existing) return existing;
         var page = window.BuiltPage(tool);
+        if ((page is LifecycleHost { Inner: GameDataPage data })) return AttachGameData(window, data, preferences);
         IReadOnlyList<GuideStep>? steps = (page is LifecycleHost host ? host.Inner : page) switch
         {
-            ShopsSellersPage shops => Shops(shops),
-            MyShopPage shop => MyShop(shop),
             FashionPage fashion => Fashion(fashion),
-            DropsPage drops => Drops(drops),
             EventsPage events => Events(events),
             ContentPacksPage packs => Packs(packs),
             _ => null,
@@ -37,18 +37,6 @@ public static class PanelGuides
         if (steps is null) return null;
         if ((page as LifecycleHost)?.Inner is FashionPage drawn) drawn.DrawingOpened += opened => opened.Opened += (_, _) => Offer(new Guide(opened, DrawKey, () => Loc.T(Str.DrawGuideName), Drawing(opened), preferences));
         var guide = new Guide(window, tool, () => PanelPages.Find(PanelGroup.Tools, tool).Title, steps, preferences);
-        if (page is LifecycleHost { Inner: DropsPage { Model.Data: null } reading })
-        {
-            void WhenRead() => Dispatcher.UIThread.Post(() =>
-            {
-                if (reading.Model.Data is null) return;
-                reading.Model.Changed -= WhenRead;
-                if (!guide.Running) guide.OfferOnce();
-            });
-            reading.Model.Changed += WhenRead;
-            return guide;
-        }
-
         if (page is LifecycleHost { Inner: EventsPage { Model.Data: null } planning })
         {
             void WhenPlanned() => Dispatcher.UIThread.Post(() =>
@@ -74,6 +62,26 @@ public static class PanelGuides
         }
 
         return Offer(guide);
+    }
+
+    private static Guide AttachGameData(GroupWindow window, GameDataPage data, PanelPreferences preferences)
+    {
+        var guide = new Guide(window, string.Empty, () => string.Empty, [], preferences);
+        window.HelpButton.IsVisible = false;
+        void Show(string section)
+        {
+            var (key, name, steps) = section switch
+            {
+                GameDataModel.ShopsKey when data.Shops is { } shops => (ShopsKey, Str.PanelPagesShops, Shops(shops)),
+                GameDataModel.MyShopKey when data.MyShop is { } shop => (MyShopKey, Str.PanelPagesMyShop, MyShop(shop)),
+                _ => (string.Empty, Str.PanelPagesShops, []),
+            };
+            guide.Use(key, () => Loc.T(name), steps);
+            Offer(guide);
+        }
+
+        data.SectionShown += Show;
+        return guide;
     }
 
     public static async Task<Guide?> AttachAsync(MapEditorWindow window, PanelPreferences preferences)
@@ -147,14 +155,6 @@ public static class PanelGuides
         new(Str.GuideDraw5Title, Str.GuideDraw5Text, () => window.PartsButton, To: () => window.EmptyButton),
         new(Str.GuideDraw6Title, Str.GuideDraw6Text, () => window.Stage),
         new(Str.GuideDraw7Title, Str.GuideDraw7Text, () => window.DiscardButton, To: () => window.DoneButton),
-    ];
-
-    private static GuideStep[] Drops(DropsPage page) =>
-    [
-        new(Str.GuideDrops1Title, Str.GuideDrops1Text, () => page.MapSection),
-        new(Str.GuideDrops2Title, Str.GuideDrops2Text, () => page.WhoSection),
-        new(Str.GuideDrops3Title, Str.GuideDrops3Text, () => page.RowsSection),
-        new(Str.GuideDrops4Title, Str.GuideDrops4Text, () => page.FormSection),
     ];
 
     private static GuideStep[] Events(EventsPage page) =>

@@ -1,5 +1,6 @@
 using System.Text;
 using tPoseidon.Core.Data;
+using tPoseidon.Core.Game.CardBattle;
 using tPoseidon.Core.Game.Ranking;
 
 namespace tPoseidon.Core.Net.Social;
@@ -11,9 +12,11 @@ public sealed class RankService
 
     private readonly IRankingStore _store;
     private readonly Encoding _text;
+    private readonly CardBattlePoints _points;
 
-    public RankService(IRankingStore store, Encoding text)
+    public RankService(IRankingStore store, Encoding text, CardBattlePoints? points = null)
     {
+        _points = points ?? CardBattlePoints.Default;
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _text = text ?? throw new ArgumentNullException(nameof(text));
     }
@@ -46,7 +49,7 @@ public sealed class RankService
             case RankingRules.CardBattleRank when payload.Length >= 2:
                 var cardKind = r.ReadByte();
                 var cardRows = RankingRules.CardBattleRankingType(cardKind) is { } cardType
-                    ? _store.Top(cardType, RankingRules.CardBattleMonster)
+                    ? RankingRules.CardBattleListed(cardKind, _store.Top(cardType, RankingRules.CardBattleMonster))
                     : Array.Empty<RankingRow>();
                 var c = new PacketWriter(4 + cardRows.Count * 32);
                 c.WriteByte(RankingRules.CardBattleRank);
@@ -54,10 +57,10 @@ public sealed class RankService
                 c.WriteByte((byte)cardRows.Count);
                 foreach (var row in cardRows)
                 {
-                    c.WriteUInt16((ushort)row.RankingOrder);
+                    c.WriteUInt16((ushort)row.CharType);
                     c.WriteNulTerminated(row.CharName, _text);
-                    c.WriteByte((byte)row.CharType);
-                    c.WriteUInt16((ushort)row.Value1);
+                    c.WriteByte((byte)_points.Grade(row.Value1));
+                    c.WriteUInt16((ushort)RankingRules.CardBattleValue(cardKind, row));
                 }
                 return c.ToArray();
             default:

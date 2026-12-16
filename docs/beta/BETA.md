@@ -43,7 +43,7 @@ For now, expect:
 - a few systems that still need testing ([SYSTEMS.md](SYSTEMS.md) says which);
 - text, positions or timings that don't quite match the original yet;
 - Windows and Linux x64 packages; there is no macOS package yet, because I have not been able to test it;
-- if the client closes right after Play or shows `?????` for names, check **Client language** in the panel (the arrow beside **Play**, or **Settings**, **Game client**) and the panel log line that starts with "Client mode": it says which of `data/libconfig.dat` and `data/libconfig_eng.dat` the client and the servers use. From 0.75 you only need one of the two files.
+- if the client closes right after Play or shows `?????` for names, check **Client language** in the panel (the arrow beside **Play**, or **Tools**, **Translation studio**) and the panel log line that starts with "Client mode": it says which of `data/libconfig.dat` and `data/libconfig_eng.dat` the client and the servers use. From 0.75 you only need one of the two files.
 
 ## How fixes reach you
 

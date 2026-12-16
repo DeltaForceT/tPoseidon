@@ -1,0 +1,13 @@
+[
+ { "id": "profile.caption.width", "original": 60, "min": 16, "max": 400, "sites": [
+   { "va": "0x00B025E2", "pattern": "B9 ?? ?? ?? ??" },
+   { "va": "0x00B5D8A5", "pattern": "B9 ?? ?? ?? ??" },
+   { "va": "0x00B03A22", "pattern": "B9 ?? ?? ?? ??" },
+   { "va": "0x00B04945", "pattern": "B9 ?? ?? ?? ??" },
+   { "va": "0x00B08B9E", "pattern": "B8 ?? ?? ?? ??" },
+   { "va": "0x00B08CE9", "pattern": "B8 ?? ?? ?? ??" } ] },
+ { "id": "myshop.label.width", "original": 50, "min": 16, "max": 120, "sites": [
+   { "va": "0x00A1635C", "pattern": "B8 ?? ?? ?? ??" },
+   { "va": "0x00A16411", "pattern": "83 C2 ??", "add": 10 },
+   { "va": "0x00A1642A", "pattern": "B9 ?? ?? ?? ??", "mul": -1, "add": 150 } ] }
+]

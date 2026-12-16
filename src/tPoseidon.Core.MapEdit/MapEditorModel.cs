@@ -63,6 +63,14 @@ public sealed class MapEditorModel
 
     public event Action? MapsChanged;
 
+    public void RefreshCatalog()
+    {
+        _library[LibraryKind.Npcs] = LibraryCatalog.FromCharacters(LibraryKind.Npcs, _source.Npcs);
+        _library[LibraryKind.Spawns] = LibraryCatalog.FromCharacters(LibraryKind.Spawns, _source.Monsters);
+        MapsChanged?.Invoke();
+        LibraryChanged?.Invoke();
+    }
+
     public event Action? SelectionChanged;
 
     public event Action? StatusChanged;
@@ -857,7 +865,12 @@ public sealed class MapEditorModel
     private void Apply(PackSaveResult result)
     {
         LastSave = result;
-        if (result.Accepted) NewMapPending = false;
+        if (result.Accepted)
+        {
+            NewMapPending = false;
+            CatalogHub.Notify(CatalogSources.MapEditor);
+        }
+
         Problems = result.Problems.Where(problem => problem.ObjectKey is not null).GroupBy(problem => problem.ObjectKey!).ToDictionary(group => group.Key, group => string.Join(" ", group.Select(problem => problem.Text)));
         GeneralProblems = result.Problems.Where(problem => problem.ObjectKey is null).ToList();
         Scene = BuildScene();

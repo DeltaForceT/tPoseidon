@@ -37,6 +37,8 @@ public interface IFashionBackend
 
     bool ServersRunning { get; }
 
+    string CatalogStamp => string.Empty;
+
     Task<FashionData> LoadAsync();
 
     Task<IReadOnlyList<FashionCharacter>> CharactersAsync();
@@ -80,15 +82,18 @@ public sealed class FashionBackend : IFashionBackend, IDisposable
 
     public bool ServersRunning => _host.AnyServerRunning();
 
+    public string CatalogStamp => _packs.CatalogStamp();
+
     public async Task<FashionData> LoadAsync()
     {
         var client = _host.Settings?.ClientFolder;
         if (string.IsNullOrWhiteSpace(client) || !Directory.Exists(client)) throw new HostingException(Loc.T(Str.FashionNoClient));
         var data = await _packs.LoadBaseAsync().ConfigureAwait(false);
+        var full = await _packs.LoadFullAsync().ConfigureAwait(false);
         return await Task.Run(() =>
         {
             var folder = new ContentPackFolder(_packs.PackFolder, new PackRemovalGuard(_packs.HolderLookup()), () => data);
-            var store = new FashionStore(folder, data, FashionWardrobe.Read(data), name => PatchedClient.Locate(ClientFiles.Combine(client, name)) is { } path ? File.ReadAllBytes(path) : null, _packs.Options);
+            var store = new FashionStore(folder, data, FashionWardrobe.Read(full), name => PatchedClient.Locate(ClientFiles.Combine(client, name)) is { } path ? File.ReadAllBytes(path) : null, _packs.Options);
             var renderer = new OutfitRenderer(client, message => LogHub.Post(LogHub.PanelSource, LogLevel.Warn, message));
             return new FashionData(store, renderer, ClientArt.For(client), SpeciesNames(data));
         }).ConfigureAwait(false);

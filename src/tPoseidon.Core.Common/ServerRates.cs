@@ -79,7 +79,19 @@ public sealed class ServerRates
         public bool RosemaryExchange { get; init; } = true;
     }
 
+    public sealed class ChancesSection
+    {
+        public const double None = 1.0;
+
+        public double Compound { get; init; } = None;
+        public double Maturing { get; init; } = None;
+        public double Refine { get; init; } = None;
+        public double Spot { get; init; } = None;
+    }
+
     public GlobalSection Global { get; init; } = new();
+    [JsonIgnore]
+    public ChancesSection Chances { get; init; } = new();
     public ExpHelperSection ExpHelper { get; init; } = new();
     public CapsSection Caps { get; init; } = new();
     public CombatSection Combat { get; init; } = new();
@@ -98,8 +110,20 @@ public sealed class ServerRates
             Combat = Combat,
             Cadence = Cadence,
             Features = Features,
+            Chances = new ChancesSection { Compound = Chances.Compound * boost.Compound, Maturing = Chances.Maturing * boost.Maturing, Refine = Chances.Refine * boost.Refine, Spot = Chances.Spot * boost.Spot },
         };
     }
+
+    public int ScaleCompoundPercent(int percent) => percent <= 0 || Chances.Compound == ChancesSection.None ? percent : (int)Math.Min(CompoundPercentCeiling, Math.Round(percent * Chances.Compound, MidpointRounding.AwayFromZero));
+
+    public int ScaleMaturingChance(int chance) => chance <= 0 || Chances.Maturing == ChancesSection.None ? chance : (int)Math.Min(int.MaxValue, Math.Round(chance * Chances.Maturing, MidpointRounding.AwayFromZero));
+
+    public float ScaleRefineChance(float chance) => chance <= 0 || Chances.Refine == ChancesSection.None ? chance : (float)Math.Min(RefineChanceCeiling, chance * Chances.Refine);
+
+    public double ScaleSpotChance(double chance) => chance <= 0 || Chances.Spot == ChancesSection.None ? chance : Math.Min(1.0, chance * Chances.Spot);
+
+    public const int CompoundPercentCeiling = 100;
+    public const double RefineChanceCeiling = 10000;
 
     public double ExpBonus(bool member) => (member ? ExpHelper.ExpPcRoom : 0.0) + ExpHelper.ExpEvent;
 

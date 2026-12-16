@@ -60,13 +60,13 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = Open(desktop.Args ?? []);
+            desktop.MainWindow = Open(desktop.Args ?? [], desktop);
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static Window Open(string[] args)
+    private static Window Open(string[] args, IClassicDesktopStyleApplicationLifetime desktop)
     {
         Branding? branding;
         try
@@ -79,6 +79,22 @@ public sealed class App : Application
         }
 
         var path = LauncherSettings.PathFor(branding);
+        var acceptance = NoticeAcceptance.ForSettingsFolder(branding?.SettingsFolderName);
+        if (!acceptance.IsCurrent)
+        {
+            return new ClientNoticeWindow(acceptance, () =>
+            {
+                var main = Build(args, branding, path);
+                desktop.MainWindow = main;
+                main.Show();
+            });
+        }
+
+        return Build(args, branding, path);
+    }
+
+    private static LauncherWindow Build(string[] args, Branding? branding, string path)
+    {
         var settings = LauncherSettings.Load(path, out var problem);
         IClientSetupStore? setup = OperatingSystem.IsWindows() ? new RegistryClientSetupStore() : null;
         var updater = new ClientUpdater(HttpUpdateSource.Create(), TimeSpan.FromSeconds(2));

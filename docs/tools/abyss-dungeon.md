@@ -21,7 +21,7 @@ The server log shows whether it worked:
 
 Without the option or without `libconfig_ext.dat` nothing changes.
 
-When the client's `libconfig` changes (another client folder, a game data restore), tPoseidon refreshes `server-data\client-data` and `libconfig_ext.dat` is removed with the old copy. Put it back and restart the game servers. A later version copies it along by itself.
+When the client's `libconfig` changes (another client folder, a game data restore, another client language), tPoseidon refreshes `server-data\client-data` but keeps `libconfig_ext.dat`: it only replaces the files it copied itself. If `libconfig_ext.dat` is also in the client's `data` folder next to the `libconfig`, tPoseidon copies it along by itself; a file you placed in `server-data\client-data` is never overwritten. Restart the game servers after a change.
 
 ## What is in it
 

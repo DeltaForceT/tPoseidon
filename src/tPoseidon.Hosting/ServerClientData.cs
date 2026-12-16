@@ -1,5 +1,6 @@
 using System.Globalization;
 using tPoseidon.Core.Common;
+using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Hosting;
 
@@ -7,8 +8,15 @@ public static class ServerClientData
 {
     public const string FolderName = "client-data";
     public const string StampFile = "source.txt";
+    public const string TranslatorStateFolder = ".tposeidon-translator";
+    public const string TranslatorStateFile = "state.json";
 
-    private static readonly string[] LibConfigNames = ["libconfig.dat", "libconfig_eng.dat"];
+    private static readonly string[] LibConfigNames = ClientLanguage.All.Select(language => language.TextFile).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static readonly HashSet<string> OwnedNames = ClientLanguage.All
+        .SelectMany(language => new[] { language.TextFile, language.IndexFile })
+        .SelectMany(name => new[] { name, name + ClientAddressPatch.BackupSuffix })
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public static string Folder(InstallPaths paths)
     {
@@ -45,22 +53,33 @@ public static class ServerClientData
         var folder = Folder(paths);
         Directory.CreateDirectory(folder);
         var stampPath = Path.Combine(folder, StampFile);
-        if (File.Exists(target) && File.Exists(stampPath) && string.Equals(File.ReadAllText(stampPath), Stamp(source), StringComparison.Ordinal))
+        var stamp = Stamp(source);
+        var created = ReadCreated(stampPath);
+        if (File.Exists(target) && string.Equals(ReadStamp(stampPath), stamp, StringComparison.Ordinal))
         {
+            if (CopyExtension(source, folder, created))
+            {
+                WriteStamp(stampPath, stamp, created);
+            }
+
             return target;
         }
 
-        foreach (var stale in Directory.EnumerateFiles(folder).Where(file => !string.Equals(Path.GetFileName(file), StampFile, StringComparison.OrdinalIgnoreCase)))
+        foreach (var stale in Directory.EnumerateFiles(folder).Where(file => IsOwned(Path.GetFileName(file), created)))
         {
             File.Delete(stale);
         }
 
+        created.Clear();
         foreach (var file in Companions(source))
         {
-            File.Copy(PatchedClient.Original(file) ?? file, Path.Combine(folder, Path.GetFileName(file)), overwrite: true);
+            var name = Path.GetFileName(file);
+            File.Copy(PatchedClient.Original(file) ?? file, Path.Combine(folder, name), overwrite: true);
+            created.Add(name);
         }
 
-        File.WriteAllText(stampPath, Stamp(source));
+        CopyExtension(source, folder, created);
+        WriteStamp(stampPath, stamp, created);
         return target;
     }
 
@@ -85,6 +104,45 @@ public static class ServerClientData
             .Where(ShadowSanctuaryClientData.CanRestore);
     }
 
+    private static bool IsOwned(string name, HashSet<string> created) =>
+        !string.Equals(name, StampFile, StringComparison.OrdinalIgnoreCase)
+        && (created.Contains(name) || OwnedNames.Contains(name));
+
+    private static bool CopyExtension(string libconfig, string folder, HashSet<string> created)
+    {
+        var client = new FileInfo(Path.Combine(Path.GetDirectoryName(libconfig) ?? "", LibConfigExtFile.FileName));
+        if (!client.Exists)
+        {
+            return false;
+        }
+
+        var copy = new FileInfo(Path.Combine(folder, LibConfigExtFile.FileName));
+        if (copy.Exists && !created.Contains(copy.Name))
+        {
+            return false;
+        }
+
+        if (copy.Exists && copy.Length == client.Length && copy.LastWriteTimeUtc == client.LastWriteTimeUtc)
+        {
+            return false;
+        }
+
+        File.Copy(client.FullName, copy.FullName, overwrite: true);
+        created.Add(copy.Name);
+        return true;
+    }
+
+    private static string? ReadStamp(string stampPath) =>
+        File.Exists(stampPath) ? File.ReadLines(stampPath).FirstOrDefault() : null;
+
+    private static HashSet<string> ReadCreated(string stampPath) =>
+        File.Exists(stampPath)
+            ? File.ReadLines(stampPath).Skip(1).Select(line => Path.GetFileName(line.Trim())).Where(name => name.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    private static void WriteStamp(string stampPath, string stamp, IEnumerable<string> created) =>
+        File.WriteAllLines(stampPath, new[] { stamp }.Concat(created.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)));
+
     private static IEnumerable<string> Companions(string libconfig)
     {
         var index = ShadowSanctuaryClientData.IndexPath(libconfig);
@@ -101,6 +159,17 @@ public static class ServerClientData
     {
         var backup = libconfig + ClientAddressPatch.BackupSuffix;
         var origin = new FileInfo(File.Exists(backup) ? backup : PatchedClient.Original(libconfig) ?? libconfig);
-        return string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(libconfig)}|{origin.Length}|{origin.LastWriteTimeUtc.Ticks}");
+        var stamp = string.Create(CultureInfo.InvariantCulture, $"{Path.GetFileName(libconfig)}|{origin.Length}|{origin.LastWriteTimeUtc.Ticks}");
+        var translation = TranslatorState(libconfig);
+        return translation is { Exists: true }
+            ? stamp + string.Create(CultureInfo.InvariantCulture, $"|{translation.Length}|{translation.LastWriteTimeUtc.Ticks}")
+            : stamp;
+    }
+
+    private static FileInfo? TranslatorState(string libconfig)
+    {
+        var data = Path.GetDirectoryName(Path.GetFullPath(libconfig));
+        var client = data is null ? null : Path.GetDirectoryName(data);
+        return client is null ? null : new FileInfo(Path.Combine(client, TranslatorStateFolder, TranslatorStateFile));
     }
 }

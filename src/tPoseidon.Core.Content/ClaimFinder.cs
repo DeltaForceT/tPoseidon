@@ -10,10 +10,13 @@ public static class ClaimFinder
 
     private static readonly string[] MonsterTables = ["MonsterParamEx2", "CharacterInfo"];
 
+    private static readonly string[] CompoundTables = ["Compound_Potion", "Compound_Rare", "Compound_Throw"];
+
     public static IReadOnlyList<string> Group(string table)
     {
         if (ContentIds.ItemTables.Contains(table, StringComparer.Ordinal)) return ContentIds.ItemTables;
         if (MonsterTables.Contains(table, StringComparer.Ordinal)) return MonsterTables;
+        if (CompoundTables.Contains(table, StringComparer.Ordinal)) return CompoundTables;
         return [table];
     }
 

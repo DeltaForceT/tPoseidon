@@ -9,6 +9,8 @@ using SessionOpenPacket = tPoseidon.Kr2014.Wire.SessionOpenPacket;
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.LoginPort;
 const string LogTag = "[login]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 Console.WriteLine($"{LogTag} {ServerEndpointConfig.Summary()}");
 
 Console.WriteLine($"{LogTag} reply-bundle encoder ready (4 typed frames)");

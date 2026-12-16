@@ -53,7 +53,9 @@ public static class PolarBearHits
         var hits = new List<SkillHit>(CountOf(actionId));
         for (var hitIndex = 0; hitIndex < CountOf(actionId); hitIndex++)
         {
-            hits.Add(SkillDamage.Physical(attacker, PowerOf(actionId, action, attacker, hitIndex), target, coefficient, SkillActions.NoElement, rng));
+            hits.Add(action.Formula is { Kind: FormulaKind.Damage } formula
+                ? SkillFormulaEngine.Hit(formula, attacker, target, action, SkillActions.NoElement, rng, hitIndex)
+                : SkillDamage.Physical(attacker, PowerOf(actionId, action, attacker, hitIndex), target, coefficient, SkillActions.NoElement, rng));
         }
         return new PolarBearOutcome(hits);
     }

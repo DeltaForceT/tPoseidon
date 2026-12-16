@@ -45,4 +45,5 @@ public enum InstallerStr
     ServerSetupNoRoom,
     ServerRemoveText,
     ServerRemoveWithData,
+    ServerSetupNext,
 }

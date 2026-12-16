@@ -1,0 +1,16 @@
+{
+  "format": "tposeidon-layout",
+  "files": {
+    "Trickster.bin": {
+      "myshop.label.width": 54,
+      "profile.caption.width": 58
+    },
+    "data/UI_nori/Profile.ucf": {
+      "iBI_Cap_cX_0": 7,
+      "iBI_Cap_cX_3": 125,
+      "iBI_Cap_cX_4": 125,
+      "iBI_Cap_cX_5": 125,
+      "iBI_Cap_cX_6": 125
+    }
+  }
+}

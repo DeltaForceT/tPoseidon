@@ -13,7 +13,7 @@ public sealed class ItemPropertyRules
     public const int CurveRolls = 10000;
     public const int BaseStatCount = 12;
 
-    private readonly ItemPropertyTables _tables;
+    private ItemPropertyTables _tables;
     private readonly Dictionary<string, int[]> _curves = new(StringComparer.Ordinal);
 
     public ItemPropertyRules(ItemPropertyTables tables)
@@ -23,6 +23,12 @@ public sealed class ItemPropertyRules
     }
 
     public IReadOnlyDictionary<string, IReadOnlyList<int>> CurveSteps => _tables.Curves;
+
+    public void ReplaceAttributes(IReadOnlyDictionary<int, IReadOnlyList<(int Index, int Value)>> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        Volatile.Write(ref _tables, _tables with { Attributes = attributes });
+    }
 
     public RandomStatRow? RandomRow(int itemId) => _tables.RandomStats.TryGetValue(itemId, out var row) ? row : null;
 

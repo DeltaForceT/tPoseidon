@@ -40,5 +40,6 @@
   "ServerSetupNotUsable": "전체 폴더 경로가 아닙니다. 예: C:\\Games\\tPoseidon",
   "ServerSetupNoRoom": "이 드라이브에 남은 공간이 부족합니다.",
   "ServerRemoveText": "이 컴퓨터에서 tPoseidon을 제거합니다. 데이터베이스와 게임 클라이언트는 건드리지 않습니다.",
-  "ServerRemoveWithData": "서버 설정, 직접 만든 콘텐츠, 백업도 삭제"
+  "ServerRemoveWithData": "서버 설정, 직접 만든 콘텐츠, 백업도 삭제",
+  "ServerSetupNext": "다음"
 }

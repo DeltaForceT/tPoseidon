@@ -131,7 +131,7 @@ public static class ItemDetailBuilder
     public static string StatName(IReadOnlyDictionary<string, string> words, int index) =>
         words.TryGetValue(StatWordPrefix + Number(index), out var name) && name.Length > 0 ? name : StatCodes[index];
 
-    private static string? SlotName(int type)
+    public static string? SlotName(int type)
     {
         var slot = EquipmentRules.SlotOfType(type);
         if (slot == EquipmentRules.NoSlot)

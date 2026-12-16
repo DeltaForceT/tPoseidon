@@ -193,7 +193,7 @@ public sealed class ServerContent
     private static List<PackStatus> Check(ServerContentSettings settings, CatalogSupplement baseSupplement, IReadOnlyList<string> files, string fingerprint, Action<string> log)
     {
         var info = new FileInfo(settings.LibConfigPath);
-        var key = string.Join("|", SchemaVersion.ToString(CultureInfo.InvariantCulture), fingerprint, info.Length.ToString(CultureInfo.InvariantCulture), info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture), baseSupplement.Name, settings.MapFolder is not null && Directory.Exists(settings.MapFolder) ? "maps" : "nomaps");
+        var key = string.Join("|", SchemaVersion.ToString(CultureInfo.InvariantCulture), fingerprint, info.Length.ToString(CultureInfo.InvariantCulture), info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture), SharedCatalog.PackStampOf(settings.LibConfigPath), baseSupplement.Name, settings.MapFolder is not null && Directory.Exists(settings.MapFolder) ? "maps" : "nomaps");
         var statusPath = Path.Combine(settings.DataDirectory, StatusFile);
         if (ReadStatus(statusPath, key) is { } cached)
         {
@@ -202,7 +202,7 @@ public sealed class ServerContent
         }
 
         log(ContentMessages.Text(ContentMessages.LogChecking, [Number(files.Count)]));
-        var xml = baseSupplement.Apply(LibConfigXmlReader.DecodeFile(settings.LibConfigPath));
+        var xml = GamePackRows.Merge(baseSupplement.Apply(LibConfigXmlReader.DecodeFile(settings.LibConfigPath)), settings.LibConfigPath);
         var result = ContentChecker.Check(files, ContentBase.FromXml(xml), OptionsFor(settings, true));
         var statuses = new List<PackStatus>();
         for (var index = 0; index < files.Count; index++)
@@ -221,7 +221,7 @@ public sealed class ServerContent
         ArgumentNullException.ThrowIfNull(settings);
         var abyss = settings.AbyssEnabled ? OpenAbyss(settings) : null;
         var supplement = settings.BuiltInSupplements ? KrDataSupplement.Create(abyss, _ => { }) : new CatalogSupplement("no-built-in-rows", xml => xml);
-        return ContentBase.FromXml(supplement.Apply(LibConfigXmlReader.DecodeFile(settings.LibConfigPath)));
+        return ContentBase.FromXml(GamePackRows.Merge(supplement.Apply(LibConfigXmlReader.DecodeFile(settings.LibConfigPath)), settings.LibConfigPath));
     }
 
     public static ContentOptions CheckOptions(ServerContentSettings settings)

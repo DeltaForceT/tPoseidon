@@ -311,6 +311,37 @@ public sealed class InstantChatRooms
         return outbox;
     }
 
+    public InstantChatOutbox KindChanged(ulong characterId, byte type, byte job)
+    {
+        var outbox = new InstantChatOutbox();
+        lock (_gate)
+        {
+            if (!_roomOf.TryGetValue(characterId, out var roomId) || !_rooms.TryGetValue(roomId, out var room)) return outbox;
+            var index = room.Members.FindIndex(member => member.CharacterId == characterId);
+            var changed = room.Members[index] with { Value = type };
+            room.Members[index] = changed;
+            Broadcast(outbox, room, InstantChatFrames.MemberKindChanged, InstantChatFrames.MemberKindBody(room.Id, changed.ConnectionId, type, job));
+        }
+
+        return outbox;
+    }
+
+    public InstantChatOutbox Renamed(ulong characterId, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        var outbox = new InstantChatOutbox();
+        lock (_gate)
+        {
+            if (!_roomOf.TryGetValue(characterId, out var roomId) || !_rooms.TryGetValue(roomId, out var room)) return outbox;
+            var index = room.Members.FindIndex(member => member.CharacterId == characterId);
+            var changed = room.Members[index] with { Name = newName };
+            room.Members[index] = changed;
+            Broadcast(outbox, room, InstantChatFrames.MemberRenamed, InstantChatFrames.MemberRenamedBody(room.Id, changed.ConnectionId, newName, _text));
+        }
+
+        return outbox;
+    }
+
     public InstantChatOutbox Info(ulong requester, ushort roomId)
     {
         var outbox = new InstantChatOutbox();

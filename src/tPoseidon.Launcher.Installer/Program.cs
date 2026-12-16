@@ -131,7 +131,8 @@ public sealed class App : Application
                 Installer.Install(plan, zip, services, progress);
                 return Loc.F(InstallerStr.InstallerProgramIsInstalledUseTheShortcut, header.ServerName);
             },
-            (Loc.T(InstallerStr.InstallerProgramStartNow), () => Process.Start(new ProcessStartInfo(plan.ExecutablePath) { UseShellExecute = true, WorkingDirectory = plan.Folder })?.Dispose()));
+            (Loc.T(InstallerStr.InstallerProgramStartNow), () => Process.Start(new ProcessStartInfo(plan.ExecutablePath) { UseShellExecute = true, WorkingDirectory = plan.Folder })?.Dispose()),
+            NoticeAcceptance.ForSettingsFolder(FileNames.Safe(header.ServerName)));
     }
 
     private static ServerSetupWindow ServerMode(InstallerPayload payload)
@@ -147,7 +148,8 @@ public sealed class App : Application
                 using var zip = payload.OpenZip();
                 Installer.Install(InstallPlan.CreateServer(header, choice.Folder, locations, choice.StartMenu, choice.Desktop), zip, services, progress);
             },
-            LaunchPanel));
+            LaunchPanel,
+            NoticeAcceptance.ForSettingsFolder(null)));
     }
 
     private static void LaunchPanel(string folder, bool fresh)

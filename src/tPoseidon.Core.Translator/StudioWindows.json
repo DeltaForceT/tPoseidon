@@ -1,0 +1,322 @@
+[
+ {
+  "id": "MyView",
+  "ucf": "data/UI_nori/Profile.ucf",
+  "width": "430",
+  "height": "377",
+  "frame": false,
+  "art": [
+   {
+    "nri": "data/UI_nori/Profile.nri",
+    "animation": "BasicInfo_BG",
+    "x": "0",
+    "y": "0"
+   }
+  ],
+  "texts": [
+   {
+    "table": "ProfileUIParams",
+    "name": "^BI_Caption_([0-6])$",
+    "place": "box",
+    "x": "iBI_Cap_cX_$1",
+    "y": "iBI_Cap_cY_$1",
+    "wSite": "profile.caption.width",
+    "h": "15"
+   }
+  ]
+ },
+ {
+  "id": "MyShop",
+  "ucf": "",
+  "width": "176",
+  "height": "92",
+  "frame": false,
+  "art": [],
+  "texts": [
+   {
+    "table": "PurchaseShopUIParams",
+    "name": "^CharacterName$",
+    "place": "box",
+    "x": "8",
+    "y": "8",
+    "wSite": "myshop.label.width",
+    "h": "10"
+   },
+   {
+    "table": "PurchaseShopUIParams",
+    "name": "^Letter_Jik$",
+    "also": [
+     "Letter_Up"
+    ],
+    "format": "  {0}  {1}",
+    "place": "box",
+    "x": "8",
+    "y": "27",
+    "wSite": "myshop.label.width",
+    "h": "10"
+   },
+   {
+    "table": "PurchaseShopUIParams",
+    "name": "^Letter_Le$",
+    "also": [
+     "Letter_Vel"
+    ],
+    "format": "  {0}  {1}",
+    "place": "box",
+    "x": "8",
+    "y": "46",
+    "wSite": "myshop.label.width",
+    "h": "10"
+   },
+   {
+    "table": "PurchaseShopUIParams",
+    "name": "^CashAmt$",
+    "place": "box",
+    "x": "8",
+    "y": "65",
+    "wSite": "myshop.label.width",
+    "h": "10"
+   }
+  ],
+  "plain": true
+ },
+ {
+  "id": "Equip",
+  "ucf": "data/UI_nori/EquipUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [
+   {
+    "nri": "data/UI_nori/EquipUI.nri",
+    "animation": "EquipBG",
+    "x": "iBGViewCoordX",
+    "y": "iBGViewCoordY"
+   }
+  ],
+  "texts": [
+   {
+    "table": "EquipUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Item",
+  "ucf": "data/UI_nori/ItemUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "ItemUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Quest",
+  "ucf": "data/UI_nori/QuestUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "QuestUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Skill",
+  "ucf": "data/UI_nori/SkillUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "SkillUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Party",
+  "ucf": "data/UI_nori/PartyUI.ucf",
+  "width": "iMainViewDimX",
+  "height": "iMainViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "PartyUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "PartyInfo",
+  "ucf": "data/UI_nori/PartyUI.ucf",
+  "width": "iInfoViewDimX",
+  "height": "iInfoViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "PartyUIParams",
+    "name": "^InfoTitleCaption$",
+    "place": "title"
+   },
+   {
+    "table": "PartyUIParams",
+    "name": "^InfoStaticCaption([0-9]+)$",
+    "place": "box",
+    "x": "iInfoStatCoordX_$1",
+    "y": "iInfoStatCoordY_$1",
+    "w": "iInfoStatDimX_$1",
+    "h": "iInfoStatDimY_$1"
+   }
+  ]
+ },
+ {
+  "id": "PartyMake",
+  "ucf": "data/UI_nori/PartyUI.ucf",
+  "width": "iMakeViewDimX",
+  "height": "iMakeViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "PartyUIParams",
+    "name": "^MakeTitleCaption$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Friend",
+  "ucf": "data/UI_nori/FriendUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "FriendUIParams",
+    "name": "^MainViewTitle$",
+    "place": "title"
+   }
+  ]
+ },
+ {
+  "id": "Option",
+  "ucf": "data/UI_nori/OptionUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": true,
+  "art": [],
+  "texts": [
+   {
+    "table": "OptionUIParams",
+    "name": "^TitleCaption$",
+    "place": "title"
+   },
+   {
+    "table": "OptionUIParams",
+    "name": "^SoundTitle_[0-9]+$",
+    "place": "list",
+    "w": "iEnvTitleDimX"
+   },
+   {
+    "table": "OptionUIParams",
+    "name": "^(UISnapTypeTitle|UIOptTitle[0-9]+)$",
+    "place": "list",
+    "w": "iUITitleDimX"
+   },
+   {
+    "table": "OptionUIParams",
+    "name": "^GameOptTitle[0-9]+$",
+    "place": "list",
+    "w": "iGameTitleDimX"
+   },
+   {
+    "table": "OptionUIParams",
+    "name": "^InfoOptTitle[0-9]+$",
+    "place": "list",
+    "w": "iInfoTitleDimX"
+   },
+   {
+    "table": "OptionUIParams",
+    "name": "^UISnapTypeCaption[0-9]+$",
+    "place": "list",
+    "w": "iSnapTypeStatDimX"
+   }
+  ]
+ },
+ {
+  "id": "Chat",
+  "ucf": "data/UI_nori/ChatUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": false,
+  "art": [
+   {
+    "nri": "data/UI_nori/CommonUI.nri",
+    "animation": "ChatBar",
+    "x": "0",
+    "y": "0",
+    "span": "iViewDimX"
+   },
+   {
+    "nri": "data/UI_nori/ChatUI.nri",
+    "animation": "BtnEmoticon",
+    "x": "iEmoticonBtnCoordX",
+    "y": "iEmoticonBtnCoordY"
+   },
+   {
+    "nri": "data/UI_nori/ChatUI.nri",
+    "animation": "BtnMemo",
+    "x": "iMemoBtnCoordX",
+    "y": "iMemoBtnCoordY"
+   },
+   {
+    "nri": "data/UI_nori/ChatUI.nri",
+    "animation": "BtnWhisper",
+    "x": "iWhisperBtnCoordX",
+    "y": "iWhisperBtnCoordY"
+   },
+   {
+    "nri": "data/UI_nori/ChatUI.nri",
+    "animation": "BtnClose",
+    "x": "iCloseBtnCoordX",
+    "y": "iCloseBtnCoordY"
+   }
+  ],
+  "texts": []
+ },
+ {
+  "id": "BottomBar",
+  "ucf": "data/UI_nori/MainUI.ucf",
+  "width": "iViewDimX",
+  "height": "iViewDimY",
+  "frame": false,
+  "art": [
+   {
+    "nri": "data/UI_nori/NewCommonUI.nri",
+    "animation": "Piece_Bar",
+    "x": "0",
+    "y": "0",
+    "span": "iViewDimX"
+   }
+  ],
+  "texts": []
+ }
+]

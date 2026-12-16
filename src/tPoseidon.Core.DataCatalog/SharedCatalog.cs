@@ -1,4 +1,5 @@
 using tPoseidon.Core.DataCatalog.Store;
+using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.DataCatalog;
 
@@ -10,7 +11,7 @@ public static class SharedCatalog
 
     private static readonly object Gate = new();
 
-    private static readonly Dictionary<string, (StoreCatalog Catalog, string SupplementName, long Length, long Ticks)> Open = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, (StoreCatalog Catalog, string SupplementName, long Length, long Ticks, string PackStamp)> Open = new(StringComparer.OrdinalIgnoreCase);
 
     public static string DefaultCacheDirectory()
     {
@@ -30,13 +31,14 @@ public static class SharedCatalog
         lock (Gate)
         {
             var info = new FileInfo(key);
-            if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks)
+            var packStamp = PackStampOf(key);
+            if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks && existing.PackStamp == packStamp)
             {
                 if (existing.SupplementName == name || name.Length == 0) return existing.Catalog;
             }
 
             var catalog = StoreCatalog.Open(key, cacheDirectory ?? DefaultCacheDirectory(), supplement);
-            Open[key] = (catalog, name, info.Length, info.LastWriteTimeUtc.Ticks);
+            Open[key] = (catalog, name, info.Length, info.LastWriteTimeUtc.Ticks, packStamp);
             return catalog;
         }
     }
@@ -49,7 +51,7 @@ public static class SharedCatalog
         lock (Gate)
         {
             var info = new FileInfo(key);
-            if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks && existing.SupplementName == supplement.Name) return existing.Catalog;
+            if (Open.TryGetValue(key, out var existing) && existing.Length == info.Length && existing.Ticks == info.LastWriteTimeUtc.Ticks && existing.SupplementName == supplement.Name && existing.PackStamp == PackStampOf(key)) return existing.Catalog;
         }
 
         return StoreCatalog.Open(key, cacheDirectory ?? DefaultCacheDirectory(), supplement);
@@ -63,8 +65,14 @@ public static class SharedCatalog
         lock (Gate)
         {
             var info = new FileInfo(key);
-            Open[key] = (catalog, supplementName, info.Length, info.LastWriteTimeUtc.Ticks);
+            Open[key] = (catalog, supplementName, info.Length, info.LastWriteTimeUtc.Ticks, PackStampOf(key));
         }
+    }
+
+    public static string PackStampOf(string libconfigPath)
+    {
+        var info = new FileInfo(OverridePack.PathBeside(libconfigPath, OverridePack.FileName));
+        return info.Exists ? info.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + info.LastWriteTimeUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
     }
 
     public static void Reset()

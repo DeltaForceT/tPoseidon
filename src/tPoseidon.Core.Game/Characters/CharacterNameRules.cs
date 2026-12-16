@@ -1,3 +1,6 @@
+using System.Text;
+using tPoseidon.Core.Common;
+
 namespace tPoseidon.Core.Game.Characters;
 
 public static class CharacterNameRules
@@ -22,7 +25,26 @@ public static class CharacterNameRules
     private const byte FirstBadTrail = 0xA1;
     private const ushort RejectedPair = 0xA4D4;
 
-    public static bool Accepts(ReadOnlySpan<byte> name)
+    public static bool Accepts(ReadOnlySpan<byte> name) => Accepts(name, ClientText.CodePage);
+
+    public static bool Accepts(ReadOnlySpan<byte> name, int codePage) =>
+        codePage == ClientText.KoreanCodePage ? AcceptsKorean(name) : AcceptsInCodePage(name, ClientText.ForCodePage(codePage));
+
+    private static bool AcceptsInCodePage(ReadOnlySpan<byte> name, Encoding encoding)
+    {
+        if (name.Length < MinimumBytes || name.Length > MaximumBytes) return false;
+        var text = encoding.GetString(name);
+        if (!encoding.GetBytes(text).AsSpan().SequenceEqual(name)) return false;
+        if (text[0] is '.' or '\'' or '/' || text[^1] is '.' or '\'') return false;
+        foreach (var letter in text)
+        {
+            if (char.IsControl(letter) || char.IsWhiteSpace(letter) || letter is '`' or ',' or '\'' or '\uFFFD') return false;
+        }
+
+        return true;
+    }
+
+    private static bool AcceptsKorean(ReadOnlySpan<byte> name)
     {
         if (name.Length == 0) return false;
         if (name[0] is Dot or Quote or Slash) return false;

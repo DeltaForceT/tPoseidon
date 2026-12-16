@@ -229,17 +229,6 @@ public sealed class PanelTools : IDisposable
         }
     }
 
-    public IReadOnlyList<MenuItem> BuildLanguageItems()
-    {
-        var choices = BuildLanguages();
-        foreach (var choice in choices)
-        {
-            Mark(choice);
-        }
-
-        return choices.Select(choice => choice.Item).ToList();
-    }
-
     public IReadOnlyList<MenuItem> BuildDisplayItems()
     {
         var items = BuildDisplays();
@@ -276,25 +265,6 @@ public sealed class PanelTools : IDisposable
         };
         items.Add(fullScreen);
         return [.. items];
-    }
-
-    private void Mark((string Service, MenuItem Item) choice) =>
-        choice.Item.Icon = string.Equals(choice.Service, Host.ClientLanguage, StringComparison.OrdinalIgnoreCase) ? Tokens.Glyphs(Glyph.Check, 12, Tokens.Accent) : null;
-
-    private (string Service, MenuItem Item)[] BuildLanguages()
-    {
-        var choices = new[]
-        {
-            (ClientFolder.AutomaticService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowAutomaticFromTheGameData) }),
-            (ClientFolder.KoreanService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowKorean) }),
-            (ClientFolder.EnglishService, new MenuItem { Header = Loc.T(Str.LauncherWizardWindowEnglish) }),
-        };
-        foreach (var (service, item) in choices)
-        {
-            item.Click += async (_, _) => await Host.ChooseClientLanguageAsync(service).ConfigureAwait(true);
-        }
-
-        return choices;
     }
 
     private Window Present(string key, Func<Window> create)

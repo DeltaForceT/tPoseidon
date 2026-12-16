@@ -1,0 +1,127 @@
+[
+ {
+  "path": "data/ui/Book/book_582.tbt",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/UI_nori/CreateCharacterUI_1024.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/UI_nori/CreateCharacterUI_800.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCAdminView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCTitleView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCCampIconView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCPlayerListView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCMenuView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCTitleView2.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCEstablishView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCMasterView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCInventoryView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCChatMakeView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCItemDetailView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCTitleButtonView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCShopInventoryView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCShopSignView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/UI_nori/HonorTitleUI.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/UI_nori/TartarosUI.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCLoadSetItemView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCShopProductView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/UI_nori/newPartyUI.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/part/wd/itemlay.txt",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/camp/campui/MCShopTitleView.ucf",
+  "encoding": "cp949",
+  "kind": "text"
+ },
+ {
+  "path": "data/portal_table.json",
+  "encoding": "utf-8",
+  "kind": "json-name"
+ }
+]

@@ -22,6 +22,8 @@ public sealed class MyShopWindowPreview : Border
     private static readonly IBrush Veil = new SolidColorBrush(Color.Parse("#B0F1EDE4"));
     private static readonly IBrush Chosen = new SolidColorBrush(Color.Parse("#3C7DDB"));
 
+    private static readonly string[] SubFormats = [PreviewDrag.Format, PreviewDrag.StockFormat];
+
     private readonly MyShopModel _model;
     private readonly Func<ClientArtLibrary?> _library;
     private readonly ClientPieceSurface _surface;
@@ -45,7 +47,9 @@ public sealed class MyShopWindowPreview : Border
         ClipToBounds = true;
         _surface = new ClientPieceSurface(_library) { Width = ShopPreviewSpec.MyShopSceneWidth, Height = ShopPreviewSpec.MyShopSceneHeight };
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
+        Background = Brushes.Transparent;
         Child = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _scene };
+        PreviewDrag.Target(this, (_, text, _) => DropStock(text), null, [PreviewDrag.StockFormat]);
         _model.Changed += Refresh;
         Refresh();
     }
@@ -167,7 +171,7 @@ public sealed class MyShopWindowPreview : Border
             var code = tab.Code;
             button.PointerPressed += (_, _) => _model.ShowTab(code);
             var first = tab.SubTabs.Count > 0 ? tab.SubTabs[0].Code : 0;
-            PreviewDrag.Target(button, (text, _) => DropOnSub(text, code, first));
+            PreviewDrag.Target(button, (format, text, _) => DropOnSub(format, text, code, first), null, SubFormats);
             Canvas.SetLeft(button, at.X);
             Canvas.SetTop(button, at.Y);
             _tabs.Children.Add(button);
@@ -185,7 +189,7 @@ public sealed class MyShopWindowPreview : Border
                 var code = sub.Code;
                 var tab = info.Code;
                 button.PointerPressed += (_, _) => _model.ShowSubTab(code);
-                PreviewDrag.Target(button, (text, _) => DropOnSub(text, tab, code));
+                PreviewDrag.Target(button, (format, text, _) => DropOnSub(format, text, tab, code), null, SubFormats);
                 _subs.Children.Add(button);
             }
         }
@@ -407,20 +411,35 @@ public sealed class MyShopWindowPreview : Border
         PreviewDrag.Source(card, () => code.ToString(CultureInfo.InvariantCulture));
         PreviewDrag.Target(
             card,
-            (text, swap) =>
+            (format, text, swap) =>
             {
-                if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var source))
+                if (format == PreviewDrag.StockFormat)
+                {
+                    DropStock(text);
+                }
+                else if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var source))
                 {
                     _model.DropGoods(source, code, swap);
                 }
             },
-            over => card.BorderBrush = over ? Chosen : chosen && !art ? Chosen : art ? Brushes.Transparent : Line);
+            over => card.BorderBrush = over ? Chosen : chosen && !art ? Chosen : art ? Brushes.Transparent : Line,
+            SubFormats);
         return card;
     }
 
-    private void DropOnSub(string text, int tab, int sub)
+    public void DropStock(string payload, int? tab = null, int? sub = null)
     {
-        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var source))
+        ArgumentNullException.ThrowIfNull(payload);
+        _model.DropStocks(PreviewDrag.Split(payload), tab, sub);
+    }
+
+    public void DropOnSub(string format, string text, int tab, int sub)
+    {
+        if (format == PreviewDrag.StockFormat)
+        {
+            DropStock(text, tab, sub);
+        }
+        else if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var source))
         {
             _model.DropOnSubTab(source, tab, sub);
         }

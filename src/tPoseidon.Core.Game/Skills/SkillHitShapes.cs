@@ -249,6 +249,11 @@ public static class SkillHitShapes
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(rng);
+        if (action.Formula is { Kind: FormulaKind.Damage } formula)
+        {
+            return SkillFormulaEngine.Hit(formula, attacker, target, action, shape.Element, rng) with { Flags = shape.ResultFlags };
+        }
+
         var (ratio, applyRatio) = WithEnhancer(action, enhancer);
         var coefficient = shape.CoefficientIsOne ? 1f
             : shape.CoefficientIsRatio ? ratio

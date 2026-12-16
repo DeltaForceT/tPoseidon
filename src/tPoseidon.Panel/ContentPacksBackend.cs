@@ -3,6 +3,7 @@ using Npgsql;
 using tPoseidon.Core.Content;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Data.Postgres;
+using tPoseidon.Core.LibConfig;
 using tPoseidon.Hosting;
 using tPoseidon.Hosting.Content;
 
@@ -28,7 +29,7 @@ public sealed class ContentPacksBackend : IDisposable
     public ContentPacksModel CreateModel()
     {
         var folder = OpenFolder();
-        return new ContentPacksModel(new ContentPacksEnvironment(folder, LoadBaseAsync, Options, ReloadAsync, PublishTarget() ? PublishAsync : null));
+        return new ContentPacksModel(new ContentPacksEnvironment(folder, LoadBaseAsync, Options, ReloadAsync, PublishTarget() ? PublishAsync : null) { BaseStamp = BaseStamp });
     }
 
     public Func<IReadOnlyCollection<long>, IReadOnlyList<ItemHolding>>? HolderLookup()
@@ -66,6 +67,46 @@ public sealed class ContentPacksBackend : IDisposable
         {
             _base = ServerContent.BaseData(ContentSettings());
             return _base;
+        }
+        catch (HostingException ex)
+        {
+            throw new InvalidOperationException(ex.Message, ex);
+        }
+    });
+
+    public string BaseStamp()
+    {
+        try
+        {
+            var settings = ContentSettings();
+            return CatalogHub.Stamp(settings.LibConfigPath, string.Empty);
+        }
+        catch (HostingException)
+        {
+            return string.Empty;
+        }
+    }
+
+    public string CatalogStamp()
+    {
+        try
+        {
+            var settings = ContentSettings();
+            return CatalogHub.Stamp(settings.LibConfigPath, settings.DataDirectory);
+        }
+        catch (HostingException)
+        {
+            return string.Empty;
+        }
+    }
+
+    public Task<ContentBase> LoadFullAsync() => Task.Run(() =>
+    {
+        try
+        {
+            var settings = ContentSettings();
+            var content = ServerContent.OpenCurrent(settings);
+            return ContentBase.FromXml(GamePackRows.Merge(content.Supplement.Apply(LibConfigXmlReader.DecodeFile(settings.LibConfigPath)), settings.LibConfigPath));
         }
         catch (HostingException ex)
         {

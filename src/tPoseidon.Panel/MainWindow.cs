@@ -577,10 +577,11 @@ public sealed class MainWindow : GameWindow
         var menu = new ContextMenu();
         var account = new MenuItem { Header = Loc.T(Str.MainWindowPlayAs), IsEnabled = false };
         var language = new MenuItem { Header = Loc.T(Str.MainWindowClientLanguage) };
-        foreach (var choice in Tools.BuildLanguageItems())
+        language.Click += (_, _) =>
         {
-            language.Items.Add(choice);
-        }
+            TranslationRequests.Request(TranslationSections.Language);
+            Tools.OpenTool(PanelPages.ToolsTranslation);
+        };
 
         var window = new MenuItem { Header = Loc.T(Str.MainWindowGameWindow) };
         foreach (var item in Tools.BuildDisplayItems())

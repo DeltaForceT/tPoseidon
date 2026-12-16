@@ -182,5 +182,8 @@
   "LauncherUpdateSourceTheServerSWebPort": "서버의 웹 포트가 닫혀 있습니다({0}이(가) 연결을 거부했습니다).",
   "LauncherUpdateSourceTheServerAtCouldNot": "{0}의 서버에 연결할 수 없습니다: {1}",
   "LauncherUpdateSourceIsLimitingYourRequests": "{0}이(가) 요청을 제한하고 있습니다.",
-  "LauncherUpdateSourceTheServerRefused": "서버가 {0}을(를) 거부했습니다({1})."
+  "LauncherUpdateSourceTheServerRefused": "서버가 {0}을(를) 거부했습니다({1}).",
+  "LauncherNoticeWindowContinue": "계속",
+  "LauncherNoticeWindowQuit": "종료",
+  "LauncherLauncherWindowClientNotOriginal": "수정되지 않은 KR 2014.01.28 클라이언트가 아닙니다. 런처는 원본 게임 파일로 동작합니다. 문제가 있으면 클라이언트를 새로 복사해 사용하세요."
 }

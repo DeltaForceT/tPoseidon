@@ -4,7 +4,7 @@ public sealed record RankingRow(int RankingOrder, ulong CharacterId, int CharTyp
 
 public interface IRankingStore
 {
-    int RebuildMonsterRanks(DateTime weekStart, DateTime weekEnd, int topCount);
+    int RebuildRanks(DateTime weekStart, DateTime weekEnd, int topCount);
 
     IReadOnlyList<RankingRow> Top(int rankingType, int monsterId);
 }

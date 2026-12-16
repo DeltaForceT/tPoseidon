@@ -1,3 +1,16 @@
 {
-  "UiNewsCardPinned": "Pinned"
+  "UiNewsCardPinned": "Pinned",
+  "UiClientNoticeTitle": "License and changes to your game client",
+  "UiClientNoticeIntro": "tPoseidon changes your own game client when the game starts. Please read this before you go on.",
+  "UiClientNoticeChangesHeading": "What tPoseidon changes",
+  "UiClientNoticeChangeAddresses": "The server addresses built into the client, and the pages of the item shop and My Shop, point at your server.",
+  "UiClientNoticeChangeText": "Text handling: Korean typing keeps finished syllables, and the client converts its text with the code page of its language mode, which fixes \"????\" and accents.",
+  "UiClientNoticeChangeFixes": "Small fixes: the minimap leaves out hidden NPCs, item tooltips show the element block above the set lines, GM mail shows the right icon, and the storage weight limit follows your server's setting.",
+  "UiClientNoticeChangeHeader": "One flag in the program header is turned off, so the program always loads at the same address.",
+  "UiClientNoticeChangeLanguage": "Language modes: English mode uses code page 1252, Japanese and Chinese mode point at your server, and tPoseidon writes its own language text and font files from your untouched originals.",
+  "UiClientNoticeChangeContent": "Content packs: map, NPC and shop edits change data files in the client folder.",
+  "UiClientNoticeSafety": "Every change is checked against the original bytes first, and nothing is written unless the program is the original KR 2014 build. The untouched program is kept as Trickster.bin.tposeidon-original, replaced files are backed up, and Restore puts everything back. Use an unmodified KR 2014 client.",
+  "UiClientNoticeMore": "The full list is in docs/client-changes.md and on the project wiki, page Client changes.",
+  "UiClientNoticeLicenseHeading": "License: GNU General Public License, version 3 or later",
+  "UiClientNoticeAccept": "I have read the license and understand that tPoseidon changes my game client"
 }

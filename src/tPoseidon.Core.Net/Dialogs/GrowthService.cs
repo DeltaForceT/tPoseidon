@@ -17,6 +17,7 @@ public sealed record GrowthPlayer
     public required Func<int> Luck { get; init; }
     public required Func<IReadOnlyDictionary<int, int>> Skills { get; init; }
     public Func<int, Task>? SeedEvent { get; init; }
+    public Func<ServerRates> Rates { get; init; } = ServerRates.Default;
 }
 
 public sealed class GrowthService
@@ -30,7 +31,7 @@ public sealed class GrowthService
     private readonly IItemParamLookup _catalog;
     private readonly ItemPropertyRules _rules;
     private readonly IItemPropertyStore _properties;
-    private readonly GrowthTables _tables;
+    private readonly Func<GrowthTables> _tablesOf;
     private readonly GrowthPlayer _player;
     private readonly Random _rng;
     private readonly string _logTag;
@@ -41,7 +42,7 @@ public sealed class GrowthService
         IItemParamLookup catalog,
         ItemPropertyRules rules,
         IItemPropertyStore properties,
-        GrowthTables tables,
+        Func<GrowthTables> tables,
         GrowthPlayer player,
         Random rng,
         string logTag)
@@ -51,11 +52,13 @@ public sealed class GrowthService
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
-        _tables = tables ?? throw new ArgumentNullException(nameof(tables));
+        _tablesOf = tables ?? throw new ArgumentNullException(nameof(tables));
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _rng = rng ?? throw new ArgumentNullException(nameof(rng));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
+
+    private GrowthTables _tables => _tablesOf();
 
     public bool IsGrowthOpen { get; private set; }
 
@@ -142,7 +145,7 @@ public sealed class GrowthService
 
         var masterRatio = _player.Skills().TryGetValue(GrowthTables.CompoundMasterSkill, out var masterLevel)
             && _tables.CompoundMasterRatios.TryGetValue(masterLevel, out var ratio) ? ratio : 0f;
-        var chance = GrowthRules.Chance(equipRow.ApplyRatio, aids, _player.Luck(), definition.MinLevel, masterRatio);
+        var chance = _player.Rates().ScaleMaturingChance(GrowthRules.Chance(equipRow.ApplyRatio, aids, _player.Luck(), definition.MinLevel, masterRatio));
         var deltas = GrowthRules.Deltas(materialRow, aids);
         short ability;
         lock (_rng)

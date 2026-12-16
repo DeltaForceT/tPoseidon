@@ -9,7 +9,19 @@ public sealed class ItemNames
     public const string Extended2Table = "ItemParamEx2";
     public const string CashTable = "ItemParamCM2";
 
+    public const string SetTable = "SetItemParam";
+    public const string FashionSetTable = "CMSetItemParam";
+    public const string AttributeTable = "Item_Attribute";
+
     public static IReadOnlyList<string> Tables { get; } = new[] { ItemTable, ExtendedTable, Extended2Table, CashTable };
+
+    public const string GearKeyField = "ItemId";
+
+    public static IReadOnlyList<string> GearTables { get; } = new[] { "Equip_Property", SpeedItemParamEntry.TableName };
+
+    public static IReadOnlyList<string> CompanionTables { get; } = new[] { SetTable, FashionSetTable, AttributeTable };
+
+    public static IReadOnlyList<string> EditableTables { get; } = new[] { ItemTable, ExtendedTable, Extended2Table, CashTable, SetTable, FashionSetTable, AttributeTable };
 
     private readonly Dictionary<int, ItemName> _names;
 

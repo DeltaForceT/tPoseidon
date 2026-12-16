@@ -15,7 +15,7 @@ public sealed record FashionChoice(FashionBase Base, FashionPiece? Mine)
     public const string MineMark = "mine:";
 }
 
-public sealed class FashionModel
+public sealed class FashionModel : IStageFrames
 {
     public const int PageSize = 48;
     public const int MaxCached = 96;
@@ -31,6 +31,7 @@ public sealed class FashionModel
     private readonly Dictionary<(string Key, ColorChange Change, FashionArt? Art), object?> _made = [];
     private readonly Dictionary<(string File, int Bundle, ColorChange Change), ClientPicture?> _icons = [];
     private readonly object _gate = new();
+    private readonly CatalogFollower _follower = new();
     private FashionData? _data;
     private Task<ColorSets>? _colorSets;
     private List<FashionPiece> _mine = [];
@@ -108,7 +109,7 @@ public sealed class FashionModel
 
     public async Task LoadAsync()
     {
-        if (_data is not null || Loading) return;
+        if (Loading || _data is not null && _follower.IsCurrent(_backend.CatalogStamp)) return;
         Loading = true;
         Problem = string.Empty;
         Raise();
@@ -117,6 +118,7 @@ public sealed class FashionModel
             var data = await _backend.LoadAsync().ConfigureAwait(true);
             var mine = await Task.Run(data.Store.Pieces).ConfigureAwait(true);
             _data = data;
+            _follower.Accept(_backend.CatalogStamp);
             _mine = mine.ToList();
             Sales = _backend.LoadSales();
             await LoadCharactersAsync().ConfigureAwait(true);
@@ -286,6 +288,30 @@ public sealed class FashionModel
         {
             PutOn(new FashionChoice(item, null));
         }
+    }
+
+    public bool ShowItem(string table, int id)
+    {
+        if (_data is not { } data)
+        {
+            return false;
+        }
+
+        var mine = _mine.Find(piece => piece.ItemId == id);
+        var original = data.Store.Wardrobe.Find(table + ":" + id.ToString(CultureInfo.InvariantCulture));
+        var target = mine?.Base ?? original;
+        if (target is null)
+        {
+            return false;
+        }
+
+        if (!Fits(target) && target.CharacterTypes is not (0 or OutfitRules.EveryCharacter))
+        {
+            ChooseCharacter(System.Numerics.BitOperations.TrailingZeroCount(target.CharacterTypes) + 1);
+        }
+
+        PutOn(mine is not null ? new FashionChoice(mine.Base, mine) : new FashionChoice(original!, null));
+        return _worn.TryGetValue(target.Type, out var worn) && worn.Base.Id == target.Id;
     }
 
     public void PutOn(FashionChoice choice)
@@ -484,6 +510,8 @@ public sealed class FashionModel
                 return false;
             }
 
+            CatalogHub.Notify(CatalogSources.Fashion);
+            _follower.Accept(_backend.CatalogStamp);
             for (var index = 0; index < entries.Count; index++) Wear(result.Pieces[index], entries[index].Key);
             _mine = (await Task.Run(data.Store.Pieces).ConfigureAwait(true)).ToList();
             Say(Loc.F(Str.FashionSaved, string.Join(", ", result.Pieces.Select(piece => piece.Name))));
@@ -504,6 +532,8 @@ public sealed class FashionModel
                 return false;
             }
 
+            CatalogHub.Notify(CatalogSources.Fashion);
+            _follower.Accept(_backend.CatalogStamp);
             _mine.RemoveAll(known => known.ItemId == piece.ItemId);
             _worn.Remove(SelectedType);
             _before.Remove(SelectedType);

@@ -128,7 +128,25 @@ public static class LibConfigDatEncryptor
         }
     }
 
-    private static void EncryptBlock(ReadOnlySpan<byte> inBlock, Span<byte> outBlock, uint[] key)
+    public static uint[] KeyWords(string key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        var keyBytes = Encoding.ASCII.GetBytes(key);
+        if (keyBytes.Length != 16)
+        {
+            throw new ArgumentException($"XTEA key must be exactly 16 ASCII bytes; got {keyBytes.Length}.", nameof(key));
+        }
+
+        var keyWords = new uint[4];
+        for (var i = 0; i < 4; i++)
+        {
+            keyWords[i] = BinaryPrimitives.ReadUInt32BigEndian(keyBytes.AsSpan(i * 4, 4));
+        }
+
+        return keyWords;
+    }
+
+    public static void EncryptBlock(ReadOnlySpan<byte> inBlock, Span<byte> outBlock, uint[] key)
     {
         var v0 = BinaryPrimitives.ReadUInt32BigEndian(inBlock[..4]);
         var v1 = BinaryPrimitives.ReadUInt32BigEndian(inBlock.Slice(4, 4));

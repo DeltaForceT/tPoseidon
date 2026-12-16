@@ -13,6 +13,8 @@ using tPoseidon.Kr2014.Wire;
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.ChannelPort;
 const string LogTag = "[channel]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 const byte SecondPasswordRandKey = 0x4D;
 var CharDeleteNotFoundPayload = new byte[] { 0x01, 0x04, 0x00, 0x00 };
 Console.WriteLine($"{LogTag} {ServerEndpointConfig.Summary()}");
@@ -52,11 +54,14 @@ var secondPasswords = new tPoseidon.Core.Net.Social.SecondPasswordService(safety
 var gmBlockStore = new PostgresGmBlockStore(pg.DataSource);
 var charHackStore = new PostgresCharHackStore(pg.DataSource);
 var characterSlotLimit = tPoseidon.Core.Data.CharacterSlotRules.FromEnvironment(Environment.GetEnvironmentVariable(tPoseidon.Core.Data.CharacterSlotRules.Variable));
+var slotCoupons = new PostgresSlotCouponStore(pg.DataSource);
+var slotLimits = new tPoseidon.Core.Data.AccountSlotLimits(slotCoupons, characterSlotLimit);
+var slotExpansion = new SlotExpansionService(slotCoupons, slotLimits);
 var characterCreationManager = new tPoseidon.Core.Game.Characters.CharacterCreationManager(
-    accountStore, itemStore, skillStore, myCampStore, characterSlotLimit);
+    accountStore, itemStore, skillStore, myCampStore, characterSlotLimit, slotLimits.For);
 var timeCapsule = new TimeCapsuleService(
     new PostgresTimeCapsuleStore(pg.DataSource), accountStore, itemStore, charHackStore,
-    item => itemPropertyStore.ForItem(item.ItemUid), characterSlotLimit);
+    item => itemPropertyStore.ForItem(item.ItemUid), slotLimits.For);
 var newAccountsOpen = NewAccountService.OpenFromEnvironment(Environment.GetEnvironmentVariable(NewAccountService.OpenVariable));
 var newAccounts = new NewAccountService(accountStore, newAccountsOpen);
 Console.WriteLine($"{LogTag} account store ready (Postgres-backed); ChannelIntro is checked against the lobby authcode");
@@ -178,10 +183,10 @@ var host = new TridentServerHost
             }
             var characters = accountStore.GetCharactersForAccount(account.AccountId);
             var hackIndexes = charHackStore.HackIndexes(characters.Select(c => c.CharacterId));
-            var slotQuota = tPoseidon.Core.Data.CharacterSlotRules.Quota(characterSlotLimit, characters.Select(c => (int)c.Slot));
+            var slotQuota = tPoseidon.Core.Data.CharacterSlotRules.Quota(slotLimits.For(account.AccountId), characters.Select(c => (int)c.Slot));
             var charListPayload = CharacterListBuilder.Build(characters, itemStore, slotQuota: (byte)slotQuota, padlockState: secondPasswords.StateAtLogin(account.AccountId), itemProperties: item => itemPropertyStore.ForItem(item.ItemUid), hackIndexes: hackIndexes).EncodePayload();
             await SendFrameAsync(ctx, Opcode.CHAR_LIST, randKey: 0xB3, charListPayload, innerCt);
-            Console.WriteLine($"{LogTag} {ctx.Remote} sent CHAR_LIST account={account.AccountId} ({charListPayload.Length}B, {characters.Count} chars, slot quota={slotQuota}, limit={characterSlotLimit})");
+            Console.WriteLine($"{LogTag} {ctx.Remote} sent CHAR_LIST account={account.AccountId} ({charListPayload.Length}B, {characters.Count} chars, slot quota={slotQuota}, limit={slotLimits.For(account.AccountId)})");
             heartbeat.Start();
         });
 
@@ -226,12 +231,11 @@ var host = new TridentServerHost
             }
             return Task.CompletedTask;
         });
-        ctx.Dispatcher.Register((ushort)Kr2014Opcode.C2S_KR_CHARCREATE_QUERY_0817, async (_, _, innerCt) =>
-        {
-            await SendRawFrameAsync(ctx, (ushort)Kr2014Opcode.S2C_KR_CHARSELECT_WAIT_CLEAR, randKey: 0x12,
-                TimeCapsuleFrames.CouponCountPayload(SlotCoupons.Held), innerCt);
-            Console.WriteLine($"{LogTag} {ctx.Remote} 0x0817 answered with 0x0818 slot coupons {SlotCoupons.Held}");
-        });
+        ctx.Dispatcher.Register(SlotExpansionFrames.CouponQuery, (_, _, innerCt) =>
+            AnswerTimeCapsuleAsync("slot coupon count", slotExpansion.CouponCount, innerCt));
+        ctx.Dispatcher.Register(SlotExpansionFrames.Request, (_, _, innerCt) =>
+            AnswerTimeCapsuleAsync("slot expansion", account =>
+                slotExpansion.Add(account, accountStore.GetCharactersForAccount(account).Select(c => (int)c.Slot)), innerCt));
         ctx.Dispatcher.Register(NewAccountService.Request, async (_, payload, innerCt) =>
         {
             var reply = newAccounts.Handle(payload.Span);
@@ -289,10 +293,11 @@ var host = new TridentServerHost
             var existingChars = accountStore.GetCharactersForAccount(sessionAccountId.Value);
 
             var usedSlots = existingChars.Select(c => c.Slot).ToHashSet();
-            var freeSlot = existingChars.Count >= characterSlotLimit ? -1 : tPoseidon.Core.Data.CharacterSlotRules.FirstFreeSlot(characterSlotLimit, usedSlots.Select(s => (int)s));
+            var accountSlotLimit = slotLimits.For(sessionAccountId.Value);
+            var freeSlot = existingChars.Count >= accountSlotLimit ? -1 : tPoseidon.Core.Data.CharacterSlotRules.FirstFreeSlot(accountSlotLimit, usedSlots.Select(s => (int)s));
             if (freeSlot < 0)
             {
-                await SendCreateFailAsync(0x3FC, $"no free slot (the account is at the limit of {characterSlotLimit} characters)");
+                await SendCreateFailAsync(0x3FC, $"no free slot (the account is at the limit of {accountSlotLimit} characters)");
                 return;
             }
             var freshSlot = (byte)freeSlot;

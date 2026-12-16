@@ -49,7 +49,7 @@ public interface IMapDataSource
         }
     }
 
-    const int ClientCharacterLimit = 17525;
+    const int ClientCharacterLimit = 18037;
 }
 
 public sealed record CatalogChoice(long Id, string Name);

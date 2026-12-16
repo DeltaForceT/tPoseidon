@@ -16,6 +16,7 @@ internal sealed class PetReinforceController
     private readonly IItemPropertyStore _properties;
     private readonly int _bagCapacity;
     private readonly string _logTag;
+    private readonly Func<ServerRates> _rates;
     private readonly Random _rng = new();
     private readonly object _rngGate = new();
 
@@ -27,7 +28,8 @@ internal sealed class PetReinforceController
         IItemParamLookup catalog,
         IItemPropertyStore properties,
         int bagCapacity,
-        string logTag)
+        string logTag,
+        Func<ServerRates>? rates = null)
     {
         _master = master ?? throw new ArgumentNullException(nameof(master));
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
@@ -37,6 +39,7 @@ internal sealed class PetReinforceController
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _bagCapacity = bagCapacity;
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
+        _rates = rates ?? ServerRates.Default;
     }
 
     public async Task<int> OpenAsync(InGameSessionState player)
@@ -130,7 +133,7 @@ internal sealed class PetReinforceController
             await RefuseAsync(player, $"material {material.ItemIndex} does not fit pet {pet.ItemIndex}").ConfigureAwait(false);
             return;
         }
-        var chance = GrowthRules.Chance(petRow.ApplyRatio, aids, player.PlayerLk, definition.MinLevel, 0f);
+        var chance = _rates().ScaleMaturingChance(GrowthRules.Chance(petRow.ApplyRatio, aids, player.PlayerLk, definition.MinLevel, 0f));
         var deltas = GrowthRules.Deltas(materialRow, aids);
         short ability;
         lock (_rngGate)

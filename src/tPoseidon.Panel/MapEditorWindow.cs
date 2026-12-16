@@ -45,8 +45,12 @@ public sealed class MapEditorWindow : GameWindow
     private readonly ColumnDefinition _rightColumn = new(RightWidth, GridUnitType.Pixel) { MinWidth = RightMinWidth, MaxWidth = RightMaxWidth };
     private readonly Dictionary<string, Button> _editButtons = [];
     private readonly Dictionary<EditTool, ToggleButton> _toolButtons = [];
+    private readonly Func<Task<IMapDataSource>> _sourceFactory;
+    private SwappableMapDataSource? _swappable;
     private bool _syncing;
     private bool _saving;
+    private bool _catalogStale;
+    private bool _refreshing;
 
     public MapEditorWindow(Func<Task<IMapDataSource>> sourceFactory)
     {
@@ -58,13 +62,28 @@ public sealed class MapEditorWindow : GameWindow
         MinHeight = 600;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Icon = PanelAssets.WindowIcon();
-        _host.Content = new TextBlock { Text = Loc.T(MapStr.Loading), Margin = new Thickness(20), Foreground = Tokens.TextSecondary };
+        _startStatus = new LoadTracker(() => Loc.T(MapStr.Loading), () => Start(sourceFactory));
+        _startOverlay.Bind(_startStatus);
+        _host.Content = _startOverlay;
         Content = _host;
+        _sourceFactory = sourceFactory;
         Ready = Start(sourceFactory);
-        Closed += (_, _) => Canvas?.Detach();
+        Closed += (_, _) =>
+        {
+            Canvas?.Detach();
+            DropsWindow?.Close();
+            CatalogHub.Changed -= OnCatalogChanged;
+        };
     }
 
+    private readonly LoadOverlay _startOverlay = new() { Margin = new Thickness(20) };
+    private readonly LoadTracker _startStatus;
+
     public Task Ready { get; }
+
+    public LoadOverlay StartOverlay => _startOverlay;
+
+    public ILoadStatus StartStatus => _startStatus;
 
     public MapEditorModel? Model { get; private set; }
 
@@ -116,17 +135,70 @@ public sealed class MapEditorWindow : GameWindow
 
     public PackSaveResult? LastSaveResult { get; private set; }
 
+    public IDropsBackend? DropsBackend
+    {
+        get => _dropsBackend;
+        set
+        {
+            _dropsBackend = value;
+            RefreshEditButtons();
+        }
+    }
+
+    private IDropsBackend? _dropsBackend;
+
+    public MapDropsWindow? DropsWindow { get; private set; }
+
+    public MapDropsWindow? OpenDrops()
+    {
+        if (DropsBackend is not { } backend)
+        {
+            return null;
+        }
+
+        if (DropsWindow is { } open)
+        {
+            ShowDropsMap();
+            open.Activate();
+            return open;
+        }
+
+        var window = new MapDropsWindow(backend);
+        DropsWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(DropsWindow, window)) DropsWindow = null;
+            RefreshEditButtons();
+        };
+        ShowDropsMap();
+        window.Show(this);
+        RefreshEditButtons();
+        return window;
+    }
+
+    private void ShowDropsMap()
+    {
+        if (DropsWindow is not { } window) return;
+        if (Model?.CurrentMap is { } map) window.View.ShowMap(map.Id, map.Name);
+        else window.View.ShowMap(0, string.Empty);
+    }
+
     private async Task Start(Func<Task<IMapDataSource>> sourceFactory)
     {
+        StartupError = null;
         try
         {
             var source = await sourceFactory().ConfigureAwait(true);
-            Attach(new MapEditorModel(source));
+            _swappable = new SwappableMapDataSource(source);
+            Attach(new MapEditorModel(_swappable));
+            CatalogHub.Changed += OnCatalogChanged;
+            _startStatus.Succeed();
         }
         catch (Exception ex) when (ex is MapLoadException or IOException or InvalidDataException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
         {
             StartupError = ex.Message;
-            _host.Content = new TextBlock { Text = ex.Message, Margin = new Thickness(20), Foreground = Tokens.Warning, TextWrapping = TextWrapping.Wrap };
+            _host.Content = _startOverlay;
+            _startStatus.Fail(ex.Message);
         }
     }
 
@@ -173,10 +245,70 @@ public sealed class MapEditorWindow : GameWindow
             Title = Loc.T(MapStr.Title) + " - " + model.CurrentMap?.Display;
         };
         model.EditChanged += RefreshEditButtons;
+        model.EditChanged += () =>
+        {
+            if (_catalogStale && model.UnappliedChanges == 0)
+            {
+                Dispatcher.UIThread.Post(() => _ = RefreshCatalogAsync(), DispatcherPriority.Background);
+            }
+        };
         model.MapOpened += RefreshEditButtons;
+        model.MapOpened += ShowDropsMap;
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _host.Content = BuildLayout(model);
         RefreshEditButtons();
+    }
+
+    public int CatalogRefreshes { get; private set; }
+
+    public bool CatalogStale => _catalogStale;
+
+    private void OnCatalogChanged(string source)
+    {
+        if (source == CatalogSources.MapEditor)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() => _ = RefreshCatalogAsync(), DispatcherPriority.Background);
+    }
+
+    public async Task RefreshCatalogAsync()
+    {
+        if (Model is not { } model || _swappable is not { } swappable || _refreshing)
+        {
+            return;
+        }
+
+        if (model.UnappliedChanges > 0)
+        {
+            _catalogStale = true;
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            var fresh = await _sourceFactory().ConfigureAwait(true);
+            if (model.UnappliedChanges > 0)
+            {
+                _catalogStale = true;
+                return;
+            }
+
+            swappable.Swap(fresh);
+            _catalogStale = false;
+            CatalogRefreshes++;
+            model.RefreshCatalog();
+        }
+        catch (Exception ex) when (ex is MapLoadException or IOException or InvalidDataException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
+        {
+            _catalogStale = true;
+        }
+        finally
+        {
+            _refreshing = false;
+        }
     }
 
     private string StatusText(MapEditorModel model)
@@ -250,6 +382,7 @@ public sealed class MapEditorWindow : GameWindow
         if (_editButtons.TryGetValue("save", out var save)) save.IsEnabled = !_saving && model.UnappliedChanges > 0 && SaveSettings is not null;
         if (_editButtons.TryGetValue("apply", out var apply)) apply.IsEnabled = !_saving && SaveSettings?.Reload is not null && model.CurrentMap is not null;
         if (_editButtons.TryGetValue("publish", out var publish)) publish.IsEnabled = !_saving && SaveSettings?.Publish is not null;
+        if (_editButtons.TryGetValue("drops", out var drops)) drops.IsEnabled = DropsBackend is not null && model.CurrentMap is not null;
         foreach (var (tool, button) in _toolButtons) button.IsChecked = model.Tool == tool;
     }
 
@@ -484,6 +617,12 @@ public sealed class MapEditorWindow : GameWindow
         AddEdit(bar, "save", MapStr.ToolSave, () => _ = SaveAsync(), MapStr.ToolSaveTip);
         AddEdit(bar, "apply", MapStr.ToolApply, () => _ = ApplyAsync(), MapStr.ToolApplyTip);
         AddEdit(bar, "publish", MapStr.ToolPublish, () => _ = PublishAsync(), MapStr.ToolPublishTip);
+        var drops = GmKit.Plain(Loc.T(Str.DropsMapButton));
+        drops.Margin = new Thickness(0, 2, 4, 2);
+        drops.Click += (_, _) => OpenDrops();
+        ToolTip.SetTip(drops, Loc.T(Str.DropsMapButtonTip));
+        _editButtons["drops"] = drops;
+        bar.Children.Add(drops);
         return bar;
     }
 

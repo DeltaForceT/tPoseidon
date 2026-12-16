@@ -1,10 +1,10 @@
-# The Shops window of the panel
+# The Shops and My Shop sections of the game data editor
 
 This window is for server owners. It lets you change what every NPC shop and skill shop sells, on any map, without touching the game data files. It also edits the goods of the My Shop (the cash shop).
 
-Open it from the panel's top bar: **Tools**, then **Shops** or **My Shop**. It is also in the bubble (the **Tools** button) and needs the first-time setup to be done, because it reads the game data of your client.
+Open it from the panel's top bar: **Tools**, then **Game data editor**, then the section **Shops** or **My Shop** in the list on the left. It is also in the bubble (the **Tools** button) and needs the first-time setup to be done, because it reads the game data of your client.
 
-**Shops** (NPC sellers and goods) and **My Shop** each open in their own window, so you can keep both open side by side.
+**Shops** (NPC sellers and goods) and **My Shop** are two sections of the same editor and keep their own save buttons, files and database rows exactly as before; what you saved with the old Shops and My Shop pages shows up in the sections unchanged. In the **Items** section, the list of where an item is used shows the NPCs that sell it and the My Shop goods that contain it, each with a button that opens the right section on that seller or goods row.
 
 ## What it can do
 

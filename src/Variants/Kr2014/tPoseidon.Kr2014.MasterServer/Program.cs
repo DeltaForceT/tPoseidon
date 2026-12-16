@@ -9,6 +9,8 @@ using tPoseidon.Kr2014.MasterServer.Dispatcher.Handlers;
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.MasterPort;
 const string LogTag = "[master]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 
 void Log(string message) => Console.WriteLine($"{LogTag} {message}");
 

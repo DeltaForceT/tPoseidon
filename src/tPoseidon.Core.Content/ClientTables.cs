@@ -11,7 +11,7 @@ public sealed record ClientTableRule(string Pattern, bool IsPrefix, ClientUse Us
 public static class ClientTables
 {
     public const int MapKeyLimit = 803;
-    public const int MonsterKeyLimit = 17525;
+    public const int MonsterKeyLimit = 18037;
 
     private static readonly string[] FixedNames =
     [

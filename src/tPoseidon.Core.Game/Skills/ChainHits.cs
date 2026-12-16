@@ -131,6 +131,32 @@ public static class ChainHits
         ArgumentNullException.ThrowIfNull(rng);
         var coefficient = action.Value(ApplyRatioColumn) ?? 0f;
         var hits = new List<SkillHit>();
+        if (action.Formula is { Kind: FormulaKind.Damage } formula)
+        {
+            var count = actionId switch
+            {
+                QuadPunch or TetraPunch => PunchHits,
+                TwoHitCombo => 2,
+                FistFullOfGalders => GalderHits(action),
+                BlazingStrike => BlazingHits(attacker.Dx),
+                _ => 0,
+            };
+            var previousHit = 0L;
+            for (var hitIndex = 0; hitIndex < count; hitIndex++)
+            {
+                var customHit = SkillFormulaEngine.Hit(formula, attacker, target, action, SkillActions.NoElement, rng, hitIndex, learned);
+                if (actionId == TetraPunch)
+                {
+                    if (customHit.Damage > 0 && previousHit != 0) customHit = customHit with { Damage = previousHit << 1 };
+                    previousHit = customHit.Damage;
+                }
+
+                hits.Add(customHit);
+            }
+
+            return hits;
+        }
+
         switch (actionId)
         {
             case QuadPunch:

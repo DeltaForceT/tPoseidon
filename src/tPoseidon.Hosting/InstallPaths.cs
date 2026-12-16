@@ -42,6 +42,8 @@ public sealed class InstallPaths
 
     public string ServerData => Path.Combine(Root, "server-data");
 
+    public string Translations => Path.Combine(Root, "translations");
+
     public string CatalogCache => Path.Combine(ServerData, "catalog-cache");
 
     public string KeyTable => Path.Combine(ServerData, "trident-keytable.bin");

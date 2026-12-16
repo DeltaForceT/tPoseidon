@@ -57,7 +57,8 @@ public sealed class PlayerSign
 
     public IReadOnlyList<SignFrame> EndCardBattleTitle(ushort entityId)
     {
-        if (Kind == SignKind.CardBattleTitle) Kind = SignKind.None;
+        if (Kind != SignKind.CardBattleTitle) return Array.Empty<SignFrame>();
+        Kind = SignKind.None;
         return new[] { new SignFrame(CardBattleTitleCleared, Entity(entityId)) };
     }
 

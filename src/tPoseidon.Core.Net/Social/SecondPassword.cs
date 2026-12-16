@@ -47,6 +47,7 @@ public static class SecondPasswordGuardTable
         [0x04D4] = SecondPasswordGuards.ShopsAndTrade,
         [0x04D7] = SecondPasswordGuards.ShopsAndTrade,
         [0x04DA] = SecondPasswordGuards.ShopsAndTrade,
+        [0x052C] = SecondPasswordGuards.ShopsAndTrade,
     };
 
     private static readonly Dictionary<uint, byte> NpcFunctionGuards = new()
@@ -82,6 +83,9 @@ public static class SecondPasswordFrames
     public const ushort Accepted = 0x03A0;
     public const ushort Refused = 0x03A1;
     public const int HashLength = 16;
+
+    public static bool IsPadlockRequest(ushort innerOpcode) =>
+        innerOpcode is SetRequest or ChangeRequest or StateRequest or LockLimitRequest;
 
     public static SecondPasswordReply AcceptedReply() => new(Accepted, BitConverter.GetBytes(Accepted));
 

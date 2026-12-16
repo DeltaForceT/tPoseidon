@@ -6,7 +6,7 @@ namespace tPoseidon.Hosting;
 
 public sealed record ClientAddressResult(string Address, bool Changed, string? BackupPath);
 
-public sealed record ClientLobbySlot(string Service, string PrecedingAddress, string BuiltInAddress);
+public sealed record ClientLobbySlot(string Service, string PrecedingAddress, string BuiltInAddress, string? LeadingAddress = null);
 
 public static class ClientAddressPatch
 {
@@ -18,6 +18,12 @@ public static class ClientAddressPatch
     {
         new ClientLobbySlot(ClientFolder.KoreanService, "192.168.12.221", "211.44.251.24"),
         new ClientLobbySlot(ClientFolder.EnglishService, "192.168.12.26", "216.39.108.160"),
+    };
+
+    public static IReadOnlyList<ClientLobbySlot> CountrySlots { get; } = new[]
+    {
+        new ClientLobbySlot("japanese", "192.168.12.77", "124.39.123.69", "221.246.251.117"),
+        new ClientLobbySlot("chinese", "192.168.12.206", "61.152.107.140", "61.152.107.206"),
     };
 
     public static int FindSlot(ReadOnlySpan<byte> executable, ClientLobbySlot lobby)
@@ -39,6 +45,21 @@ public static class ClientAddressPatch
         }
 
         return slot;
+    }
+
+    public static int FindLeadingSlot(ReadOnlySpan<byte> executable, ClientLobbySlot lobby)
+    {
+        ArgumentNullException.ThrowIfNull(lobby);
+        var slot = FindSlot(executable, lobby);
+        if (slot < SlotBytes * 2 || lobby.LeadingAddress is null)
+        {
+            return -1;
+        }
+
+        var leading = slot - 2 * SlotBytes;
+        var text = executable.Slice(leading, SlotBytes);
+        var end = text.IndexOf((byte)0);
+        return end > 0 && IsIpv4(Encoding.ASCII.GetString(text[..end])) && text[end..].IndexOfAnyExcept((byte)0) < 0 ? leading : -1;
     }
 
     public static string ReadAddress(ReadOnlySpan<byte> executable, int slot)
@@ -108,6 +129,10 @@ public static class ClientAddressPatch
                 null);
         }
 
+        var countrySlots = CountrySlots
+            .SelectMany(lobby => new[] { FindSlot(bytes, lobby), FindLeadingSlot(bytes, lobby) })
+            .Where(slot => slot >= 0)
+            .ToArray();
         var shopUrl = shopPort > 0 ? KrShopAddressPatch.BaseUrl(address, shopPort) : null;
         var shopPending = shopUrl is not null && !string.Equals(KrShopAddressPatch.PatchedBaseUrl(bytes), shopUrl, StringComparison.Ordinal);
         var imeSite = ClientImePatch.FindUnpatched(bytes);
@@ -115,7 +140,9 @@ public static class ClientAddressPatch
         var tooltipPlan = ClientTooltipPatch.FindUnpatched(bytes);
         var gmIconSite = ClientGmMailIconPatch.FindUnpatched(bytes);
         var storageWeightSite = ClientStorageWeightPatch.FindPending(bytes, storageWeightLimit);
-        if (!shopPending && imeSite < 0 && minimapPlan is null && tooltipPlan is null && gmIconSite < 0 && storageWeightSite < 0 && slots.All(slot => string.Equals(ReadAddress(bytes, slot), address, StringComparison.Ordinal)))
+        var countryPortSites = ClientCountryPortPatch.FindPending(bytes);
+        var textPlan = ClientTextPatch.FindUnpatched(bytes);
+        if (!shopPending && imeSite < 0 && minimapPlan is null && tooltipPlan is null && gmIconSite < 0 && storageWeightSite < 0 && countryPortSites.Count == 0 && textPlan is null && slots.Concat(countrySlots).All(slot => string.Equals(ReadAddress(bytes, slot), address, StringComparison.Ordinal)))
         {
             return new ClientAddressResult(address, false, null);
         }
@@ -130,7 +157,7 @@ public static class ClientAddressPatch
                 backup = backupPath;
             }
 
-            foreach (var slot in slots)
+            foreach (var slot in slots.Concat(countrySlots))
             {
                 WriteAddress(bytes, slot, address);
             }
@@ -167,6 +194,16 @@ public static class ClientAddressPatch
             if (storageWeightSite >= 0)
             {
                 ClientStorageWeightPatch.Write(bytes, storageWeightSite, storageWeightLimit);
+            }
+
+            if (countryPortSites.Count > 0)
+            {
+                ClientCountryPortPatch.Write(bytes, countryPortSites, lobbyPort);
+            }
+
+            if (textPlan is not null)
+            {
+                ClientTextPatch.Write(bytes, textPlan);
             }
 
             File.WriteAllBytes(executablePath, bytes);

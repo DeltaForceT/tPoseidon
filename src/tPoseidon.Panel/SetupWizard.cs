@@ -333,7 +333,7 @@ public sealed class ClientPage : WizardPage
     }
 
     private ClientScanContext? CurrentContext() =>
-        _state.Settings.ClientFolder.Length == 0 ? null : new ClientScanContext(_state.Settings.ClientFolder, _state.Settings.Launch.ServiceName, null, 0, libConfigCopy: () => ServerClientData.Ensure(_state.Paths, _state.Settings));
+        _state.Settings.ClientFolder.Length == 0 ? null : new ClientScanContext(_state.Settings.ClientFolder, _state.Settings.Launch.EffectiveService, null, 0, libConfigCopy: () => ServerClientData.Ensure(_state.Paths, _state.Settings));
 
     private async Task BrowseAsync()
     {

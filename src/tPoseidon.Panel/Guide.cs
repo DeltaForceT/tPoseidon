@@ -16,8 +16,9 @@ public sealed class Guide : Avalonia.Controls.Panel
     private const double Edge = 12;
     private const double Low = 60;
 
-    private readonly string _key;
-    private readonly Func<string> _name;
+    private readonly GameWindow _window;
+    private string _key;
+    private Func<string> _name;
     private readonly PanelPreferences _preferences;
     private readonly GuideShade _shade = new() { IsHitTestVisible = false };
     private readonly Border _card = new()
@@ -38,6 +39,7 @@ public sealed class Guide : Avalonia.Controls.Panel
     public Guide(GameWindow window, string key, Func<string> name, IReadOnlyList<GuideStep> steps, PanelPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(window);
+        _window = window;
         _key = key ?? throw new ArgumentNullException(nameof(key));
         _name = name ?? throw new ArgumentNullException(nameof(name));
         Steps = steps ?? throw new ArgumentNullException(nameof(steps));
@@ -60,7 +62,9 @@ public sealed class Guide : Avalonia.Controls.Panel
         };
     }
 
-    public IReadOnlyList<GuideStep> Steps { get; }
+    public IReadOnlyList<GuideStep> Steps { get; private set; }
+
+    public string Key => _key;
 
     public int Step { get; private set; } = -1;
 
@@ -76,9 +80,25 @@ public sealed class Guide : Avalonia.Controls.Panel
 
     public Button? Other { get; private set; }
 
+    public void Use(string key, Func<string> name, IReadOnlyList<GuideStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(steps);
+        Asking = false;
+        Step = -1;
+        _hole = null;
+        _watch.Stop();
+        IsVisible = false;
+        _key = key;
+        _name = name;
+        Steps = steps;
+        _window.HelpButton.IsVisible = steps.Count > 0;
+    }
+
     public bool OfferOnce()
     {
-        if (_preferences.GuidesAnswered.Contains(_key, StringComparer.Ordinal)) return false;
+        if (Steps.Count == 0 || _preferences.GuidesAnswered.Contains(_key, StringComparer.Ordinal)) return false;
         Asking = true;
         Step = -1;
         IsVisible = true;

@@ -119,15 +119,7 @@ public sealed class MaintenancePage : StackPanel
 
 public sealed class ClientSettingsExtras : StackPanel
 {
-    private static (string Service, string Label)[] Languages =>
-    [
-        (ClientFolder.AutomaticService, Loc.T(Str.LauncherWizardWindowAutomaticFromTheGameData)),
-        (ClientFolder.KoreanService, Loc.T(Str.LauncherWizardWindowKorean)),
-        (ClientFolder.EnglishService, Loc.T(Str.LauncherWizardWindowEnglish)),
-    ];
-
     private readonly PanelHost _host;
-    private readonly ComboBox _language = new() { Height = GameSkin.ControlHeight + 5, MinHeight = 0, Width = 260, ItemsSource = Languages.Select(language => language.Label).ToList() };
     private readonly ComboBox _size = new() { Height = GameSkin.ControlHeight + 5, MinHeight = 0, Width = 260 };
     private readonly CheckBox _fullScreen = new() { Content = Loc.T(Str.MiscPagesFullScreen) };
     private readonly ComboBox _account = new() { Height = GameSkin.ControlHeight + 5, MinHeight = 0, Width = 260 };
@@ -139,13 +131,6 @@ public sealed class ClientSettingsExtras : StackPanel
         _host = host ?? throw new ArgumentNullException(nameof(host));
         Spacing = 12;
         _size.ItemsSource = SizeHeading.Concat(ClientDisplay.Resolutions.Select(resolution => resolution.Label)).ToList();
-        _language.SelectionChanged += async (_, _) =>
-        {
-            if (!_loading && _language.SelectedIndex >= 0)
-            {
-                await _host.ChooseClientLanguageAsync(Languages[_language.SelectedIndex].Service).ConfigureAwait(true);
-            }
-        };
         _size.SelectionChanged += async (_, _) => await ApplyDisplayAsync().ConfigureAwait(true);
         _fullScreen.IsCheckedChanged += async (_, _) => await ApplyDisplayAsync().ConfigureAwait(true);
         _account.SelectionChanged += async (_, _) =>
@@ -156,7 +141,6 @@ public sealed class ClientSettingsExtras : StackPanel
             }
         };
         Children.Add(PageParts.Card(Loc.T(Str.MiscPagesPlayAccount), Loc.T(Str.MiscPagesTheAccountPlaySignsIn), _account));
-        Children.Add(PageParts.Card(Loc.T(Str.MainWindowClientLanguage), Loc.T(Str.MiscPagesPlayUsesItFromThe), _language));
         Children.Add(PageParts.Card(Loc.T(Str.MainWindowGameWindow), Loc.T(Str.MiscPagesTheSizeAndFullScreen), _size, _fullScreen));
         var restore = GmKit.Plain(Loc.T(Str.MiscPagesRestoreGameDataButton));
         restore.HorizontalAlignment = HorizontalAlignment.Left;
@@ -171,8 +155,6 @@ public sealed class ClientSettingsExtras : StackPanel
         Reload();
     }
 
-    public ComboBox Language => _language;
-
     public ComboBox Size => _size;
 
     public CheckBox FullScreenBox => _fullScreen;
@@ -182,7 +164,6 @@ public sealed class ClientSettingsExtras : StackPanel
     public void Reload()
     {
         _loading = true;
-        _language.SelectedIndex = Math.Max(0, Array.FindIndex(Languages, language => string.Equals(language.Service, _host.ClientLanguage, StringComparison.OrdinalIgnoreCase)));
         var display = _host.ClientDisplay;
         _size.SelectedIndex = display is null ? 0 : Math.Max(0, ClientDisplay.Resolutions.ToList().FindIndex(resolution => resolution == display.Resolution) + 1);
         _fullScreen.IsChecked = display?.FullScreen == true;

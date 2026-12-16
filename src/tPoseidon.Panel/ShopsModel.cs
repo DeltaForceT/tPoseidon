@@ -1,3 +1,4 @@
+using tPoseidon.Core.Content;
 using System.Globalization;
 using tPoseidon.Core.ClientArt;
 using tPoseidon.Core.LibConfig;
@@ -52,6 +53,8 @@ public sealed record ItemChoice(int Id, string Name, GmArt? Art = null)
     public string Display => Id.ToString(CultureInfo.InvariantCulture) + "  " + Name;
 }
 
+public sealed record ShopSale(ushort MapId, string MapName, SellerKind Kind, int NpcType, int PosId, string ItemTable);
+
 public sealed record ShopReloadOutcome(IReadOnlyList<string> Applied, IReadOnlyList<string> NotConfirmed, IReadOnlyList<string> Failed);
 
 public interface IShopReloadWatch : IDisposable
@@ -84,9 +87,11 @@ public sealed class ShopsModel
     private readonly string? _clientFolder;
     private ClientArtLibrary? _artLibrary;
     private ShopUiLayout? _layout;
+    private readonly CatalogFollower _follower = new();
     private ShopsEditor? _editor;
     private ShopArt? _art;
     private bool _loaded;
+    private Dictionary<int, List<ShopSale>>? _sold;
     private bool _busy;
     private bool _dirty;
     private string _savedJson = string.Empty;
@@ -252,12 +257,51 @@ public sealed class ShopsModel
             ? string.Empty
             : Loc.F(Str.ShopsModelTheLibconfigRateIsA, GoodsRow.Format(_selectedMap.Map.BaseRate));
 
+    public Func<string>? CatalogStamp { get; init; }
+
     public void EnsureLoaded()
     {
+        var stamp = CatalogStamp?.Invoke() ?? string.Empty;
         if (!_loaded)
         {
             Reload();
+            _follower.Accept(stamp);
         }
+        else if (!_follower.IsCurrent(stamp))
+        {
+            RefreshCatalog();
+            _follower.Accept(stamp);
+        }
+    }
+
+    public void RefreshCatalog()
+    {
+        if (_editor is null || _busy)
+        {
+            return;
+        }
+
+        ShopsSource source;
+        try
+        {
+            source = _sourceFactory();
+        }
+        catch (Exception ex) when (ex is HostingException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _apply.Log(Loc.F(Str.ShopsModelShopsLoadFailed, ex.Message));
+            return;
+        }
+
+        var map = _selectedMap?.Map.Id;
+        _problem = source.Catalog.Problem ?? string.Empty;
+        _editor = new ShopsEditor(source, _editor.Overrides);
+        _art = new ShopArt(source.Catalog);
+        _selectedMap = null;
+        _selectedSeller = null;
+        RebuildMaps();
+        ChooseMap(map is { } id ? Maps.FirstOrDefault(row => row.Map.Id == id) : null);
+        RebuildItemResults();
+        Raise();
     }
 
     public void CatchUp()
@@ -303,18 +347,107 @@ public sealed class ShopsModel
         ShopOverrides overrides;
         try
         {
-            source = _sourceFactory();
-            overrides = ShopOverrides.Load(_overridesPath);
+            (source, overrides) = ReadSources();
         }
-        catch (Exception ex) when (ex is HostingException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        catch (Exception ex) when (IsReadFailure(ex))
         {
-            _problem = Loc.F(Str.ShopsModelTheShopDataCouldNot, ex.Message);
-            _status = Loc.T(Str.ShopsModelNothingLoaded);
-            _apply.Log(Loc.F(Str.ShopsModelShopsLoadFailed, ex.Message));
-            Raise();
+            LoadFailed(ex);
             return;
         }
 
+        Apply(source, overrides);
+    }
+
+    public async Task EnsureLoadedAsync()
+    {
+        if (_loaded)
+        {
+            EnsureLoaded();
+            return;
+        }
+
+        (ShopsSource Source, ShopOverrides Overrides) read;
+        try
+        {
+            read = await Task.Run(ReadSources).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (IsReadFailure(ex))
+        {
+            if (!_loaded)
+            {
+                LoadFailed(ex);
+            }
+
+            return;
+        }
+
+        if (_loaded)
+        {
+            return;
+        }
+
+        Apply(read.Source, read.Overrides);
+        _follower.Accept(CatalogStamp?.Invoke() ?? string.Empty);
+    }
+
+    public string NpcName(int npcType) =>
+        _editor?.Source.Catalog.CharacterNames.TryGetValue(npcType, out var name) == true && name.Length > 0 ? name : "#" + npcType.ToString(CultureInfo.InvariantCulture);
+
+    public IReadOnlyList<ShopSale> SoldBy(int itemId)
+    {
+        if (_editor is null)
+        {
+            return [];
+        }
+
+        _sold ??= BuildSold();
+        return _sold.TryGetValue(itemId, out var list) ? list : [];
+    }
+
+    public bool SelectSeller(ushort mapId, SellerKind kind, int npcType, int posId)
+    {
+        var map = Maps.FirstOrDefault(row => row.Map.Id == mapId);
+        if (map is null)
+        {
+            if (_mapFilter.Length == 0)
+            {
+                return false;
+            }
+
+            _mapFilter = string.Empty;
+            RebuildMaps();
+            map = Maps.FirstOrDefault(row => row.Map.Id == mapId);
+            if (map is null)
+            {
+                return false;
+            }
+        }
+
+        ChooseMap(map);
+        var seller = Sellers.FirstOrDefault(row => row.View.Kind == kind && row.View.NpcType == npcType && row.View.PosId == posId);
+        if (seller is null)
+        {
+            return false;
+        }
+
+        ChooseSeller(seller);
+        return true;
+    }
+
+    private (ShopsSource Source, ShopOverrides Overrides) ReadSources() => (_sourceFactory(), ShopOverrides.Load(_overridesPath));
+
+    private static bool IsReadFailure(Exception ex) => PackFlow.IsLoadFailure(ex);
+
+    private void LoadFailed(Exception ex)
+    {
+        _problem = Loc.F(Str.ShopsModelTheShopDataCouldNot, ex.Message);
+        _status = Loc.T(Str.ShopsModelNothingLoaded);
+        _apply.Log(Loc.F(Str.ShopsModelShopsLoadFailed, ex.Message));
+        Raise();
+    }
+
+    private void Apply(ShopsSource source, ShopOverrides overrides)
+    {
         _problem = source.Catalog.Problem ?? string.Empty;
         _editor = new ShopsEditor(source, overrides);
         _art = new ShopArt(source.Catalog);
@@ -332,6 +465,39 @@ public sealed class ShopsModel
         FillForms();
         _status = Loc.F(Str.ShopsModelMapsWithSellersLoaded, source.Maps.Count) + (overrides.IsEmpty ? "." : Loc.T(Str.ShopsModelWithYourSavedChanges));
         Raise();
+    }
+
+    private Dictionary<int, List<ShopSale>> BuildSold()
+    {
+        var found = new Dictionary<int, List<ShopSale>>();
+        if (_editor is null)
+        {
+            return found;
+        }
+
+        foreach (var map in _editor.Source.Maps)
+        {
+            foreach (var seller in _editor.Sellers(map).Where(seller => seller.Kind == SellerKind.Shop))
+            {
+                foreach (var good in _editor.Goods(seller.ItemTable))
+                {
+                    if (good.OutOfStock)
+                    {
+                        continue;
+                    }
+
+                    if (!found.TryGetValue(good.ItemId, out var list))
+                    {
+                        list = [];
+                        found[good.ItemId] = list;
+                    }
+
+                    list.Add(new ShopSale(map.Id, map.Name, seller.Kind, seller.NpcType, seller.PosId, seller.ItemTable));
+                }
+            }
+        }
+
+        return found;
     }
 
     public void SelectMap(ushort mapId) => ChooseMap(Maps.FirstOrDefault(row => row.Map.Id == mapId));
@@ -629,6 +795,8 @@ public sealed class ShopsModel
             _editor.Save(_overridesPath);
             _savedJson = _editor.Overrides.ToJson();
             _dirty = false;
+            CatalogHub.Notify(CatalogSources.Shops);
+            _follower.Accept(CatalogStamp?.Invoke() ?? string.Empty);
             _apply.Log(Loc.F(Str.MyShopModelShopsSaved, _overridesPath));
             if (watch is null)
             {
@@ -830,5 +998,9 @@ public sealed class ShopsModel
         FormVersion++;
     }
 
-    private void Raise() => Changed?.Invoke();
+    private void Raise()
+    {
+        _sold = null;
+        Changed?.Invoke();
+    }
 }

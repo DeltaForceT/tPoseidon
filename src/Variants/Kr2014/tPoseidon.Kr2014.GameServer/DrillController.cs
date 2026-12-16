@@ -22,7 +22,7 @@ internal sealed class DrillDig
 
 internal sealed class DrillController
 {
-    private readonly DrillTables _tables;
+    private DrillTables _tables;
     private DropEventItems? _eventItems;
     private readonly IReadOnlyDictionary<ushort, ZoneGeometry> _geometry;
     private readonly IItemStore _items;
@@ -87,7 +87,15 @@ internal sealed class DrillController
 
     public Func<tPoseidon.Core.Common.ZoneDrops>? ZoneDrops { get; init; }
 
-    public IReadOnlyDictionary<int, int> AutoDrillPets => _tables.AutoDrillPets;
+    public Func<tPoseidon.Core.Common.ServerRates> Rates { get; init; } = tPoseidon.Core.Common.ServerRates.Default;
+
+    public IReadOnlyDictionary<int, int> AutoDrillPets => Volatile.Read(ref _tables).AutoDrillPets;
+
+    public void ReplaceAutoDrillPets(IReadOnlyDictionary<int, int> pets)
+    {
+        ArgumentNullException.ThrowIfNull(pets);
+        Volatile.Write(ref _tables, _tables with { AutoDrillPets = pets });
+    }
 
     public async Task BeginAutoAsync(InGameSessionState digger)
     {
@@ -708,7 +716,7 @@ internal sealed class DrillController
         RandomSpotRoll? roll;
         lock (_lock)
         {
-            if (!RandomSpot.Triggers(RandomSpot.Chance(drill.RandomSpotRatio, tables.RandomSpotAddedRatio), _rng.Next(RandomSpot.RandMax + 1))) return false;
+            if (!RandomSpot.Triggers(Rates().ScaleSpotChance(RandomSpot.Chance(drill.RandomSpotRatio, tables.RandomSpotAddedRatio)), _rng.Next(RandomSpot.RandMax + 1))) return false;
             roll = RandomSpot.Choose(row, _rng.Next(RandomSpot.RandMax + 1));
         }
         if (roll is not { } chosen)

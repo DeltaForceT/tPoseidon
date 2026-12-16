@@ -15,6 +15,7 @@ public sealed record CompoundPlayer
     public required Func<StatManager?> Stats { get; init; }
     public required Func<int> Da { get; init; }
     public Func<int, Task>? SeedEvent { get; init; }
+    public Func<ServerRates> Rates { get; init; } = ServerRates.Default;
 }
 
 public sealed class CompoundService
@@ -102,7 +103,7 @@ public sealed class CompoundService
         CompoundRoll? roll;
         lock (_rng)
         {
-            percent = CompoundRules.Percent(recipe, _player.Da(), _rng);
+            percent = _player.Rates().ScaleCompoundPercent(CompoundRules.Percent(recipe, _player.Da(), _rng));
             roll = CompoundRules.Roll(mode, percent, count, _rng);
         }
         if (roll is not { } rolled)

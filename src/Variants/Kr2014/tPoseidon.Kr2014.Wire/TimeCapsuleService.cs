@@ -83,7 +83,7 @@ public sealed class TimeCapsuleService
     private readonly IItemStore? _items;
     private readonly ICharHackStore _hacks;
     private readonly Func<Item, IReadOnlyList<ItemProperty>>? _itemProperties;
-    private readonly int _slotLimit;
+    private readonly Func<uint, int> _slotLimit;
 
     public TimeCapsuleService(
         ITimeCapsuleStore store,
@@ -91,14 +91,14 @@ public sealed class TimeCapsuleService
         IItemStore? items,
         ICharHackStore hacks,
         Func<Item, IReadOnlyList<ItemProperty>>? itemProperties,
-        int slotLimit)
+        Func<uint, int> slotLimit)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _items = items;
         _hacks = hacks ?? throw new ArgumentNullException(nameof(hacks));
         _itemProperties = itemProperties;
-        _slotLimit = slotLimit;
+        _slotLimit = slotLimit ?? throw new ArgumentNullException(nameof(slotLimit));
     }
 
     public TimeCapsuleReply CouponCount(uint accountId) =>
@@ -125,7 +125,7 @@ public sealed class TimeCapsuleService
         var characterId = ReadUInt64(payload);
         var name = ReadText(payload, sizeof(ulong));
         var used = _accounts.GetCharactersForAccount(accountId).Select(c => (int)c.Slot).ToHashSet();
-        var slot = CharacterSlotRules.FirstFreeSlot(_slotLimit, used);
+        var slot = CharacterSlotRules.FirstFreeSlot(_slotLimit(accountId), used);
         if (slot < 0)
         {
             return Refused(TimeCapsuleFrames.OutRefused, TimeCapsuleFrames.OutNoFreeSlot);

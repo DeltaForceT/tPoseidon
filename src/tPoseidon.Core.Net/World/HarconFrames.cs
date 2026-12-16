@@ -14,6 +14,7 @@ public static class HarconFrames
     public const ushort ShopOpened = 0x05B6;
     public const ushort ShopClose = 0x05B7;
     public const ushort ShopClosed = 0x05B8;
+    public const ushort MemberPoints = 0x0558;
     public const int RoomRecordSize = 0x69;
     public const int RoomTitleSize = 0x40;
     public const int RoomOwnerSize = 0x20;
@@ -114,6 +115,7 @@ public static class HarconFrames
     }
 
     public const int MaxGauges = 6;
+    public const int MemberPointsRecordSize = 6;
 
     public static byte[] GameStart(IReadOnlyList<HarconMember> entered, int failCount, IReadOnlyList<(ushort EntityId, long Value)> gauges, byte[] itemChange, Encoding text)
     {
@@ -150,6 +152,20 @@ public static class HarconFrames
             w.WriteUInt16(gauges[index].EntityId);
             w.WriteUInt32Field(gauges[index].Value);
         }
+    }
+
+    public static byte[] MemberPointsUpdate(IReadOnlyList<(ushort EntityId, int Points)> members)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        var count = Math.Min(members.Count, byte.MaxValue);
+        var w = new PacketWriter(1 + count * MemberPointsRecordSize);
+        w.WriteByte((byte)count);
+        for (var index = 0; index < count; index++)
+        {
+            w.WriteUInt16(members[index].EntityId);
+            w.WriteInt32(members[index].Points);
+        }
+        return w.ToArray();
     }
 
     public static byte[] NoItemChange()

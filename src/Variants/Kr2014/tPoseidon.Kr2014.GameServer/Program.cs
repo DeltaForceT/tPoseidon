@@ -25,6 +25,8 @@ using EnterWorldBatchSynthesizer = tPoseidon.Kr2014.GameServer.EnterWorldBatchSy
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.GamePort;
 const string LogTag = "[game]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 const string MonsterTablePrefix = "Mon_";
 const double RegenPassGapMs = 5.0;
 const long BossCheckMs = 1000;
@@ -327,6 +329,8 @@ catch (Exception ex)
     Console.Error.WriteLine($"{LogTag} ItemParam load FAILED: {ex.GetType().Name}: {ex.Message}");
     itemCatalog = new InMemoryItemParamLookup(Array.Empty<ItemParamEntry>());
 }
+var swappableItems = new tPoseidon.Core.DataCatalog.SwappableItemParamLookup(itemCatalog);
+itemCatalog = swappableItems;
 
 IMonsterParamLookup monsterCatalog;
 IMonItemDropInfoLookup dropCatalog;
@@ -337,6 +341,7 @@ IReadOnlyDictionary<string, IReadOnlyList<MonsterTacticEntry>> monsterSkillTacti
 IReadOnlyDictionary<int, IReadOnlyList<int>> monsterDebuffResists = new Dictionary<int, IReadOnlyList<int>>();
 IReadOnlyDictionary<int, GunParamEntry> gunParams = new Dictionary<int, GunParamEntry>();
 IReadOnlyDictionary<int, PresentItemEntry> presentItems = new Dictionary<int, PresentItemEntry>();
+var swappablePresents = new tPoseidon.Core.DataCatalog.SwappableDictionary<int, PresentItemEntry>(presentItems);
 Func<IReadOnlySet<string>, IReadOnlyList<ShopGoodsEntry>> shopGoodsLoader = _ => Array.Empty<ShopGoodsEntry>();
 IShopZoneLookup shopZoneLookup;
 IReadOnlyDictionary<string, IReadOnlyList<ShopGoodsEntry>> shopGoodsByTable;
@@ -391,6 +396,7 @@ try
         monsterDebuffResists = krData.Monsters.MonsterDebuffResists.ToDictionary(entry => entry.Id, entry => entry.Values);
         Console.WriteLine($"{LogTag} loaded {monsterDebuffResists.Count} monster debuff resist rows (MonsterDebuffResist)");
         presentItems = krData.ItemSystems.PresentItems.GroupBy(entry => entry.BoxItemId).ToDictionary(group => group.Key, group => group.First());
+        swappablePresents.Swap(presentItems);
         Console.WriteLine($"{LogTag} loaded {presentItems.Count} gift box rows ({PresentItemEntry.TableName})");
         gunParams = krData.Pets.GunParams.GroupBy(entry => entry.ItemId).ToDictionary(group => group.Key, group => group.First());
         Console.WriteLine($"{LogTag} loaded {gunParams.Count} gun rows (Item_GunParam2)");
@@ -484,6 +490,8 @@ catch (Exception ex)
     itemStatRollLookup = new InMemoryItemStatRollLookup(Array.Empty<RandomStatValueEntry>());
     uniqueItemManager = new tPoseidon.Core.Game.Items.UniqueItemManager(Array.Empty<LegendItemListEntry>());
 }
+var swappableMonsters = new tPoseidon.Core.DataCatalog.SwappableMonsterParamLookup(monsterCatalog);
+monsterCatalog = swappableMonsters;
 
 INpcActionScriptLookup npcMotionCatalog;
 INpcActionScriptLookup shopNpcMotionCatalog;
@@ -502,6 +510,7 @@ var bossAreaTables = tPoseidon.Core.Game.Monsters.BossAreaTables.Empty;
 IReadOnlyList<tPoseidon.Core.Game.Items.PetComposingPresent> petComposingPresents = Array.Empty<tPoseidon.Core.Game.Items.PetComposingPresent>();
 IReadOnlyDictionary<int, int> decomposeDummySkins = new Dictionary<int, int>();
 IReadOnlyDictionary<int, int> equipMergeSupports = new Dictionary<int, int>();
+var swappableMergeSupports = new tPoseidon.Core.DataCatalog.SwappableDictionary<int, int>(equipMergeSupports);
 IReadOnlyDictionary<int, IReadOnlyList<(int MonsterId, int Count)>> npcSummonSets = new Dictionary<int, IReadOnlyList<(int MonsterId, int Count)>>();
 var tmLevelChart = new TmLevelChart(Array.Empty<(int Level, int NextTmExp)>());
 var rebirthItemsById = new Dictionary<int, RebirthItemEntry>();
@@ -589,6 +598,10 @@ var itemPropertyTables = new ItemPropertyTables();
 var itemPropertyRules = new tPoseidon.Core.Game.Items.ItemPropertyRules(itemPropertyTables);
 IReadOnlyList<CompounderList> compounderLists = Array.Empty<CompounderList>();
 var exchangeOffers = new Dictionary<int, ExchangeOffer>();
+var swappableCompound = new tPoseidon.Core.DataCatalog.SwappableDictionary<int, CompoundRecipe>(compoundRecipes);
+var swappableExchange = new tPoseidon.Core.DataCatalog.SwappableDictionary<int, ExchangeOffer>(exchangeOffers);
+var swappableCompounders = new tPoseidon.Core.DataCatalog.SwappableList<CompounderList>(Array.Empty<CompounderList>());
+var swappableExchangeLists = new tPoseidon.Core.DataCatalog.SwappableDictionary<string, IReadOnlyList<int>>(new Dictionary<string, IReadOnlyList<int>>());
 IReadOnlyDictionary<string, IReadOnlyList<int>> exchangeLists = new Dictionary<string, IReadOnlyList<int>>();
 var vipShopOffers = new Dictionary<int, VipShopOffer>();
 IReadOnlyDictionary<string, IReadOnlyList<int>> vipShopLists = new Dictionary<string, IReadOnlyList<int>>();
@@ -622,6 +635,7 @@ try
     Console.WriteLine($"{LogTag} boss areas from libconfig: {bossAreaTables.InfoCount} teleport rows ({BossAreaInfoEntry.TableName}), {bossAreaTables.NotifyCount} notice rows ({BossAreaNotifyEntry.TableName})");
     decomposeDummySkins = krData.ItemSystems.KeyedItems(tPoseidon.Core.Game.Items.DecomposeRules.DummyTable, "ItemType", "ItemId");
     equipMergeSupports = krData.ItemSystems.KeyedItems(tPoseidon.Core.Game.Items.EquipMergeRules.SupportTable, "ItemId", "SuccesRatio");
+    swappableMergeSupports.Swap(equipMergeSupports);
     Console.WriteLine($"{LogTag} composing data from libconfig: {petComposingPresents.Count} pet presents, {decomposeDummySkins.Count} dummy skins, {equipMergeSupports.Count} fusion support rows");
     petComposingPresents = krData.Pets.PetComposingPresents(tPoseidon.Core.Game.Items.PetComposingPresent.TableName)
         .Select(row => new tPoseidon.Core.Game.Items.PetComposingPresent(row.ItemId, row.MinLevel, row.MaxLevel, row.CashPet)).ToArray();
@@ -755,8 +769,10 @@ try
         tPoseidon.Core.Game.Quests.SeasonalDropRules.ApplyToRows(krData.Monsters.MonsterDropRows, dropSeason),
         tPoseidon.Core.Game.Quests.SeasonalDropRules.ApplyToTables(krData.Monsters.MonsterDropTables, dropSeason));
     Console.WriteLine($"{LogTag} monster drops from libconfig: {monsterDropRoller.RowCount} rows (MonItemDropInfo), {monsterDropRoller.TableCount} tables (MonItemTable_DropInfo)");
-    skillBook = new SkillBook(krData.Skills.SkillParam2, krData.Skills.SkillInvocationRows, krData.Skills.SkillActionRows);
-    runeBook = new SkillBook(krData.Skills.RuneSkills, krData.Skills.SkillInvocationRows, krData.Skills.SkillActionRows);
+    var bootFormulas = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName).Formulas();
+    skillBook = new SkillBook(krData.Skills.SkillParam2, krData.Skills.SkillInvocationRows, krData.Skills.SkillActionRows, bootFormulas);
+    runeBook = new SkillBook(krData.Skills.RuneSkills, krData.Skills.SkillInvocationRows, krData.Skills.SkillActionRows, bootFormulas);
+    if (bootFormulas.Count > 0) Console.WriteLine($"{LogTag} custom skill formulas from the game pack: {bootFormulas.Count} levels");
     var referenceTimer = System.Diagnostics.Stopwatch.StartNew();
     var referenceReport = krData.CheckReferences();
     Console.WriteLine($"{LogTag} libconfig references: {referenceReport.Checked} checked, {referenceReport.Unresolved.Count} unresolved, {referenceReport.CaseOnly.Count} resolved only ignoring case ({referenceTimer.ElapsedMilliseconds} ms)");
@@ -775,6 +791,7 @@ try
     Console.WriteLine($"{LogTag} teleports from libconfig: {teleports.Count} rows (TeleportInfo)");
     foreach (var recipe in krData.Shops.CompoundRecipes) compoundRecipes.TryAdd(recipe.Id, recipe);
     compounderLists = krData.Shops.CompounderLists;
+    swappableCompounders.Swap(compounderLists);
     Console.WriteLine($"{LogTag} compound from libconfig: {compoundRecipes.Count} recipes (Compound_Potion/Rare/Throw), {compounderLists.Count} compounder lists (Compounder_Info)");
     foreach (var offer in krData.Shops.ExchangeOffers) exchangeOffers.TryAdd(offer.Id, offer);
     drillTables = krData.WorldSystems.DrillTables;
@@ -811,6 +828,7 @@ try
         .Select(talk => talk.ExchangeShopTable)
         .Where(name => name.Length > 0)
         .ToHashSet(StringComparer.Ordinal));
+    swappableExchangeLists.Swap(exchangeLists);
     foreach (var vipOffer in krData.Shops.VipShopOffers) vipShopOffers.TryAdd(vipOffer.Id, vipOffer);
     vipShopLists = krData.Shops.VipShopLists(talkRows
         .Select(talk => talk.VipShopTable)
@@ -874,6 +892,10 @@ Console.WriteLine($"{LogTag} spawn overrides: density ×{spawnOverridesProvider.
 
 var monsterOverridesPath = RepoRoot.Data("monster_overrides.json");
 var monsterOverridesProvider = new MonsterOverridesProvider(monsterOverridesPath, watchForChanges: true);
+{
+    var startupPack = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+    monsterOverridesProvider.MaskWith(tPoseidon.Core.LibConfig.MonsterNames.Mask(startupPack), tPoseidon.Core.LibConfig.MonsterNames.PackHits(startupPack));
+}
 Console.WriteLine($"{LogTag} monster overrides: {monsterOverridesProvider.Current.ById.Count} entries (source: {Path.GetFileName(monsterOverridesPath)})");
 
 var zonePoolOverridesPath = RepoRoot.Data("zone_pool_overrides.json");
@@ -884,8 +906,11 @@ var spawnPointOverridesPath = RepoRoot.Data("spawn_point_overrides.json");
 var spawnPointOverridesProvider = new SpawnPointOverridesProvider(spawnPointOverridesPath, watchForChanges: true);
 Console.WriteLine($"{LogTag} spawn point overrides: {spawnPointOverridesProvider.Current.ByMap.Count} maps (source: {Path.GetFileName(spawnPointOverridesPath)})");
 
-var levelExpChart = LevelExpChart.Load(Path.Combine(variantDataRoot, LevelExpChartFile));
-var statusChart = StatusValueChart.Load(Path.Combine(variantDataRoot, StatusChartFile));
+var growthPack = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName).Snapshot();
+var levelExpChart = LevelExpChart.Parse(tPoseidon.Core.LibConfig.GrowthCharts.OverlayLevelExp(File.ReadAllText(Path.Combine(variantDataRoot, LevelExpChartFile)), growthPack));
+var statusChart = StatusValueChart.Parse(tPoseidon.Core.LibConfig.GrowthCharts.OverlayStatus(File.ReadAllText(Path.Combine(variantDataRoot, StatusChartFile)), growthPack));
+var growthWeights = tPoseidon.Core.LibConfig.GrowthCharts.OverlayJobWeights(growthPack, out var growthOthers);
+StatGrowth.Replace(growthWeights, growthOthers);
 Console.WriteLine($"{LogTag} charts loaded: {LevelExpChartFile} (level 1 needs {levelExpChart.NextExp(LevelExpChart.FirstLevel)} exp), {StatusChartFile} (stat level 1 gives {statusChart.Value(StatusValueChart.FirstStatLevel, StatusValueChart.Hp)} HP)");
 
 var variantMapDir = Path.Combine(variantDataRoot, "map");
@@ -1163,12 +1188,13 @@ shopOverridesProvider.OverridesReloaded += overrides =>
         Console.WriteLine($"{LogTag} [shops] not placed, no map point: map {unplaced.MapId} ({unplaced.MapName}) NPC type {unplaced.NpcType} point {unplaced.PosId}");
     }
 };
+var swappableMasters = new tPoseidon.Core.DataCatalog.SwappableDictionary<int, SkillMasterEntry>(skillMasterItems);
 var skillShopCatalogs = new SkillShopCatalogs
 {
     SkillShops = skillShopManager,
     GoodsByTable = liveShops.Goods,
     PriceRateByMap = liveShops.PriceRates,
-    MasterItems = skillMasterItems,
+    MasterItems = swappableMasters,
     MasterLists = skillMasterLists,
     Skills = skillBook,
     Cards = skillCards,
@@ -1355,6 +1381,163 @@ var scriptedNpcs = new Dictionary<string, NpcEntity>(StringComparer.Ordinal);
 var scriptReloadGate = new object();
 ReloadScripts();
 var contentReloadWatcher = new tPoseidon.Core.Content.ContentReloadWatcher(contentSettings.DataDirectory);
+var skillPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SkillsSection);
+void ReloadSkillPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithSkillOverrides(packOverrides).WithItemOverrides(packOverrides);
+        var packInvocation = packReader.LoadSkillInvocationRows();
+        var packAction = packReader.LoadSkillActionRows();
+        var packFormulas = packOverrides.Formulas();
+        var rebuiltSkills = new SkillBook(packReader.LoadSkillParam2(), packInvocation, packAction, packFormulas);
+        var rebuiltRunes = new SkillBook(packReader.LoadRuneSkills(), packInvocation, packAction, packFormulas);
+        var rebuiltMasters = packReader.LoadSkillMasterInfo().GroupBy(master => master.SkillId).ToDictionary(group => group.Key, group => group.First());
+        swappableMasters.Swap(rebuiltMasters);
+        Volatile.Write(ref skillBook, rebuiltSkills);
+        Volatile.Write(ref runeBook, rebuiltRunes);
+        Console.WriteLine($"{LogTag} skill pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltSkills.Count} skills, {packFormulas.Count} custom formula levels, {rebuiltMasters.Count} mastery rows");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SkillsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltSkills.Count} skills", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} skill pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SkillsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var itemPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.ItemsSection);
+void ReloadItemPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var rebuiltItems = tPoseidon.Core.DataCatalog.ItemCatalog.Load(packReader);
+        var rebuiltSets = new tPoseidon.Core.Game.Items.SetItemBook(packReader.LoadSetItems());
+        var rebuiltAttributes = packReader.LoadItemPropertyTables().Attributes;
+        swappableItems.Swap(new tPoseidon.Core.DataCatalog.CatalogItemParamLookup(rebuiltItems));
+        Volatile.Write(ref setItems, rebuiltSets);
+        itemPropertyRules.ReplaceAttributes(rebuiltAttributes);
+        Volatile.Write(ref itemPropertyTables, itemPropertyTables with { Attributes = rebuiltAttributes });
+        Volatile.Write(ref growthTables, packReader.LoadGrowthTables());
+        Volatile.Write(ref speedItems, new tPoseidon.Core.Game.Items.SpeedItemBook(packReader.LoadSpeedItemParam()));
+        Console.WriteLine($"{LogTag} item pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltItems.DistinctIds} items, {rebuiltAttributes.Count} element rows");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.ItemsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltItems.DistinctIds} items", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} item pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.ItemsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var monsterPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.MonstersSection);
+void ReloadMonsterPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packData = CatalogFor(krLibConfigPath);
+        var packReader = packData.Reader.WithItemOverrides(packOverrides);
+        var rebuiltMonsters = packReader.LoadMonsterParamEx2();
+        var rebuiltProtections = packData.Monsters.MonsterProtections(rebuiltMonsters.Select(entry => entry.ProtectTable));
+        var rebuiltSpeeches = packData.Monsters.MonsterSpeeches(rebuiltMonsters.Select(entry => entry.Speech));
+        monsterOverridesProvider.MaskWith(tPoseidon.Core.LibConfig.MonsterNames.Mask(packOverrides), tPoseidon.Core.LibConfig.MonsterNames.PackHits(packOverrides));
+        swappableMonsters.Swap(new InMemoryMonsterParamLookup(rebuiltMonsters));
+        Volatile.Write(ref monsterProtections, rebuiltProtections);
+        Volatile.Write(ref monsterSpeeches, rebuiltSpeeches);
+        RespawnAllMonsters();
+        Console.WriteLine($"{LogTag} monster pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltMonsters.Count} monsters, world respawned");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.MonstersSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltMonsters.Count} monsters", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} monster pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.MonstersSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var boxPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.BoxesSection);
+void ReloadBoxPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var rebuiltPresents = packReader.LoadPresentItems().GroupBy(entry => entry.BoxItemId).ToDictionary(group => group.Key, group => group.First());
+        var rebuiltBoxes = packReader.LoadBoxTables();
+        var rebuiltGifts = packReader.LoadLevelUpGifts();
+        swappablePresents.Swap(rebuiltPresents);
+        Volatile.Write(ref boxTables, rebuiltBoxes);
+        Volatile.Write(ref levelUpGifts, rebuiltGifts);
+        Console.WriteLine($"{LogTag} box pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltPresents.Count} gift box rows, {rebuiltBoxes.Bonuses.Count} bonus presents, {rebuiltBoxes.Keyboxes.Count} key boxes, {rebuiltBoxes.KeyRates.Count} key rates, {rebuiltGifts.Count} level-up gifts");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.BoxesSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltPresents.Count} boxes, {rebuiltGifts.Count} level-up gifts", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} box pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.BoxesSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var recipePackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.RecipesSection);
+void ReloadRecipePack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var rebuiltRecipes = new Dictionary<int, CompoundRecipe>();
+        foreach (var recipe in packReader.LoadCompoundRecipes()) rebuiltRecipes.TryAdd(recipe.Id, recipe);
+        var rebuiltOffers = new Dictionary<int, ExchangeOffer>();
+        foreach (var offer in packReader.LoadExchangeOffers()) rebuiltOffers.TryAdd(offer.Id, offer);
+        var rebuiltRefine = packReader.LoadRefineTables();
+        var rebuiltGrowth = packReader.LoadGrowthTables();
+        var rebuiltMelting = packReader.LoadMeltingTables();
+        var rebuiltReform = packReader.LoadEquipReformTables();
+        var rebuiltMerge = new Dictionary<int, int>(packReader.LoadKeyedItems(tPoseidon.Core.Game.Items.EquipMergeRules.SupportTable, "ItemId", "SuccesRatio"));
+        var rebuiltCompounders = packReader.LoadCompounderLists();
+        var rebuiltExchangeLists = packReader.LoadExchangeLists(swappableExchangeLists.Keys.ToHashSet(StringComparer.Ordinal));
+        swappableCompound.Swap(rebuiltRecipes);
+        swappableExchange.Swap(rebuiltOffers);
+        swappableCompounders.Swap(rebuiltCompounders);
+        swappableExchangeLists.Swap(rebuiltExchangeLists);
+        swappableMergeSupports.Swap(rebuiltMerge);
+        Volatile.Write(ref refineTables, rebuiltRefine);
+        Volatile.Write(ref growthTables, rebuiltGrowth);
+        Volatile.Write(ref meltingTables, rebuiltMelting);
+        Volatile.Write(ref equipReformTables, rebuiltReform);
+        Console.WriteLine($"{LogTag} recipe pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltRecipes.Count} compound recipes, {rebuiltOffers.Count} exchange offers, {rebuiltRefine.Supports.Count} refine support rows, {rebuiltRefine.Repairs.Count} repair rows, {rebuiltReform.Materials.Count} reform rows, {rebuiltReform.Elixirs.Count} reform helpers, {rebuiltMelting.Drops.Count} melting bands, {rebuiltGrowth.Materials.Count} maturing rows, {rebuiltGrowth.Aids.Count} maturing helpers, {rebuiltMerge.Count} fusion rows, {rebuiltCompounders.Count} compounder lists, {rebuiltExchangeLists.Count} exchange lists");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.RecipesSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltRecipes.Count} recipes, {rebuiltOffers.Count} exchanges", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} recipe pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.RecipesSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var setPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SetsSection);
+void ReloadSetPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var loadedSets = packReader.LoadSetItems();
+        Volatile.Write(ref setItems, new tPoseidon.Core.Game.Items.SetItemBook(loadedSets));
+        Console.WriteLine($"{LogTag} set pack reloaded: {packOverrides.CellCount} changed cells, {loadedSets.Count} sets");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SetsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{loadedSets.Count} sets", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} set pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.SetsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
 tPoseidon.Core.Content.ContentReloader? contentReloader = null;
 tPoseidon.Core.Content.ContentReloadCoordinator? contentCoordinator = null;
 var contentSendGate = new object();
@@ -1402,6 +1585,7 @@ var drillController = new DrillController(
     LogTag)
 {
     ZoneDrops = DropRules,
+    Rates = () => serverRatesProvider.Current,
 };
 
 var itemThrows = new ItemThrowController(itemStore, itemCatalog, groundItems, idAllocator.NewId, SendToSceneOfAsync, mapId => zoneGeometryByMap.GetValueOrDefault(mapId), LogTag);
@@ -1528,18 +1712,77 @@ soulSeeds.Hatched = async player =>
 Func<InGameSessionState, uint> playerStateMaskOf = _ => 0;
 var equipReform = new EquipReformController(equipUpgrades, () => equipReformTables, () => refineTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag, reformSt => playerStateMaskOf(reformSt) != 0);
 var characterPetReinforce = new CharacterPetReinforceController(equipUpgrades, () => characterPetReinforceTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
-var petReinforce = new PetReinforceController(equipUpgrades, () => petGrowthTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
+var petReinforce = new PetReinforceController(equipUpgrades, () => petGrowthTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag, () => serverRatesProvider.Current);
 var timedGrants = new TimedGrantAnnouncer(itemCatalog, () => timerMinutes, LogTag);
 var petLevelUp = new PetLevelUpController(equipUpgrades, () => petLevelUpTables, itemStore, itemCatalog, timedGrants, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var petEvolveMerge = new PetEvolveMergeController(equipUpgrades, () => petLevelUpTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, timedGrants, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var petCollection = new PetCollectionController(() => petDigTables, () => drillTables, new PostgresPetCollectionStore(pg.DataSource), itemStore, itemCatalog, globalItemManager, LogTag) { ZoneDrops = DropRules };
+var petPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.PetsSection);
+void ReloadPetPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var rebuiltRetrain = packReader.LoadPetRetrainTables();
+        var rebuiltLevelUp = packReader.LoadPetLevelUpTables();
+        var rebuiltDig = packReader.LoadPetDigTables();
+        var rebuiltReinforce = packReader.LoadCharacterPetReinforceTables();
+        var rebuiltGrowth = packReader.LoadPetGrowthTables();
+        var rebuiltSpeech = new tPoseidon.Core.Game.Pets.PetSpeechBook(packReader.LoadPetSpeechTables());
+        var rebuiltAutoDrill = packReader.LoadAutoDrillPets();
+        Volatile.Write(ref petRetrainTables, rebuiltRetrain);
+        Volatile.Write(ref petLevelUpTables, rebuiltLevelUp);
+        Volatile.Write(ref petDigTables, rebuiltDig);
+        Volatile.Write(ref characterPetReinforceTables, rebuiltReinforce);
+        Volatile.Write(ref petGrowthTables, rebuiltGrowth);
+        Volatile.Write(ref petSpeech, rebuiltSpeech);
+        drillController.ReplaceAutoDrillPets(rebuiltAutoDrill);
+        Console.WriteLine($"{LogTag} pet pack reloaded: {packOverrides.CellCount} changed cells, {rebuiltLevelUp.Rows.Count} level-up rows, {rebuiltGrowth.PetProperties.Count} pet properties, {rebuiltRetrain.Materials.Count} retrain materials, {rebuiltReinforce.Rows.Count} character pet rows, {rebuiltDig.Pets.Count} collecting pets, {rebuiltAutoDrill.Count} auto drill pets");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.PetsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"{rebuiltGrowth.PetProperties.Count} pets, {rebuiltLevelUp.Rows.Count} evolutions", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} pet pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.PetsSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
+var growthPackWatcher = new tPoseidon.Core.LibConfig.PackReloadWatcher(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.GrowthSection);
+void ReloadGrowthPack(string requestId)
+{
+    var serverName = $"game-{Environment.ProcessId}";
+    try
+    {
+        var packOverrides = tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName);
+        var packReader = CatalogFor(krLibConfigPath).Reader.WithItemOverrides(packOverrides);
+        var pack = packOverrides.Snapshot();
+        var rebuiltExp = LevelExpChart.Parse(tPoseidon.Core.LibConfig.GrowthCharts.OverlayLevelExp(File.ReadAllText(Path.Combine(variantDataRoot, LevelExpChartFile)), pack));
+        var rebuiltStatus = StatusValueChart.Parse(tPoseidon.Core.LibConfig.GrowthCharts.OverlayStatus(File.ReadAllText(Path.Combine(variantDataRoot, StatusChartFile)), pack));
+        var rebuiltTm = new TmLevelChart(packReader.LoadTmLevels());
+        var rebuiltGuardians = packReader.LoadGuardianTables();
+        var rebuiltWeights = tPoseidon.Core.LibConfig.GrowthCharts.OverlayJobWeights(pack, out var rebuiltOthers);
+        Volatile.Write(ref levelExpChart, rebuiltExp);
+        Volatile.Write(ref statusChart, rebuiltStatus);
+        Volatile.Write(ref tmLevelChart, rebuiltTm);
+        Volatile.Write(ref guardianTables, rebuiltGuardians);
+        StatGrowth.Replace(rebuiltWeights, rebuiltOthers);
+        Console.WriteLine($"{LogTag} growth pack reloaded: {packOverrides.CellCount} changed cells, level 1 needs {rebuiltExp.NextExp(LevelExpChart.FirstLevel)} exp, {rebuiltGuardians.NextExpByLevel.Count} guardian levels");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.GrowthSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, true, packOverrides.CellCount, $"level 1 needs {rebuiltExp.NextExp(LevelExpChart.FirstLevel)} exp", DateTimeOffset.UtcNow));
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        Console.WriteLine($"{LogTag} growth pack reload failed: {ex.GetType().Name}: {ex.Message}");
+        tPoseidon.Core.LibConfig.PackReloadFiles.Write(contentSettings.DataDirectory, tPoseidon.Core.LibConfig.PackReloadFiles.GrowthSection, new tPoseidon.Core.LibConfig.PackReloadResult(requestId, serverName, false, 0, ex.Message, DateTimeOffset.UtcNow));
+    }
+}
 var petRetrain = new PetRetrainController(equipUpgrades, () => petRetrainTables, () => itemPropertyRules, itemStore, itemCatalog, itemPropertyStore, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var itemComposing = new ItemComposingController(equipUpgrades, itemStore, itemCatalog, itemPropertyStore, globalItemManager, petComposingPresents, decomposeDummySkins, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var itemRecharges = LoadItemRechargeCatalog(variantDataRoot);
 var chargeTimer = new ChargeTimerController(
     new tPoseidon.Core.InterServer.MasterItemRecharge(() => masterClient, selfIdentity.ServerIndex, msg => Console.WriteLine($"{LogTag} {msg}")),
     itemStore, itemCatalog, itemRecharges, LogTag);
-var equipMerge = new EquipMergeController(equipUpgrades, itemStore, itemCatalog, itemPropertyStore, timedGrants, () => itemPropertyRules, () => refineTables, equipMergeSupports, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
+var equipMerge = new EquipMergeController(equipUpgrades, itemStore, itemCatalog, itemPropertyStore, timedGrants, () => itemPropertyRules, () => refineTables, swappableMergeSupports, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var ghostExchange = new GhostExchangeController(equipUpgrades, () => ghostExchangeTables, () => itemPropertyRules, () => refineTables, itemPropertyStore, itemStore, itemCatalog, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag);
 var slotExtend = new SlotExtendController(equipUpgrades, () => slotExtendTables, itemStore, itemCatalog, tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity, LogTag)
 {
@@ -2040,14 +2283,15 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             ctx,
             itemStore,
             itemCatalog,
-            compoundRecipes,
-            compounderLists,
+            swappableCompound,
+            swappableCompounders,
             new CompoundPlayer
             {
                 Character = () => currentChar,
                 Stats = () => statManager,
                 Da = () => liveSessions.TryGetValue(ctx, out var compoundDaSt) ? compoundDaSt.PlayerDa : 0,
                 SeedEvent = seedEventType => liveSessions.TryGetValue(ctx, out var compoundSeedSt) ? soulSeeds.EventAsync(compoundSeedSt, seedEventType, 1) : Task.CompletedTask,
+                Rates = () => serverRatesProvider.Current,
             },
             moveRng,
             LogTag);
@@ -2057,7 +2301,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             itemCatalog,
             itemPropertyRules,
             itemPropertyStore,
-            growthTables,
+            () => growthTables,
             new GrowthPlayer
             {
                 Character = () => currentChar,
@@ -2065,6 +2309,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 Luck = () => liveSessions.TryGetValue(ctx, out var luckSt) ? luckSt.PlayerLk : 0,
                 Skills = () => liveSessions.TryGetValue(ctx, out var growthSkillSt) ? growthSkillSt.Skills : new Dictionary<int, int>(),
                 SeedEvent = seedEventType => liveSessions.TryGetValue(ctx, out var growthSeedSt) ? soulSeeds.EventAsync(growthSeedSt, seedEventType, 1) : Task.CompletedTask,
+                Rates = () => serverRatesProvider.Current,
             },
             moveRng,
             LogTag);
@@ -2075,13 +2320,14 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             itemPropertyRules,
             itemPropertyStore,
             itemPropertyStore,
-            refineTables,
+            () => refineTables,
             new RefinePlayer
             {
                 Character = () => currentChar,
                 Stats = () => statManager,
                 Fortune = () => liveSessions.TryGetValue(ctx, out var refineSt) ? refineSt.Fortune?.ActiveRefine ?? 0 : 0,
                 SeedEvent = seedEventType => liveSessions.TryGetValue(ctx, out var refineSeedSt) ? soulSeeds.EventAsync(refineSeedSt, seedEventType, 1) : Task.CompletedTask,
+                Rates = () => serverRatesProvider.Current,
                 Refined = refineSuccess =>
                 {
                     if (liveSessions.TryGetValue(ctx, out var refinePetSt)) refinePetSt.Pet?.Speech.Raise(tPoseidon.Core.Game.Pets.PetSpeechState.EventForRefine(refineSuccess));
@@ -2108,8 +2354,8 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             ctx,
             itemStore,
             itemCatalog,
-            exchangeOffers,
-            exchangeLists,
+            swappableExchange,
+            swappableExchangeLists,
             new ExchangePlayer
             {
                 Character = () => currentChar,
@@ -2712,7 +2958,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             commandBlockIds,
             moveRng,
             LogTag,
-            presentItems,
+            swappablePresents,
             globalItemManager);
         var skillShop = new SkillShopService(
             ctx,
@@ -3493,8 +3739,13 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 var logoutAt = DateTimeOffset.UtcNow;
                 var playTimeSec = (int)Math.Max(0, (logoutAt - sessionLoginAt).TotalSeconds);
                 accountLogoutStore.Append(sessionAccountId.Value, sessionLoginAt, logoutAt, 0, playTimeSec);
-                accountStore.TransitionToOffline(sessionAccountId.Value);
-                Console.WriteLine($"{LogTag} {ctx.Remote}   account {sessionAccountId.Value} -> state=0 (offline); play_time={playTimeSec}s");
+                var handoffMarker = liveSessions.TryGetValue(ctx, out var leavingAccountSt) && leavingAccountSt.HandedOff ? leavingAccountSt.HandoffMarker : null;
+                var leavingAccountId = sessionAccountId.Value;
+                _ = AccountPresence.LeaveAsync(accountStore, leavingAccountId, handoffMarker, tPoseidon.Core.Game.Warp.WarpManager.DefaultTimeToLive)
+                    .ContinueWith(faulted => Console.Error.WriteLine($"{LogTag} account {leavingAccountId} could not be released after the zone change: {faulted.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
+                Console.WriteLine(handoffMarker is null
+                    ? $"{LogTag} {ctx.Remote}   account {sessionAccountId.Value} -> state=0 (offline); play_time={playTimeSec}s"
+                    : $"{LogTag} {ctx.Remote}   account {sessionAccountId.Value} stays in game while the client lands on the next zone; play_time={playTimeSec}s");
             }
             if (!liveSessions.TryRemove(ctx, out var goneSt)) return Task.CompletedTask;
             groundItems.ReleaseOwnedBy(goneSt.MapId, goneSt.PlayerEntityId, DateTimeOffset.UtcNow);
@@ -4245,7 +4496,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             {
                 try
                 {
-                    await mail.SendLevelUpGiftsAsync(progressSt, giftedCharacter, firstGiftLevel, lastGiftLevel, levelUpGifts).ConfigureAwait(false);
+                    await mail.SendLevelUpGiftsAsync(progressSt, giftedCharacter, firstGiftLevel, lastGiftLevel, Volatile.Read(ref levelUpGifts)).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is ObjectDisposedException or IOException or System.Net.Sockets.SocketException)
                 {
@@ -4460,7 +4711,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
         {
             if (TunnelledRequest.TrySplit(payload.Span, out var guardedOpcode, out var guardedOffset))
             {
-                if (guardedOpcode is tPoseidon.Core.Net.Social.SecondPasswordFrames.SetRequest or tPoseidon.Core.Net.Social.SecondPasswordFrames.ChangeRequest or tPoseidon.Core.Net.Social.SecondPasswordFrames.StateRequest)
+                if (tPoseidon.Core.Net.Social.SecondPasswordFrames.IsPadlockRequest(guardedOpcode))
                 {
                     if (sessionAccountId is not { } padlockAccount) return;
                     foreach (var padlockReply in secondPasswords.Handle(padlockAccount, payload.Span))
@@ -5473,6 +5724,10 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 await SendToOthersOnMapAsync(leftMapSt, Opcode.S2C_PLAYER_LEFT_MAP, PlayerRevivalFrames.LeftMap(leftMapSt.PlayerEntityId)).ConfigureAwait(false);
             }
 
+            if (liveSessions.TryGetValue(ctx, out var markedSt) && sessionAccountId is { } markedAccount)
+            {
+                markedSt.HandoffMarker = accountStore.BeginHandoff(markedAccount);
+            }
             var fieldDToken = tPoseidon.Core.Game.Warp.LandingToken.ForClient(masterTicket);
             var ack = new tPoseidon.Core.Net.Packets.LeaveZoneAckPacket
             {
@@ -5767,6 +6022,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                 return;
             }
             sessionAccountId = currentChar.OwnerAccountId;
+            accountStore.CompleteHandoff(sessionAccountId.Value);
             ctx.Guard.Authenticated();
             moveEntityId = idAllocator.NewId();
             EnsureStatManagerWired();
@@ -7938,6 +8194,14 @@ var partyQuestTimerTask = Task.Run(async () =>
                 seedBuffClock = seedBuffNow;
                 await partyQuests.TickAsync(stopSignal.Token).ConfigureAwait(false);
                 if (scriptEngine.ConsumeReloadRequest()) ReloadScripts();
+                if (skillPackWatcher.Take() is { } skillPackRequestId) ReloadSkillPack(skillPackRequestId);
+                if (itemPackWatcher.Take() is { } itemPackRequestId) ReloadItemPack(itemPackRequestId);
+                if (monsterPackWatcher.Take() is { } monsterPackRequestId) ReloadMonsterPack(monsterPackRequestId);
+                if (recipePackWatcher.Take() is { } recipePackRequestId) ReloadRecipePack(recipePackRequestId);
+                if (setPackWatcher.Take() is { } setPackRequestId) ReloadSetPack(setPackRequestId);
+                if (petPackWatcher.Take() is { } petPackRequestId) ReloadPetPack(petPackRequestId);
+                if (growthPackWatcher.Take() is { } growthPackRequestId) ReloadGrowthPack(growthPackRequestId);
+                if (boxPackWatcher.Take() is { } boxPackRequestId) ReloadBoxPack(boxPackRequestId);
                 if (contentReloadWatcher.Take() is { } contentRequestId) _ = contentCoordinator!.Request(contentRequestId);
                 contentCoordinator!.Pump();
                 try
@@ -11399,6 +11663,20 @@ async Task RunWorldLoopAsync()
         return true;
     }
 
+    long HealAmountByFormula(SkillFormula formula, InGameSessionState caster, SkillTableRow action, long hp, long maxHp, int targetLevel)
+    {
+        lock (npcLoopRng)
+        {
+            return SkillFormulaEngine.HealAmount(formula, FormulaAttackerOf(caster), new SkillTarget(0, 0, 0, 0, hp, targetLevel, 0, maxHp), action, npcLoopRng);
+        }
+    }
+
+    (long Hp, bool Healed) HealByFormula(SkillFormula formula, InGameSessionState caster, SkillTableRow action, long hp, long maxHp, int targetLevel)
+    {
+        var healed = SupportSkills.Heal(hp, maxHp, HealAmountByFormula(formula, caster, action, hp, maxHp, targetLevel));
+        return (healed.Hp, healed.Healed);
+    }
+
     async Task<bool> CureAsync(
         KeyValuePair<TridentSessionContext, InGameSessionState> session,
         List<KeyValuePair<TridentSessionContext, InGameSessionState>> sessions,
@@ -11416,7 +11694,9 @@ async Task RunWorldLoopAsync()
         bool healed;
         if (curedPlayer is { } player && player.Value.Stats is { } curedStats)
         {
-            var (raised, didHeal) = SkillActions.Heal(curedStats.CurrentHp, player.Value.PlayerMaxHp, ratio);
+            var (raised, didHeal) = action.Formula is { Kind: FormulaKind.Heal } curePlayerFormula
+                ? HealByFormula(curePlayerFormula, caster, action, curedStats.CurrentHp, player.Value.PlayerMaxHp, curedStats.Level)
+                : SkillActions.Heal(curedStats.CurrentHp, player.Value.PlayerMaxHp, ratio);
             curedStats.SetVitals(raised, curedStats.CurrentMp);
             healed = didHeal;
             targetId = player.Value.PlayerEntityId;
@@ -11432,7 +11712,9 @@ async Task RunWorldLoopAsync()
         }
         else if (curedMonster is not null)
         {
-            var (raised, didHeal) = SkillActions.Heal(Math.Max(0L, curedMonster.CurrentHp), Math.Max(0L, curedMonster.MaxHp), ratio);
+            var (raised, didHeal) = action.Formula is { Kind: FormulaKind.Heal } cureMonsterFormula
+                ? HealByFormula(cureMonsterFormula, caster, action, Math.Max(0L, curedMonster.CurrentHp), Math.Max(0L, curedMonster.MaxHp), curedMonster.Level)
+                : SkillActions.Heal(Math.Max(0L, curedMonster.CurrentHp), Math.Max(0L, curedMonster.MaxHp), ratio);
             curedMonster.RaiseHp((int)raised);
             healed = didHeal;
             targetId = curedMonster.EntityId;
@@ -12260,6 +12542,19 @@ async Task RunWorldLoopAsync()
         {
             action = rampageAction;
         }
+        float? formulaAmount = null;
+        int? formulaDurationMs = null;
+        if (action.Formula is { Kind: FormulaKind.Buff } buffFormula)
+        {
+            var buffTarget = targetMonster is not null && monsterCatalog.GetById(targetMonster.MonsterParamId) is { } buffDefinition
+                ? MonsterTarget(targetMonster, buffDefinition, SkillActions.NoElement)
+                : FormulaTargetOfPlayer(caster);
+            lock (npcLoopRng)
+            {
+                formulaAmount = SkillFormulaEngine.BuffAmount(buffFormula, FormulaAttackerOf(caster), buffTarget, action, npcLoopRng);
+                formulaDurationMs = SkillFormulaEngine.BuffDurationMs(buffFormula, FormulaAttackerOf(caster), buffTarget, action, npcLoopRng);
+            }
+        }
         var effect = new tPoseidon.Core.Game.Skills.Effects.SkillEffect
         {
             ObjectId = idAllocator.NewId(),
@@ -12283,18 +12578,18 @@ async Task RunWorldLoopAsync()
             EsClass = kind.HeaderClass ?? (sbyte)castSkill.Row.EsClass,
             CasterEntityId = castByEntityId != 0 ? castByEntityId : caster.PlayerEntityId,
             OwnerEntityId = ownerEntityId,
-            Amount = kind.Rule == tPoseidon.Core.Game.Skills.Effects.SkillEffectRule.BestPartyDefence
+            Amount = formulaAmount ?? (kind.Rule == tPoseidon.Core.Game.Skills.Effects.SkillEffectRule.BestPartyDefence
                 ? tPoseidon.Core.Game.Skills.Effects.SkillEffectBook.AddedDefence(
                     bestPartyDefence,
                     action.Value(castByEntityId == 0 || castByEntityId == caster.PlayerEntityId ? kind.AmountColumn : kind.MemberAmountColumn ?? kind.AmountColumn) ?? 0f,
                     ShieldDefenceOf(caster))
-                : action.Value(kind.AmountColumn) ?? 0f,
+                : action.Value(kind.AmountColumn) ?? 0f),
             Charges = kind.ChargesColumn is { } chargesColumn ? action.Amount(chargesColumn) ?? 0 : kind.AbsorbsHits ? ShieldPool(caster, action, kind) : 0,
             Slow = kind.SlowColumn is { } slowColumn ? (action.Value(slowColumn) ?? 0f) * kind.SlowScale : 0f,
             Flat = kind.FlatColumn is { } flatColumn ? action.Value(flatColumn) ?? 0f : 0f,
             ElementAttack = kind.CounterElement != 0 && ElementSlots.AttackSlotOf(kind.CounterElement) is var counterSlot && counterSlot >= 0
                 ? SkillHitShapes.DefaultElementStep * ElementTotalOf(caster, counterSlot) : 0,
-            DurationMs = durationMs ?? (kind.FixedDurationMs ?? (int)Math.Clamp((long)(action.Amount(kind.DurationColumn) ?? 0) * kind.MillisecondsPerUnit, 0, int.MaxValue))
+            DurationMs = durationMs ?? (formulaDurationMs ?? kind.FixedDurationMs ?? (int)Math.Clamp((long)(action.Amount(kind.DurationColumn) ?? 0) * kind.MillisecondsPerUnit, 0, int.MaxValue))
                 + kind.HoldDelayMs + kind.TrailingMs,
             ThirdAmount = kind.ThirdAmountColumn is { } thirdColumn ? action.Value(thirdColumn) ?? 0f : 0f,
             TailStrings = kind.Tail == tPoseidon.Core.Game.Skills.Effects.SkillEffectTail.ModeThenStrings ? ScrollTailStrings(action) : Array.Empty<byte[]>(),
@@ -13367,7 +13662,9 @@ async Task RunWorldLoopAsync()
                     || await StartSkillEffectAsync(session, sessions, castSkill, cureKind, action, null, now).ConfigureAwait(false);
             case tPoseidon.Core.Game.Skills.Effects.SkillInstant.FirstAid:
             {
-                var heal = SupportSkills.FirstAidHeal(caster.PlayerMa, caster.PlayerLk, ratio);
+                var heal = action.Formula is { Kind: FormulaKind.Heal } firstAidFormula
+                    ? HealAmountByFormula(firstAidFormula, caster, action, casterStats.CurrentHp, caster.PlayerMaxHp, casterStats.Level)
+                    : SupportSkills.FirstAidHeal(caster.PlayerMa, caster.PlayerLk, ratio);
                 var healed = SupportSkills.Heal(casterStats.CurrentHp, caster.PlayerMaxHp, heal);
                 casterStats.SetVitals(healed.Hp, casterStats.CurrentMp);
                 if (healed.Healed && !await SendFromLoopAsync(
@@ -13443,7 +13740,9 @@ async Task RunWorldLoopAsync()
                         }
                         continue;
                     }
-                    var grace = SupportSkills.GraceHeal(holder.PlayerMaxHp, caster.PlayerMa, ratio);
+                    var grace = action.Formula is { Kind: FormulaKind.Heal } graceFormula
+                        ? HealAmountByFormula(graceFormula, caster, action, holderStats.CurrentHp, holder.PlayerMaxHp, holderStats.Level)
+                        : SupportSkills.GraceHeal(holder.PlayerMaxHp, caster.PlayerMa, ratio);
                     var graced = SupportSkills.Heal(holderStats.CurrentHp, holder.PlayerMaxHp, grace);
                     holderStats.SetVitals(graced.Hp, holderStats.CurrentMp);
                     var inBlock = graced.Healed
@@ -18487,6 +18786,15 @@ async Task RunWorldLoopAsync()
         }
         return PvpScaledHit(caster, victim, hit, now);
     }
+
+    SkillAttacker FormulaAttackerOf(InGameSessionState caster) =>
+        new(caster.PlayerAp, caster.PlayerAc, caster.PlayerMa, caster.PlayerLk, caster.Stats?.Level ?? 1,
+            caster.PlayerDa, caster.Stats?.CurrentHp ?? 0, caster.PlayerMaxHp,
+            caster.PlayerHv, caster.PlayerDx, caster.PlayerDp, caster.Character is { } formulaCharacter ? WeaponDaOf(formulaCharacter.CharacterId) : 0,
+            DarkBonus: DarkBonusOf(caster));
+
+    SkillTarget FormulaTargetOfPlayer(InGameSessionState player) =>
+        new(player.PlayerDp, player.PlayerHv, player.PlayerMd, player.PlayerLk, player.Stats?.CurrentHp ?? 0, player.Stats?.Level ?? 1, 0, player.PlayerMaxHp);
 
     SkillAttacker PvpSkillAttackerOf(InGameSessionState caster, tPoseidon.Core.Game.Stats.StatManager casterStats) =>
         new(caster.PlayerAp, caster.PlayerAc, caster.PlayerMa, caster.PlayerLk, casterStats.Level,
@@ -24127,6 +24435,7 @@ internal sealed class InGameSessionState
     public tPoseidon.Core.Game.Missions.MissionRun? Mission { get; set; }
     public ushort? HarconLobbyMap { get; set; }
     public bool HandedOff { get; set; }
+    public DateTimeOffset? HandoffMarker { get; set; }
     public tPoseidon.Core.Game.Warp.WarpHandoffGuard WarpGuard { get; } = new();
 
     public bool TryClaimWarp(DateTime nowUtc)

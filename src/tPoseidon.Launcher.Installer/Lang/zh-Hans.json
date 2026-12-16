@@ -40,5 +40,6 @@
   "ServerSetupNotUsable": "这不是完整的文件夹路径。例如：C:\\Games\\tPoseidon",
   "ServerSetupNoRoom": "此驱动器的可用空间不足。",
   "ServerRemoveText": "从这台电脑移除 tPoseidon。你的数据库和游戏客户端不会受影响。",
-  "ServerRemoveWithData": "同时删除我的服务器设置、自制内容和备份"
+  "ServerRemoveWithData": "同时删除我的服务器设置、自制内容和备份",
+  "ServerSetupNext": "下一步"
 }

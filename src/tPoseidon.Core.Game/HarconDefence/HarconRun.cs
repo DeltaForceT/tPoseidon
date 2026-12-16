@@ -16,6 +16,7 @@ public sealed class HarconRun
     private readonly Dictionary<ulong, int> _score = new();
     private readonly Dictionary<ulong, int> _waveKills = new();
     private readonly HashSet<ulong> _died = new();
+    private readonly Dictionary<ulong, int> _shown = new();
     private readonly HarconPointRule _points;
     private DateTimeOffset _waveStarted;
 
@@ -70,6 +71,18 @@ public sealed class HarconRun
             return null;
         }
         return Advance(now);
+    }
+
+    public IReadOnlyList<(ulong CharacterId, int Score)> TakeScoreChanges()
+    {
+        var changed = new List<(ulong CharacterId, int Score)>();
+        foreach (var (member, score) in _score)
+        {
+            if (_shown.GetValueOrDefault(member) == score) continue;
+            _shown[member] = score;
+            changed.Add((member, score));
+        }
+        return changed;
     }
 
     public bool Won(int alive) => LastWaveOver && alive == 0;

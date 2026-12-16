@@ -2,6 +2,268 @@
 
 Every release is listed here, newest first. From 1.0.0 on, versions look like `MAJOR.MINOR.PATCH`; the older ones were betas. Back up your database before every update. A release that changes the database says so at the top.
 
+## 1.1.0
+
+This update adds two tables to the database (slot coupons and the list of coupon items). They are added by themselves the first time you start the servers. As always, please back up your database before you update.
+
+This one is my Christmas gift to everyone who runs a server or plays on one. Merry Christmas!
+
+I wanted to finish the year with something special, and there are two things in here I'm really happy about. You can now play the game in your own language: English, Brazilian Portuguese, Japanese and Simplified Chinese, all built from your own KR 2014 client. And there's a new Game data editor, where you can change almost everything the game knows about skills, items, equipment, monsters, recipes, boxes, sets, pets and growth, and see it in your client and on your running server as soon as you save. I hope you have as much fun making your servers your own as I had building it.
+
+### The license and what changes in your client
+
+- **License page in the installers.** The server installer and the player installer now show the license (GNU GPL v3 or later) and a notice about what tPoseidon changes in your game client, and they ask you to tick a box before they install anything. The launcher asks once, before it first touches a client. Your answer is saved, and you are only asked again if the notice changes.
+- **New page: [What tPoseidon changes in your game client](docs/client-changes.md).** It lists every change tPoseidon makes to the game program, the data files and the pictures, where the backups are kept and how to put everything back.
+- The notice and the license are in English, Korean, Japanese, Simplified Chinese and Brazilian Portuguese.
+
+### Client language
+
+This is the feature I was asked about most. So many of you told me you'd love to play in your own language, and I kept thinking about it, so here it is. Thank you for asking, and for being patient with me.
+
+- **Where to find it.** Tools > Translation studio, first section: Client language. The arrow next to Play opens it there too.
+- **Automatic translation, one click.** You don't have to translate anything yourself. Pick English, Brazilian Portuguese, Japanese or Simplified Chinese and press Apply, and tPoseidon translates the whole client for you automatically, in a few moments. It builds all the game text in that language from your own unmodified KR 2014 client: windows, buttons, NPC names and talk, quests, items, skills, monsters and system messages. About 92% of the text is translated in every language, including everything you meet while playing. The page shows how much is done.
+- **The buttons and boxes on the page.**
+  - **Language box:** English, Brazilian Portuguese, Japanese, Simplified Chinese, or Korean (the original text).
+  - **Apply** builds the language into your client. A progress bar shows how far it is. When it ends you get a message, and a reminder to restart the servers so NPC names and talk follow the new language. Pick Korean and press Apply and you get your original files back.
+  - **Restore original** puts your client back exactly as it was.
+  - **Status** says which language the game starts in (or that none is chosen yet), and shows how many text lines are translated, in numbers and in percent, and how many stay Korean.
+  - **Client check:** a banner tells you if your client is an unmodified KR 2014.01.28 client. If it isn't, or no client folder is set (it points you to Settings > Game client), the page tells you, and the launcher shows the same warning.
+- **Safe to try.** Your original files are kept, and every file tPoseidon changes is listed on the [What tPoseidon changes in your game client](docs/client-changes.md) page.
+- **My own wording.** The translations were written for tPoseidon. No text from any other client or server is used.
+- **Text inside pictures.** Some words are drawn into pictures, like window titles, buttons, ranking strips and banners. Apply redraws those pictures with the new words in a matching font, automatically, so they are translated too. There is no separate button for it.
+- **Japanese and Chinese clients connect to your server.** In those languages the client's lobby port and My Shop pages now point at your own server, and the servers send names and chat in the right characters, so NPC names no longer show as "??".
+- **Shorter labels where needed.** Some labels, tabs and buttons were shortened where a language did not fit its window (My View, My Shop, Quest, Card, Item, Mail, Equip).
+- **The old setting is gone.** The old Client language choice (Korean, English or automatic) is gone from Settings and the Play menu. Your saved choice carries over: English stays English, Korean stays Korean, and automatic is worked out from your client folder.
+
+### Translation studio
+
+Let's be honest: somewhere in 100,000 lines of game text there's a line you'll read and think "who wrote this?" (It was me. Sorry.) Maybe you'd call it a Sword where I wrote a Blade, maybe your players have called that NPC something else for fifteen years, or maybe a joke just didn't survive the trip from Korean. Good news: that's not a problem anymore, because now you can rewrite any of it yourself. Don't like my translation? Fix it. Think you can do better? You probably can, and now you get to prove it. I won't be offended. Well, maybe a little.
+
+To be clear, you don't have to touch the studio at all: the automatic translation from Client language does the whole client for you with one click. The studio is there for when you want to make it yours.
+
+Everything to do with translating your client lives in Tools > Translation studio. The sections are listed on the left: Client language (described above), Windows, Lines, and Test and share. In Windows, Lines and Test and share there is a Language box at the top. It picks which language you are editing (English, Brazilian Portuguese, Japanese or Simplified Chinese). Your wording is saved in your own tPoseidon data folder, wins over my built-in wording, and only the lines you changed are kept. If the page has no client folder to read, a note at the top tells you.
+
+- **Windows: see your text where it will be.** The studio draws the game's windows the way the client does, from your own client folder: the frame, the art and the texts in the game font, in your language.
+  - **The whole window, with a clear highlight.** The whole window is drawn at once and scaled to fit the page, so nothing is cut off. The text you are editing gets a clear highlight with its box and handles, and an information panel says which text it is, where it is and how wide. The Chat bar and the Bottom bar are drawn with their real art instead of an empty box.
+  - **Window box:** pick one of the windows: Equipment, Items, Quests, Skills, Party, Party information, Create party, Friends, Options, Chat bar, Bottom bar, My View (basic info) or My Shop (character panel).
+  - **Click a text** to pick it. Its place and width are shown under the picture, and its line opens for editing.
+  - **Drag a text** to move it. **Drag its right edge** to make its box wider. A Box width number appears for the texts whose width can be set, so you can type it. Where several parts build one label, click it again to pick the next part.
+  - **Label list:** under the window, every label of that window is listed with its text width against its box, in red when it does not fit. Click one to pick it. This is also where you edit the texts whose place the client files don't give.
+  - **Layout changes belong to the language** you are editing, and are written into the client when you press Apply and test. A counter says how many layout changes are saved.
+  - **Restore this window's layout** puts one window back to the original.
+  - **Widths kept in the game program:** a few label widths are stored in the game program itself rather than in a layout file (My View and the My Shop character panel). For those, the studio writes the new width into your Trickster.bin, keeps a backup and puts the original back on Restore. Those widths are shared by every label of its kind in the window, and the page says so.
+- **Lines: change any text of the game.** Every line of game text is in one list, with three columns: the Korean, my built-in wording and yours (yours shown in the accent colour).
+  - **Search** by the Korean, by the current wording or by the place it is used (for example EquipUIParams.Value). The page counts how many lines are shown, how many exist and how many you changed. The list shows the first 5,000 matches; narrow the search to see more.
+  - **Filter:** All lines, My lines (only what you changed), No wording yet, and Lines with problems.
+  - **Edit box:** pick a line to see the Korean, where it is used, my built-in wording (or the English wording it falls back to, or a note that it stays Korean) and your own wording. Write your own and press **Save line**. **Back to built-in** takes your wording away so the line uses mine again.
+  - **Checks before saving:** a line is refused (and the reason is shown) when its tags, % codes, backslash codes or line breaks differ from the Korean, when Korean letters are left in it, or when the language can't show one of its characters. Save stays off until the line is fine.
+  - **Width warning:** where the client's files say how much room a text has, the studio warns you ("This may not fit") when your text is wider than that in the game font. Lines in the player report window are kept no longer than the Korean ones, because longer lines freeze the client there.
+  - **Filter by type.** A second filter lets you look at only NPC names, NPC dialogue, monster names and notes, item names, item descriptions, skill names, skill descriptions, quests, maps and places, UI and windows, system messages, or the few that fit nowhere else (Other). It works together with the search and the filter above, so you can find, for example, only the NPC names that have no wording yet.
+- **Test and share.**
+  - **Apply and test** writes your language and your wording (and window layout) into the client again, so you can look at it in the game right away. Close the game client first, then start it again. A progress bar shows how far it is, and a result or an error is shown when it ends.
+  - **Export my wording** saves your own lines to a file you can share (named after the language). It stays switched off until you have changed a line.
+  - **Import wording** loads a file someone else made. It tells you how many lines it took, how many were the same as yours already and how many it refused. Lines that fail the same checks as above are refused and the first few reasons are listed.
+
+### Game data editor
+
+This is the other big one. Tools > Game data editor lets you change the game's own data without touching a single file by hand. The sections are listed on the left (Skills, Items, Equipment, Monsters, Recipes, Boxes, Shops, My Shop, Set bonuses, Pets, Growth tables, and Export and import), and they all work the same way. Here is everything they share:
+
+- **Your changes live in a change pack.** Edits go into a named pack (you can give it a name) and never into the original data. A **Pack is on** tick box turns the whole pack off, which puts the original numbers back, and on again.
+- **Save does everything.** Save backs up every file it is about to change, writes your changes into your client files and into the server's copy, and tells the running game server to load them. No restart is needed. The page says how many cells were written and how many servers loaded the new numbers.
+  - **If the game client is open** from that folder, its files are left alone. Your numbers are saved and the servers use them, and the client files are written the next time you save with the client closed.
+  - **If a server could not load the changes live,** the page says so and gives you a **Restart the servers now** button. It asks you to confirm first.
+  - **If your client files changed in between** (for example by the translator), the page tells you to save again.
+  - **If no client folder is set,** only the server side is saved, and the page says so.
+- **Backups and restore.** Every save, every switch off, every restore and every import keeps a copy of the files it changes. They are all in one Backups list with the date, the reason and the number of files. Pick one and press **Restore this backup** to go back to that moment.
+- **What the pack changes.** A list shows every change in your pack (what, which level or row, and the old value to the new one), or says that nothing is changed yet.
+- **Compare with the original.** Every changed value shows the original next to it. **Reset** puts back one field, one row or one whole entry (a skill, an item, a monster, a recipe...), and where it makes sense there is also a button that puts everything back. **Undo** and **Redo** step through your edits.
+- **It checks the limits.** A value is checked against what the client and server can hold before you can save it, and the page says what is wrong (not a number, whole numbers only, below zero, outside what the game can hold, longer than any existing text, and so on). An edit can't break the game.
+- **Search and filters.** Every section has a search box, filters that fit it (kind, job, level range and so on) and an "only what I changed" tick box, plus a count of how many are shown. If a list is very long, only the first part is shown and the page tells you to narrow the search.
+- **Clone.** Most sections can copy an entry as a new one at a free number (items start at 100000). Cloned entries are marked as new and can be deleted again. A clone never takes a number that a content pack or the Fashion studio already uses.
+- **Change many at once.** Applies a percentage, an added number or a fixed value to everything in the filtered list (for example +10% HP to every monster you listed). The page says how many entries it will change, skips the ones that came from content packs, tells you how many values it changed, and the whole thing is one undo step.
+- **Where is this used.** Links take you straight to every place an entry appears. Item links open the monster, shop, recipe, box, set, pet row or quest; the other sections link back.
+- **Shared pickers.** Every item box has a picker that searches by name or number, shows the item's details as you hover over it, and lists every item in the game: clones, Fashion studio items, content pack items and imported pictures included.
+- **Everything is shared.** Anything one tool makes shows up in every other tool's pickers without restarting the panel: a cloned item, a Fashion studio item, a content pack item, an imported picture or a new map. Items, monsters, recipes and so on that come from content packs or the Fashion studio are listed too, but are read-only here, because they are edited where they were made.
+- **Descriptions look like the game.** A preview card shows how your text will look in the game's own windows, drawn from your own client folder in the game font: the item description window in Items and Equipment, the skill information window in Skills (with a level box), and the mail a character gets in Level-up gifts. It shows a "reading" bar while it draws, and a note when no client folder is set. Boxes have no window of their own, so a box shows the item window.
+- **A loading bar on every section.** While a section reads your files it says what it is reading, its controls wait, and if something can't be read you see why and a Try again button.
+
+The sections:
+
+- **Skills.** A list with search (name, number or table), a type filter (all types, passive, or a type number), a job filter (any job or one job), and "Only skills I changed". Each skill shows which jobs use it. A skill has four tabs:
+  - **Numbers.** The use and timing table (mana cost, delay, range, cooldown) and the effect table (ratio, seconds, apply ratio and the other columns), for every level including Master. Scale a column by a percentage, or set the first and last level and press Fill between to fill the levels in between. If several skills share a table, the page says how many and asks before you change it.
+  - **Formula.** (See the builder below.)
+  - **Master item.** Choose which item, and how many of it, the skill master asks for to master the skill. Pick from the shared item picker. The original is shown with a reset, and a skill with no master item row says so. The change goes to the client file and to the running server at once, and the item opens in the Items section.
+  - **Name and icon.** Rename the skill, change its description and pick another icon (a file from the skill pictures the game already uses and a picture number), with the original shown, a reset for each, a preview, and a warning when the icon file is one no skill uses now. You can also import your own PNG as the icon, or go back to the original icon. New skills made by cloning are not offered: a skill only appears in the client through its skill card and skill list rows, which this editor does not create yet.
+- **Formula builder** (Skills > Formula). Change how a skill's damage, healing or buff is worked out, without writing code. Pick a level (every level from 1 to the highest, and Master), start from the skill's original rule, a ready-made preset or a blank formula, and click blocks together:
+  - stats of the caster and the target;
+  - numbers from the skill's own table;
+  - multipliers, including per-level and random ones;
+  - conditions, like "when the target's life is below 30%, multiply by 1.5";
+  - a floor and a cap;
+  - a "Divide by" box on each term and a "Round to single precision" tick (the whole sum has the tick too), so a preset can follow the original's number handling to the last digit.
+
+  Damage formulas also choose physical or magic damage, the element, accuracy, how much defence is ignored and whether the skill can miss. Healing and buff formulas (amount and duration in seconds) work the same way. A plain sentence under the blocks says what your formula does. Live numbers show a normal hit, a critical hit, the chance to hit and the chance of a critical against a test dummy whose stats you choose (with sample attackers by level). A chart compares your formula with the original across all levels. The presets give exactly the same numbers as the original game (Over Swing, Flaming Fist, Final Blow, High Speed Drop, the life-share skills and more). The formula covers single hits, area skills, chain hits, polar bear hits, tornado and mana arrow, the healing of Cure, First Aid and Heart's Grace, and the amount and duration of buffs and debuffs. Guns, throwing, object hits and damage over time keep their original rule for now, and the tab says so; their numbers stay editable. Formulas work on the server only, because the client does not calculate damage. A skill without a formula works exactly as before.
+- **Items.** Search every item by name or number, filter by type, job, level range (from level, to level) or only the items you changed. For the item you pick:
+  - **Name and description.** Edit both. The text is checked with the same rules as the translator, and its width in the client font is shown against the widest existing description, with a warning if it may be cut off.
+  - **All fields.** Every column in a table: weight, price, level and job limits, stats and effects. Each shows the original and a Reset.
+  - **Icon.** Pick an icon file and a picture number, click one of the pictures in that file, or import your own PNG.
+  - **More pictures to import.** The picture shown in the description and the shop picture can be imported too.
+  - **Clone as new item** builds your own item at a free number from 100000 (and Delete this new item takes it away). **Revert this item** puts the item back.
+  - **Where this item is used.** Read only, and each line opens with one click: every monster that drops it, every NPC shop and My Shop goods that sells it, quest rewards and quests that need it, and every box, recipe, level-up gift, set and pet row it is part of. For a box item it also says how many rewards the box holds.
+- **Equipment.** Weapons, armour, accessories and fashion, listed by slot, character type and level range, or only what you changed. For the piece you pick, the fields are in groups:
+  - **Requirements and price:** level and stat required, gender, weight, gold and cash price.
+  - **Stats it gives:** attack, AC, DX, magic attack, magic defence, DA, luck, defence, HV, max HP and MP, max weight and the HP and MP recovery rates.
+  - **Durability, refine and set:** durability, refine and compound slots, reform count and set number.
+  - **Kind and rules** and **Other columns:** the rest of the item's columns.
+  - **Who can wear it:** one tick box per character type, with Every character for no limit.
+  - **Element and resistance:** the values the piece carries. You can add an element row to gear that has none, and take away a row you added.
+  - **Set:** the sets the piece belongs to. You can change the set name, its pieces and the bonus for wearing all of them from here.
+  - **Worn look:** a character wearing the piece shows how it looks, in Stand, Walk, Run, Sit and Glad poses. You can edit the worn picture file, placement, colour range, part picture and hair hiding. **Use the look of another item** lets you search items of the same slot, try one beside the current look, and copy it with one button.
+  - **Name, description, icon (Items)** opens the item in the Items section.
+  - **Open in the Fashion studio** opens the Fashion studio with the piece on the doll (switching to a character type that can wear it), ready to draw, recolour and save as a new Fashion item, or to edit your own piece as it is. Drawing a brand new look is done there.
+  - **Clone:** cloned gear keeps its look and its element values, and also gets its own maturing compound row and speed row, so it matures and moves like the original.
+- **Monsters.** Every monster is listed, including the ones made by content packs (read-only). Search by name or number, filter by kind, level range, "Bosses only" or only what you changed. For the monster you pick:
+  - **Fields in groups:** Kind and level, Stats (HP, MP, attack and the rest), Rewards (EXP, TM, galder and the drop number), Speed and waiting, Behaviour (AI and attacks, including **Hits per swing**, how many hits it lands per swing), Element, resistance and protection, Look (sprite files and sizes), and Other fields. Each shows its original and a Reset.
+  - **Name and text.** Rename the monster and change its text.
+  - **Preview card.** Shows the monster with its picture as your changes make it: level, HP and MP, attack, accuracy and defence, EXP, TM and galder, and its walking and running speed.
+  - **Where it appears,** a list of the maps and how many can be there.
+  - **Look.** Type a sprite file name, or **Borrow the look of monster** another number. Or give it your own drawing: **Save a drawing sheet (PNG)** writes one picture that holds every picture of the monster's look, in the order the game uses. Draw on it and bring it back with **Use my drawing sheet (PNG)**. All its movements and timing are kept. About eight in ten monsters fit on a sheet; the others have more than 128 pictures or pictures larger than 256 pixels, and the editor says so and keeps Borrow for those. The game's own files are never touched.
+  - **Clone as new monster** copies the monster and its look to a free number (never one a content pack claimed, and below the number the client can read, up to 18037). **Delete this clone** and **Reset this monster** do what they say.
+  - **Change many at once** can change a field by percent, add or subtract a number, or set one value, for every monster in the filtered list.
+  - **Saving** respawns the world on the running server, so the new numbers show at once.
+  - **The old file.** Values from the old monster_overrides.json file still work and show in orange, and the page says how many monsters have values there. Where both set the same thing, the editor wins.
+- **What it drops** (Monsters > What it drops on your server). Every item the monster drops on your server, with its chance per kill and count. Green rows are yours. You can:
+  - add an item;
+  - change a chance or a count;
+  - give a drop start and end dates;
+  - turn an original drop off, or put the original back;
+  - do any of it on every map or on one map.
+
+  The first card above it is the plain list that follows the monster's drop number, read only. Drop changes are saved at once and the running server uses them right away; they are not part of the Game data editor Save. This replaces the old Tools > Drops page, and everything you saved there still works, with nothing to convert. Event drops are still edited in Tools > Events.
+- **Map editor Drops button.** The map editor has a new Drops button. It opens a window with the drops of the map you have open: what drilling finds there, what every monster on the map drops, and each monster by itself, ready to change. It follows the map you open next. A map that isn't in the game data yet has to be saved and applied first.
+- **Recipes.** Every making and mixing table in the game. A filter picks the kind:
+  - compound recipes (potions, rare items, throwing items) and exchange shop offers;
+  - refine helper items, repair materials and the refine materials of each equipment type;
+  - equipment reform materials (by level range) and helper items, and melting results by value;
+  - maturing compound materials and helper items;
+  - equipment fusion support items and the base chance.
+
+  Search by name, number or the name of an item it uses, or filter by level range, one item number or only what you changed. Each recipe shows its result and its ingredients with pictures. For the recipe you pick, change its name, up to three results, the five ingredients with their counts (Choose item opens the shared picker, None frees the slot), the success chance, fee, level and the other columns. A preview card shows how it reads. Each ingredient and result opens that item, and every item shows the recipes that make it or need it. **Where it is offered** lists the compounding and exchange NPC lists that sell the recipe, with **Offer in this list** and **Remove from this list**. A new recipe or a clone is only offered in the lists you add it to. Rows used directly by the game are not offered through NPC lists, and the page says so. **Clone as new recipe** copies it to a free number; rows keyed by an item (maturing materials and helpers, reform helpers, fusion support items) are copied by choosing the item the copy is for. **Change many at once** works on one field or on every ingredient count.
+- **Boxes.** Gift boxes, random boxes with their bonus boxes, and key boxes with their keys. Search by name, number or reward item and filter by kind or reward item.
+  - **Rewards.** Every reward shows its item picture, weight, count and its live chance (the share of each draw, the chance to get it at least once when several are given, or always for boxes that hand out their first entries in order). Change the item, weight and count. A higher weight is more likely, and a count of 0 gives one. **Add reward** (up to 20) and **Remove**.
+  - **Draw settings.** How many rewards a box gives per opening and how it draws: by weight, by weight without repeats, or in list order.
+  - **Linked boxes and keys.** Random boxes and key boxes also show and edit the boxes they open into, the keys that open a key box, the chance of its rare rewards and the rare chance each key adds, with an Open box button on each link.
+  - **Clone as new box** clones the item and its reward tables together under one new number, so the clone opens in the game like the original. **Delete this clone** and **Reset this box** do what they say.
+  - **Change many boxes** scales every weight or count, or sets the number given, for every box in the list.
+  - The next box a player opens uses your changes.
+- **Level-up gifts** (switch at the top of Boxes between Boxes and Level-up gifts). The mails a character gets when it reaches a level. Search by title, sender, text, item or gift number; filter by job, level range or item, or show only what you changed. For the gift you pick:
+  - **Mail:** the level, the sender (up to 17 letters), the title (50) and the message (300), checked against the limits of the game's mail.
+  - **Jobs that get it:** a tick box per job, with a button that ticks every job and a count of how many are ticked. At least one job is needed.
+  - **Items in the mail:** up to eight, each with a picture, name, a count of 1 to 32767 and the shared item picker.
+  - **Preview** of the mail as the character receives it.
+  - **New gift** at a level, **Clone gift** and **Delete this gift** for your own gifts, **Reset this gift**, and **Change many at once** for the item counts or the levels of the filtered list. The next character that reaches the level gets them.
+- **Shops** (NPC sellers). The NPC sellers moved here from the Tools menu. They work as before, and everything you saved still shows.
+  - **Maps that have sellers,** with a search by name or number, and a list of **Sellers without a map point** (they are in the data, but nobody stands there, because the client only shows a seller at a point stored in its own map file).
+  - **Rates of the map:** the price rate, purchase rate and selling rate. A rate of 0 counts as 1, as in the original server, and the rate multiplies every price on the map.
+  - **Seller:** pick a seller to see what it sells in a window drawn from your client, at the prices players pay. You can change its goods table and its dialog script, apply the seller, or remove it, or put it back to the original.
+  - **Goods of the seller:** add an item by name or number, tick Out of stock on an item, or take an item out and use Restore to bring the original back. Drag a row onto another row to change the order, hold Ctrl to swap the two, or put the original order back. The game sorts an NPC shop by price, cheapest first, so the order only decides between equal prices. Skill shops have their own window and show goods without prices.
+  - **Add a seller:** give it an NPC type number and a free map point on the map.
+  - **Save and apply** (or **Discard the changes**). The running server loads it. Players see added or removed sellers when they enter the map again, and goods and prices at the next shop window.
+- **My Shop.** The goods players buy with cash. They moved here from the Tools menu and still read and write the same database goods, the layout file and the client file.
+  - **Every goods of the game's My Shop,** from the client's own file with their icons. Filter by group, tab, sub-tab and state (on sale, not on sale, off sale), and search by name, goods code or item number. Pick several goods at once with Ctrl and Shift, then put all of them on sale or take them off sale in one click, or remove them together (it asks first). Goods that were already sold are only taken off sale.
+  - **Drag and drop.** Drag the picked goods onto the goods list or onto the window preview to put them on sale, onto a sub-tab of the preview to place them there as well, and from the list back onto the first list to take them off sale. In the preview, drag a goods onto another goods to put it there, hold Ctrl to swap the two, or drop it on a tab or sub-tab button to move it there.
+  - **Add or change goods.** A form with the goods code (an existing code changes that goods), name, items, price in cash, hours (0 is permanent), category and description. A picker adds items by name or number with their count and class, for character items and My Camp items. **Save goods**, **Save and put on sale**, **Remove the goods**, **Put on or take off sale** and **Load again**.
+  - **Layout.** The window preview shows how the goods sit in the game's My Shop window. **Save the layout** keeps it and **Back to the database order** undoes it. **Build the client file** builds the file for the launcher update.
+  - **Special boxes.** Boxes among the items of the chosen goods get an **Open box** button that opens the box in the Boxes section.
+  - Goods with the Time Capsule Ticket or the Character Slot Expansion Coupon give coupons (see below).
+- **Set bonuses.** Equipment sets and fashion sets. A filter shows all sets, equipment sets with a bonus or fashion sets, and you can search by set name, number or piece.
+  - **Name and text,** which are held to the 31 characters the client can show.
+  - **Pieces:** pick any item from the shared picker, add or remove pieces. Each piece also gets the set number on its own item row, and a removed piece loses it.
+  - **Bonus for the complete set:** attack, defence, magic, max HP and MP and the rest, held to the 16 bits the game stores (-32768 to 32767).
+  - As in the original, the bonus only counts when every piece is worn, and the section says so. Fashion sets only list their pieces and carry no bonus.
+  - **Clone as new set,** **Delete this clone**, **Reset this set** and **Change many at once** work as in the other sections. A preview shows how the set reads.
+- **Pets.** Everything the game keeps about pets. A filter picks the kind: bonus properties, level up and evolution (result pet, catalyst item and count, evolve flag), feeding and maturing materials and helper items, retraining, character pet reinforcing, auto drill cooldowns, collecting (bag size, find rate, extra finds), and speech and effects.
+  - Search by pet, number or item. Rows show the pet picture and name.
+  - **Same pet in other tables** lists the other rows of the same pet, each opening with one click.
+  - **Items in this row** use the shared item picker.
+  - Counts, cooldowns and collecting numbers are held to the 16 bits the game stores (0 to 32767), reinforce stat bonuses to -32768 to 32767, flags to 0 or 1, and a minimum may not pass its maximum.
+  - **Clone for another pet** copies a row (with your changes) to another pet item that has no such row. **Change many at once** works on one field of the filtered rows.
+- **Growth tables.** Five tables: experience needed per level (1 to 400), TM experience per TM level, soul guardian experience per level, stat values per stat level (every 4 points is one stat level), and how the four stat groups grow with each job type.
+  - **Range:** narrow a table to a range of levels. The page tells you the limits of each table (for example, experience is kept below what the client and server can hold).
+  - **Rows:** type a new value and press Enter. The original shows beside it, with a Reset per row and a button that resets the listed rows.
+  - **Change a range at once:** for example 10 percent less EXP for levels 1 to 50, in one undo step.
+  - **Curve:** a chart draws the original in grey and your curve in blue, shows the highest value, and warns you if the curve ever goes down.
+  - Saving rewrites the experience and stat chart files in your client data folder (the originals are kept and appear in the backups list). If the client has no experience chart file, the page says so.
+  - The game has no separate pet experience table; pets level through the evolution rows of the Pets section.
+- **Your own pictures.** Wherever an item, skill or monster has a picture, you can pick a PNG: an item's icon, description picture or shop picture, or a skill's icon.
+  - **Options:** *Smooth colours (24-bit)* and *Enlarge small pictures to fill the space*.
+  - **What you see:** your picture at the game's real size next to the one it replaces ("Now" and "In the game"), with notes on what changed: empty border cut, shrunk or enlarged to fit, half see-through pixels made solid or clear, colours reduced. The size, colour depth and placement are measured from the pictures the client already has of that kind, and the page tells you what it measured.
+  - **Use this picture** or **Cancel.** Pictures you imported before are listed so you can use one again.
+  - The game's own picture files are never touched; yours are saved as new files under data\custom\pics, kept on your server too, put back into the client on every save, and listed in the picture lists of every tool.
+- **Export and import.** Write your changes to one file, or bring in a file made on another server.
+  - **Export:** tick the sections to include (Skills, Items and equipment, Monsters, Recipes, Other tables), then Export to a file. If there is nothing to export for those sections, the page says so.
+  - **Import:** choose a file. The page shows where it came from and what it holds, and a summary first: how many changes are new, changed, already the same, or skipped because this server has no such row. Every line is listed. Ids that clash with yours move to free ones automatically, and the page says which, including the recipe and set rows that point at them.
+  - **Import these changes** writes them. Your current changes are kept in a copy, and a backup of the client files goes into the backups list (reason: before an import).
+- **Works with the translator.** Translating your client no longer wipes your editor changes, and saving in the editor after translating keeps the translation.
+
+### Events: rate events and the planner
+
+Tools > Events starts and stops Halloween, Christmas and your own events, with characters, monsters, drops and decorations. In this update it learns rates and a calendar.
+
+- **Rate events.** The Events tool has a new kind of event: **Rate event**. While it runs, the server multiplies on top of your own rates:
+  - EXP, TM, galder and item drops;
+  - the success chance of compounding, maturing compound (equipment and pets) and refining;
+  - the chance of a random spot while drilling.
+
+  1 is normal, 2 is double and 0.5 is half. A chance never goes above 100%, and what a failed refine or compound costs stays the same. With no event running, every number is exactly what it was before. A rate event comes switched off, with two days of dates filled in, and has only the tabs it needs: Dates, Rates and Messages.
+- **A Rates tab on every event.** All eight multipliers are on one tab: EXP, TM, Galder and Item drops, and the chances for Compound success, Maturing compound success, Refine success and Random spots while drilling. (The four old bonuses moved here from the Dates tab.) The other tabs of an event are Dates (start, end, and "Again every year"), Messages (what is said when it starts and ends, and a repeat every so many minutes, 0 for never), Characters, Monsters, Drops and Decorations.
+- **The current rates.** The top of the tool always says which rates are in force right now, or that no event is changing them. The list shows what each event changes. When events overlap, their rates multiply: two double-EXP events give four times EXP. The tool says so.
+- **Start by itself.** The server starts and ends events on their dates, with no restart, and announces them with the usual server notice. You can still press Start now or Stop, or Follow the dates. Events saved by an older version load unchanged.
+- **Planner.** Switch between the list and the Planner at the top. The calendar shows every event of every kind by Month, Week or Day, with Previous, Next and Today buttons.
+  - **Click a day** to open a panel for that day: pick an event and its start and end times, and press **Plan it**. Planning an event makes it follow its dates, so nothing has to be switched on by hand. The ready-made Halloween, Christmas, New Year and Valentine events work the same way. **Take it off the calendar** unplans it and switches it off. **New event on this day** and **New rate event on this day** create one there.
+  - **Drag an event** to another day to move it, keeping its length and time of day.
+  - **Repeat:** events that repeat every year show in every year you browse.
+  - **States look different:** over, running now, planned for later and switched off. A legend explains each.
+  - **Overlaps:** events that overlap are outlined in red, and the panel says what they give together, for example "Together they give: EXP x4". Days with more events than fit show "+N more".
+
+### Control panel
+
+- **You always know when a page is loading.** Every page that reads files or the database now says what it is reading (for example "Reading the skill data...") with a moving bar, and its controls wait until the data is ready. Nothing jumps when the content appears. If something can't be read, you see why, and a **Try again** button reads it again. This covers every Game data editor section, the drop lists, the equipment preview, Events, content packs, the Fashion studio, the Translation studio, Client language, the launcher channel pages and the map editor.
+
+### Character slots and coupons
+
+- **Character slot coupons work.** At character select, a coupon adds one character slot, up to 8. The add slot button had no answer before, so a coupon could never be used. The original server doesn't have this, so I rebuilt it from the game client.
+- **Coupons in the My Shop.** Goods with the Time Capsule Ticket (item 63158) or the Character Slot Expansion Coupon (item 19869) now give the buyer the coupons themselves, counted on the character select screen, instead of an item in the cash box. Gifts give the coupons to the friend's account. You can add such goods in the My Shop section of the Game data editor, or from the command line: `tposeidon shop --add <code> --name <text> --items 63158x1 --price <cash>` (you can also give `--hours`, `--category` and `--desc`). `tposeidon shop --remove <code>` takes goods away again.
+- **Give coupons yourself.** As the operator, you can give coupons without the shop:
+  - **In the panel:** Security > Player accounts > Coupons. Type the account name and how many (1 to 1000), then press Give time capsule coupons, Give slot coupons, or Show coupons to see what the account has.
+  - **On the command line:** `tposeidon account give-coupons <name> --kind slot|capsule [--count <n>]` gives them, and `tposeidon account coupons <name>` shows them.
+- Characters woken from the time capsule, and new characters, use the slots the account has bought.
+
+### Fixed
+
+- **My Shop after a portal (#474).** Opening the My Shop after going through a portal, warping, being moved by a GM or returning after death no longer says the session has expired.
+- **Going back into your own My Camp.** Walking back into your own camp no longer leaves you stuck at the entrance.
+- **Harcon Defense.** The points next to each player's name now update during a stage (kills, wave bonus, deaths, no-death bonus) instead of staying at 0.
+- **Chat rooms.** When a member changes character type or name, everyone in the room sees it at once, and whispers find the new name.
+- **Card battle.** The card battle rankings list the top players by wins, win points, battles and win rate, and the weekly update fills them instead of emptying them. Taking down the card battle title now works as in the original.
+- **Padlock.** The padlock's lock settings can be changed while you're in game, and buying through the shop search respects the shop lock.
+- **Smooth text in the panel.** Text and icons in the control panel are now drawn smooth at every Windows scaling and in every language. Korean, Japanese and Chinese no longer look jagged, English letters are no longer cramped, and the menu icons are clean. Thank you to everyone who sent me screenshots of this.
+- **Missing pictures.** The panel now shows 30 item pictures it used to leave empty, and items whose picture comes from a second file show it in every picker.
+- **Restarting the servers.** Starting the servers right after stopping them could fail with "Unable to remove the file to be replaced". It now waits a moment for the old file to be free.
+- **Map editor.** A map editor window that is already open now picks up what other tools save (new monsters, NPCs, cloned items) without closing it.
+- **More monster ids.** New monsters can use ids up to 18037, the client's real limit (it was 17525).
+
+### Next
+
+Coming in the next update:
+
+- **Guided tours** for all these new pages. I'd rather build them once the pages have settled, so they show you exactly what you'll see.
+- **Pictures in the Translation studio.** Right now the words drawn inside pictures (window titles, buttons, banners) are translated automatically when you press Apply, but you can't change them yourself yet. Next update the studio gets a Pictures section: pick any picture with text, write your own words and watch it redraw in the game's font, just like you can already do with every other line.
+
+In the new year I'd also like to give the launcher builder some love: a gallery of designs to start from, every part of it yours to change (the bar, the animations), your own logo and art, and an easy installer to hand to your players. If you have ideas for it, I'd really like to hear them.
+
+Thank you all for being part of this year. Enjoy the holidays!
+
 ## 1.0.0
 
 This is the release I have been working toward since the first beta. tPoseidon is out of beta.

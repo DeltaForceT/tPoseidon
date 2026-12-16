@@ -32,6 +32,7 @@ public sealed class LauncherWindow : Window
     private readonly DispatcherTimer _statusTimer;
     private bool _polling;
     private readonly TextBlock _clientStatus = Tokens.Caption();
+    private readonly TextBlock _clientIntegrity = Tokens.Caption();
     private readonly ComboBox _servers = new() { Height = FieldHeight, Width = 280, MinHeight = 0 };
     private readonly ComboBox _displayResolution = new() { Height = FieldHeight, MinHeight = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly CheckBox _displayFullScreen = new() { Content = Loc.T(LauncherStr.LauncherLauncherWindowFullScreen), VerticalAlignment = VerticalAlignment.Center };
@@ -170,6 +171,8 @@ public sealed class LauncherWindow : Window
     internal TextBox ClientFolderBox => _clientFolder;
 
     internal TextBlock ClientStatus => _clientStatus;
+
+    internal TextBlock ClientIntegrityLine => _clientIntegrity;
 
     internal ComboBox Servers => _servers;
 
@@ -489,6 +492,9 @@ public sealed class LauncherWindow : Window
         var browse = Small(Loc.T(LauncherStr.LauncherLauncherWindowBrowse));
         browse.Click += async (_, _) => await BrowseClientAsync().ConfigureAwait(true);
         _clientStatus.TextWrapping = TextWrapping.Wrap;
+        _clientIntegrity.TextWrapping = TextWrapping.Wrap;
+        _clientIntegrity.Foreground = Tokens.Warning;
+        _clientIntegrity.IsVisible = false;
         var cancelAdd = Small(Loc.T(LauncherStr.LauncherLauncherWindowCancel));
         cancelAdd.Click += (_, _) => _addForm.IsVisible = false;
         _addForm.Children.Add(_newName);
@@ -505,6 +511,7 @@ public sealed class LauncherWindow : Window
         card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowGameClient)));
         card.Children.Add(Row(_clientFolder, browse));
         card.Children.Add(_clientStatus);
+        card.Children.Add(_clientIntegrity);
         if (!_model.Locked)
         {
             card.Children.Add(Section(Loc.T(LauncherStr.LauncherLauncherWindowClientLanguage)));
@@ -662,6 +669,8 @@ public sealed class LauncherWindow : Window
             _clientStatus.Foreground = Tokens.Danger;
         }
 
+        _clientIntegrity.IsVisible = _model.ClientIntegrity is { Unmodified: false };
+        _clientIntegrity.Text = _clientIntegrity.IsVisible ? Loc.T(LauncherStr.LauncherLauncherWindowClientNotOriginal) : "";
         _clientFolder.Classes.Set("bad", _model.ClientFolderPath.Length > 0 && !_model.ClientCheck.Ok);
         _language.SelectedItem = _language.Items.OfType<ComboBoxItem>().First(item => (string?)item.Tag == _model.Language);
     }

@@ -240,6 +240,12 @@ public sealed class PostgresCashShopStore : ICashShopStore
         {
             foreach (var item in goods.Items)
             {
+                if (PostgresCouponStore.KindOf(conn, tx, item.ItemIndex) is { } coupon)
+                {
+                    PostgresCouponStore.Insert(conn, tx, purchase.AccountId, coupon, item.ItemCount, sellCode);
+                    continue;
+                }
+
                 if (item.ItemClass == MyCampPurchaseRows.CampItemClass)
                 {
                     foreach (var row in MyCampPurchaseRows.For(item, option, sellCode, CashSellType.Self))
@@ -273,6 +279,12 @@ public sealed class PostgresCashShopStore : ICashShopStore
         {
             foreach (var item in goods.Items)
             {
+                if (PostgresCouponStore.KindOf(conn, tx, item.ItemIndex) is { } coupon)
+                {
+                    PostgresCouponStore.Insert(conn, tx, recipient!.AccountId, coupon, item.ItemCount, sellCode);
+                    continue;
+                }
+
                 using var insert = new NpgsqlCommand(
                     """
                     INSERT INTO gift_item (goods_code, goods_category, item_count, item_class, item_index, item_attr, item_use_time, item_flag,

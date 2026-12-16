@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>tPoseidon.Core.Translator</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\tPoseidon.Core.ClientArt\tPoseidon.Core.ClientArt.csproj" />
+    <ProjectReference Include="..\tPoseidon.Core.Common\tPoseidon.Core.Common.csproj" />
+    <ProjectReference Include="..\tPoseidon.Core.Content\tPoseidon.Core.Content.csproj" />
+    <ProjectReference Include="..\tPoseidon.Core.LibConfig\tPoseidon.Core.LibConfig.csproj" />
+    <ProjectReference Include="..\tPoseidon.Localization\tPoseidon.Localization.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="2.88.9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="tPoseidon.Core.Translator.Tests" />
+    <EmbeddedResource Include="Lang\*.json" LogicalName="Lang.%(Filename).json" />
+    <EmbeddedResource Include="translations\*.json" LogicalName="Translations.%(Filename).json" />
+    <EmbeddedResource Include="layouts\*.json" LogicalName="Layouts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="TextFiles.json" LogicalName="TextFiles.json" />
+    <EmbeddedResource Include="TextBoxes.json" LogicalName="TextBoxes.json" />
+    <EmbeddedResource Include="CommandWords.json" LogicalName="CommandWords.json" />
+    <EmbeddedResource Include="StudioWindows.json" LogicalName="StudioWindows.json" />
+    <EmbeddedResource Include="ClientCode.json" LogicalName="ClientCode.json" />
+    <EmbeddedResource Include="ImageTexts.json" LogicalName="ImageTexts.json" />
+    <EmbeddedResource Include="Fonts\ImageSansJP.ttf" LogicalName="Fonts.ImageSansJP.ttf" />
+    <EmbeddedResource Include="Fonts\ImageSansSC.ttf" LogicalName="Fonts.ImageSansSC.ttf" />
+    <EmbeddedResource Include="AsciiFolds.txt" LogicalName="AsciiFolds.txt" />
+    <EmbeddedResource Include="ExeStrings.json" LogicalName="ExeStrings.json" />
+  </ItemGroup>
+
+</Project>

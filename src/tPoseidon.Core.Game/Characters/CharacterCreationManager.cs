@@ -8,14 +8,15 @@ public sealed class CharacterCreationManager
     private readonly IItemStore _itemStore;
     private readonly ISkillStore? _skillStore;
     private readonly IMyCampStore? _myCampStore;
-    private readonly int _slotLimit;
+    private readonly Func<uint, int> _slotLimit;
 
     public CharacterCreationManager(
         IAccountStore accountStore,
         IItemStore itemStore,
         ISkillStore? skillStore = null,
         IMyCampStore? myCampStore = null,
-        int slotLimit = CharacterSlotRules.Default)
+        int slotLimit = CharacterSlotRules.Default,
+        Func<uint, int>? slotLimitFor = null)
     {
         ArgumentNullException.ThrowIfNull(accountStore);
         ArgumentNullException.ThrowIfNull(itemStore);
@@ -23,7 +24,8 @@ public sealed class CharacterCreationManager
         _itemStore = itemStore;
         _skillStore = skillStore;
         _myCampStore = myCampStore;
-        _slotLimit = CharacterSlotRules.IsValid(slotLimit) ? slotLimit : throw new ArgumentOutOfRangeException(nameof(slotLimit));
+        if (!CharacterSlotRules.IsValid(slotLimit)) throw new ArgumentOutOfRangeException(nameof(slotLimit));
+        _slotLimit = slotLimitFor ?? (_ => slotLimit);
     }
 
     public CharCreationOutcome CreateCharacter(CharacterCreationRequest request)
@@ -36,7 +38,8 @@ public sealed class CharacterCreationManager
         }
 
         var existingChars = _accountStore.GetCharactersForAccount(request.OwnerAccountId);
-        if (existingChars.Count >= _slotLimit || request.Slot >= _slotLimit)
+        var slotLimit = _slotLimit(request.OwnerAccountId);
+        if (existingChars.Count >= slotLimit || request.Slot >= slotLimit)
         {
             return CharCreationOutcome.Fail(CharCreationError.OverflowSlotCount);
         }

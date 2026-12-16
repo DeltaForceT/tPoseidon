@@ -1,4 +1,6 @@
+using System.Globalization;
 using tPoseidon.Cli.Terminal;
+using tPoseidon.Core.Data;
 using tPoseidon.Hosting;
 using tPoseidon.Hosting.GameMaster;
 
@@ -9,14 +11,18 @@ internal static class AccountCommand
     private const string Add = "add";
     private const string Password = "password";
     private const string List = "list";
+    private const string Coupons = "coupons";
+    private const string GiveCoupons = "give-coupons";
     private const string PasswordOption = "password";
+    private const string KindOption = "kind";
+    private const string CountOption = "count";
 
     public static int Run(InstallPaths paths, CommandLine commandLine, Prompt prompt)
     {
-        commandLine.RejectUnknown(PasswordOption);
+        commandLine.RejectUnknown(PasswordOption, KindOption, CountOption);
         var action = commandLine.Positionals.Count > 0 ? commandLine.Positionals[0] : throw new CliException(Usage);
         var expected = action == List ? 1 : 2;
-        if (action is not (Add or Password or List))
+        if (action is not (Add or Password or List or Coupons or GiveCoupons))
         {
             throw new CliException(Loc.F(CliStr.CliAccountCommandUnknownAccountAction, action, Usage));
         }
@@ -44,6 +50,28 @@ internal static class AccountCommand
             throw new CliException(nameProblem);
         }
 
+        if (action == Coupons)
+        {
+            return Show(GmPlayerAccounts.Coupons(book, name));
+        }
+
+        if (action == GiveCoupons)
+        {
+            var kindText = commandLine.Option(KindOption) ?? throw new CliException(Loc.T(CliStr.CliAccountCommandSayWhichCouponsKind));
+            if (!CouponRules.TryParse(kindText, out var kind))
+            {
+                throw new CliException(Loc.F(CliStr.CliAccountCommandIsNotACouponKind, kindText));
+            }
+
+            var countText = commandLine.Option(CountOption) ?? "1";
+            if (!int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+            {
+                throw new CliException(Loc.F(CliStr.CliAccountCommandIsNotACouponCount, countText));
+            }
+
+            return Show(GmPlayerAccounts.GiveCoupons(book, name, kind, count));
+        }
+
         if (action == Add && book.Exists(name))
         {
             throw new CliException(Loc.F(CliStr.CliAccountCommandThereIsAlreadyAnAccount, name, name));
@@ -59,6 +87,8 @@ internal static class AccountCommand
         Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountAddNamePasswordText));
         Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountPasswordNamePasswordText));
         Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountListShowTheAccounts));
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountCouponsName));
+        Console.WriteLine(Loc.T(CliStr.CliAccountCommandAccountGiveCouponsName));
     }
 
     private static string Usage => Loc.T(CliStr.CliAccountCommandUseTposeidonAccountAddName);

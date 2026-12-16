@@ -32,6 +32,28 @@ public sealed class ClientArtLibrary
         return frame < 0 ? null : Fetch(file, frame);
     }
 
+    public int BundleCount(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.Length == 0) return 0;
+        lock (_gate)
+        {
+            try
+            {
+                return Open(file).BundleCount;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                if (_reported.Add(file))
+                {
+                    _unreadable($"The picture file {file} could not be read: {ex.Message}");
+                }
+
+                return 0;
+            }
+        }
+    }
+
     public ClientPicture? Image(string file, int index)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -77,6 +99,7 @@ public sealed class ClientArtLibrary
         try
         {
             var sprite = Open(file);
+            if (frame >= 0 && !sprite.DrawsBundle(frame)) return null;
             return frame == SpriteFrame ? ReadSprite(sprite) : frame <= FirstImageFrame ? sprite.ReadImage(FirstImageFrame - frame) : sprite.ReadBundle(frame);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)

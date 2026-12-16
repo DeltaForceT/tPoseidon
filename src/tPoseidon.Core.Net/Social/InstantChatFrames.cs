@@ -50,6 +50,8 @@ public static class InstantChatFrames
     public const ushort KickDone = 0x17A3;
     public const ushort KickRefused = 0x17A4;
     public const ushort Kicked = 0x17A5;
+    public const ushort MemberKindChanged = 0x17BC;
+    public const ushort MemberRenamed = 0x17BD;
 
     public const ushort OrderMyNotice = 0x1F;
     public const ushort ReportLevel = 0x1F;
@@ -236,6 +238,25 @@ public static class InstantChatFrames
         var w = new PacketWriter(4);
         w.WriteUInt16(roomId);
         w.WriteUInt16(connectionId);
+        return w.ToArray();
+    }
+
+    public static byte[] MemberKindBody(ushort roomId, ushort connectionId, byte type, byte job)
+    {
+        var w = new PacketWriter(6);
+        w.WriteUInt16(roomId);
+        w.WriteUInt16(connectionId);
+        w.WriteByte(type);
+        w.WriteByte(job);
+        return w.ToArray();
+    }
+
+    public static byte[] MemberRenamedBody(ushort roomId, ushort connectionId, string name, Encoding text)
+    {
+        var w = new PacketWriter(6 + name.Length * 2);
+        w.WriteUInt16(roomId);
+        w.WriteUInt16(connectionId);
+        w.WriteNulTerminated(name, text);
         return w.ToArray();
     }
 

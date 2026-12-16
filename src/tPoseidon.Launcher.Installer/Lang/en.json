@@ -40,5 +40,6 @@
   "ServerSetupNotUsable": "This is not a full folder path. Use something like C:\\Games\\tPoseidon.",
   "ServerSetupNoRoom": "This drive does not have enough free space.",
   "ServerRemoveText": "Remove tPoseidon from this computer. Your database and your game client are not touched.",
-  "ServerRemoveWithData": "Also delete my server settings, own content and backups"
+  "ServerRemoveWithData": "Also delete my server settings, own content and backups",
+  "ServerSetupNext": "Next"
 }

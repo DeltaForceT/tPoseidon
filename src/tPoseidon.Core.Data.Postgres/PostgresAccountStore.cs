@@ -423,6 +423,46 @@ public sealed class PostgresAccountStore : IAccountStore
         }
     }
 
+    public DateTimeOffset? BeginHandoff(uint accountId)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            @"UPDATE accounts SET
+                acc_game_state_changed_at = NOW()
+              WHERE account_id = @id AND acc_game_state = 4 AND acc_game_selected_char_uid IS NULL
+              RETURNING acc_game_state_changed_at", conn);
+        cmd.Parameters.AddWithValue("id", (long)accountId);
+        return cmd.ExecuteScalar() is DateTime marker ? new DateTimeOffset(DateTime.SpecifyKind(marker, DateTimeKind.Utc)) : null;
+    }
+
+    public void CompleteHandoff(uint accountId)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            @"UPDATE accounts SET
+                acc_game_state_changed_at = NOW()
+              WHERE account_id = @id AND acc_game_state = 4 AND acc_game_selected_char_uid IS NULL", conn);
+        cmd.Parameters.AddWithValue("id", (long)accountId);
+        cmd.ExecuteNonQuery();
+    }
+
+    public bool ReleaseAbandonedHandoff(uint accountId, DateTimeOffset marker)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            @"UPDATE accounts SET
+                acc_game_state             = 0,
+                acc_game_state_changed_at  = NOW(),
+                acc_game_latest_logout_at  = NOW(),
+                acc_game_playtime_minutes  = acc_game_playtime_minutes
+                                             + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - acc_game_latest_login_at))::int / 60)
+              WHERE account_id = @id AND acc_game_state = 4 AND acc_game_selected_char_uid IS NULL
+                AND acc_game_state_changed_at = @marker", conn);
+        cmd.Parameters.AddWithValue("id", (long)accountId);
+        cmd.Parameters.Add(new NpgsqlParameter("marker", NpgsqlTypes.NpgsqlDbType.TimestampTz) { Value = marker.UtcDateTime });
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public void TransitionToOffline(uint accountId)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();

@@ -23,6 +23,8 @@
 
 tPoseidon runs every server the game needs (login, channel, master, system, game) on your own computer, so you can play again and host for your friends. I aim for the original game: the same screens, the same flow, the same mechanics, and 1x rates out of the box. When you want your own world, the control panel has editors for nearly everything in it.
 
+**New here?** The [wiki](https://github.com/DeltaForceT/tPoseidon/wiki) has step-by-step guides: installing, hosting for friends, accounts, the launcher, GM tools, backups and troubleshooting. Questions: the [Discord](https://discord.gg/7nvdKhMhE).
+
 <p align="center">
   <img src=".github/assets/panel.png" alt="The control panel with every server running" width="720">
 </p>
@@ -46,14 +48,15 @@ tPoseidon runs every server the game needs (login, channel, master, system, game
 
 - **Free software.** tPoseidon is licensed under the [GNU GPL v3 or later](LICENSE). Run it, change it, host it and share it, modified or not. If you hand out copies, pass on the source and the same license with them.
 - **No wipes.** Your accounts and characters live in your own database. Updates migrate it. Back up before every update.
-- **Bring your own KR 2014 client.** I don't ship it. Never share client or game files in this project's spaces.
-- **Put your version in every bug report**, for example `1.0.0`. `tposeidon status` prints it.
+- **Bring your own unmodified KR 2014 client (2014.01.28).** I don't ship it. Use a clean copy straight from the original installer or archive: clients changed by other servers or tools (translations, patched exes, other data files) break tPoseidon in ways that are hard to see. Never share client or game files in this project's spaces.
+- **tPoseidon changes your game client.** When the game starts, tPoseidon changes a few bytes in your own KR 2014 client and some of its data files: server addresses, text handling and small fixes. Every change is checked against the original bytes first, nothing is written if the client is not the original KR 2014 build, the untouched program is kept as `Trickster.bin.tposeidon-original`, and **Restore originals** puts it back. The installers show the license and this notice and ask you to confirm them. [What tPoseidon changes in your game client](docs/client-changes.md) lists all of it.
+- **Put your version in every bug report**, for example `1.1.0`. `tposeidon status` prints it.
 - **Report security problems privately.** See [SECURITY.md](SECURITY.md). Don't post them in issues or on the forum.
 - **Be respectful.** Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Where it stands
 
-**Latest release: [1.0.0](https://github.com/DeltaForceT/tPoseidon/releases/tag/v1.0.0).** tPoseidon is out of beta and is now free software under the GPL. This release changes the database, so back it up before you update. Every change is in the [CHANGELOG](CHANGELOG.md).
+**Latest release: [1.1.0](https://github.com/DeltaForceT/tPoseidon/releases/tag/v1.1.0).** Play in English, Brazilian Portuguese, Japanese or Simplified Chinese, and change almost everything the game knows in the new Game data editor. This release adds two small tables to the database, so back it up before you update. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 Out of beta does not mean free of bugs. Many systems are finished and tested with my own test clients but have few hours of real play behind them. [docs/beta/SYSTEMS.md](docs/beta/SYSTEMS.md) says for every system whether I have seen it work in play. When something breaks, [How to report a bug](docs/beta/how-to-report-a-bug.md) explains what I need from you.
 
@@ -65,15 +68,17 @@ Next: the language of the game client, then a full play-through of items and equ
 |---|---|
 | **Windows 10 or 11, 64-bit, or Linux x64** | The Linux package runs the servers and the `tposeidon` command; players confirmed it works. The control panel on Linux and the game client under Wine are less tested. There is no macOS package yet: I have not been able to test it. |
 | **PostgreSQL 14 or newer** | Installed by you, or run in Docker. It holds the accounts and characters. Steps: [Installing](https://github.com/DeltaForceT/tPoseidon/wiki/Installing). |
-| **Your own KR 2014 client (2014.01.28)** | Not included, and never shared here. Every player uses their own copy. |
+| **Your own unmodified KR 2014 client (2014.01.28)** | Not included, and never shared here. Every player uses their own clean copy, not one changed by another server or tool. |
 
 Nothing else: the release packages carry their own .NET runtime.
 
 **What tPoseidon does with your client folder**
 
+This is a short version. The full list is in [What tPoseidon changes in your game client](docs/client-changes.md).
+
 - Reads the game data it needs from it. Nothing is downloaded.
 - Points the client at your server when you press Play, and keeps the original file next to it (`.tposeidon-original`).
-- Picks Korean or English mode from the client's own data. You can change it with **Client language** in the panel.
+- Picks Korean or English mode from the client's own data. You can change it in the panel under **Tools**, **Translation studio**, **Client language**.
 - Checks the folder during setup and offers a **Fix** for what the server needs (with backups and **Restore originals**).
 
 **The game client on Linux** needs Wine. When you press Play, tPoseidon writes the window settings into your Wine prefix (`WINEPREFIX`, or `~/.wine`) and keeps Wine's output in `log/client-wine.log`; if the client closes within ten seconds of starting, the panel and `tposeidon play` say so and point to that log. If the screen still flickers, run `winecfg`, open **Graphics** and enable **Emulate a virtual desktop**.
@@ -116,7 +121,7 @@ On Linux or a headless server use `tposeidon update check` and `tposeidon update
 |---|---|
 | **Play** | Your game client, logged in and pointed at your server. The arrow picks the account, the client language and the window size. |
 | **GM** | Find, move, kick, block or reward players, set levels, spawn monsters, send notices, run events and quizzes, look after guilds. |
-| **Tools** | Map editor, Shops, My Shop, Fashion, Drops, Events and Content packs. Each opens in its own window and can show you around. |
+| **Tools** | Map editor, Game data editor (with Shops and My Shop), Fashion, Drops, Events and Content packs. Each opens in its own window and can show you around. |
 | **Launcher** | Build a launcher, share a server file, write news, publish updates. |
 | **Security** | The connection guard, player accounts and GM accounts. |
 | **Settings** | Rates and rules, network and ports, game client, updates, language, maintenance. |

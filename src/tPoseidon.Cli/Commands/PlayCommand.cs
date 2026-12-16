@@ -59,7 +59,7 @@ internal static class PlayCommand
         var endpoint = PlayTicketClient.Endpoint(server, settings.Ports.Shop, commandLine.Option("web-url"));
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         var serverService = await PlayTicketClient.RequestAsync(http, endpoint, account, password, ct).ConfigureAwait(false);
-        if (serverService is not null && string.Equals(settings.Launch.ServiceName, ClientFolder.AutomaticService, StringComparison.OrdinalIgnoreCase))
+        if (serverService is not null && settings.Launch.ClientLanguage.Length == 0 && string.Equals(settings.Launch.ServiceName, ClientFolder.AutomaticService, StringComparison.OrdinalIgnoreCase))
         {
             settings.Launch.ServiceName = serverService;
         }

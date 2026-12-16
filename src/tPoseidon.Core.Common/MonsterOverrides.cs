@@ -24,7 +24,108 @@ public sealed class MonsterOverrideEntry
 
 public sealed class MonsterOverrides
 {
+    public const string FileName = "monster_overrides.json";
+
+    public const string MonsterTable = "MonsterParamEx2";
+
+    public static IReadOnlyList<string> Fields { get; } = ["Name", "Level", "MaxHpLv", "MaxMpLv", "ApLv", "AcLv", "DpLv", "MdLv", "EXP", "TM", "GMin", "GMax", "ItemDropIdx", "IsBoss", "HitsPerSwing"];
+
     public Dictionary<int, MonsterOverrideEntry> ById { get; init; } = new();
+
+    public static string? ValueOf(MonsterOverrideEntry entry, string field)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return field switch
+        {
+            "Name" => entry.Name,
+            "Level" => Text(entry.Level),
+            "MaxHpLv" => Text(entry.MaxHpLv),
+            "MaxMpLv" => Text(entry.MaxMpLv),
+            "ApLv" => Text(entry.ApLv),
+            "AcLv" => Text(entry.AcLv),
+            "DpLv" => Text(entry.DpLv),
+            "MdLv" => Text(entry.MdLv),
+            "EXP" => Text(entry.Exp),
+            "TM" => Text(entry.Tm),
+            "GMin" => Text(entry.GMin),
+            "GMax" => Text(entry.GMax),
+            "ItemDropIdx" => Text(entry.ItemDropIdx),
+            "IsBoss" => entry.IsBoss is { } boss ? (boss ? "1" : "0") : null,
+            "HitsPerSwing" => Text(entry.HitsPerSwing),
+            _ => null,
+        };
+    }
+
+    public MonsterOverrides Masked(Func<int, string, bool> packSets)
+    {
+        ArgumentNullException.ThrowIfNull(packSets);
+        var masked = new Dictionary<int, MonsterOverrideEntry>(ById.Count);
+        foreach (var (id, entry) in ById)
+        {
+            masked[id] = new MonsterOverrideEntry
+            {
+                Name = Keep(id, "Name", packSets) ? entry.Name : null,
+                Level = Keep(id, "Level", packSets) ? entry.Level : null,
+                MaxHpLv = Keep(id, "MaxHpLv", packSets) ? entry.MaxHpLv : null,
+                MaxMpLv = Keep(id, "MaxMpLv", packSets) ? entry.MaxMpLv : null,
+                ApLv = Keep(id, "ApLv", packSets) ? entry.ApLv : null,
+                AcLv = Keep(id, "AcLv", packSets) ? entry.AcLv : null,
+                DpLv = Keep(id, "DpLv", packSets) ? entry.DpLv : null,
+                MdLv = Keep(id, "MdLv", packSets) ? entry.MdLv : null,
+                Exp = Keep(id, "EXP", packSets) ? entry.Exp : null,
+                Tm = Keep(id, "TM", packSets) ? entry.Tm : null,
+                GMin = Keep(id, "GMin", packSets) ? entry.GMin : null,
+                GMax = Keep(id, "GMax", packSets) ? entry.GMax : null,
+                ItemDropIdx = Keep(id, "ItemDropIdx", packSets) ? entry.ItemDropIdx : null,
+                IsBoss = Keep(id, "IsBoss", packSets) ? entry.IsBoss : null,
+                HitsPerSwing = Keep(id, "HitsPerSwing", packSets) ? entry.HitsPerSwing : null,
+            };
+        }
+
+        return new MonsterOverrides { ById = masked };
+    }
+
+    public MonsterOverrides WithHits(IReadOnlyDictionary<int, int> hits)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        if (hits.Count == 0)
+        {
+            return this;
+        }
+
+        var merged = new Dictionary<int, MonsterOverrideEntry>(ById);
+        foreach (var (id, count) in hits)
+        {
+            var entry = merged.TryGetValue(id, out var known) ? Copy(known) : new MonsterOverrideEntry();
+            entry.HitsPerSwing = count;
+            merged[id] = entry;
+        }
+
+        return new MonsterOverrides { ById = merged };
+    }
+
+    private static MonsterOverrideEntry Copy(MonsterOverrideEntry entry) => new()
+    {
+        Name = entry.Name,
+        Level = entry.Level,
+        MaxHpLv = entry.MaxHpLv,
+        MaxMpLv = entry.MaxMpLv,
+        ApLv = entry.ApLv,
+        AcLv = entry.AcLv,
+        DpLv = entry.DpLv,
+        MdLv = entry.MdLv,
+        Exp = entry.Exp,
+        Tm = entry.Tm,
+        GMin = entry.GMin,
+        GMax = entry.GMax,
+        ItemDropIdx = entry.ItemDropIdx,
+        IsBoss = entry.IsBoss,
+        HitsPerSwing = entry.HitsPerSwing,
+    };
+
+    private static bool Keep(int id, string field, Func<int, string, bool> packSets) => !packSets(id, field);
+
+    private static string? Text(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public static MonsterOverrides Default() => new();
 
@@ -58,7 +159,10 @@ public sealed class MonsterOverridesProvider : IDisposable
 {
     private readonly string _path;
     private readonly FileSystemWatcher? _watcher;
+    private MonsterOverrides _raw;
     private MonsterOverrides _current;
+    private Func<int, string, bool>? _packSets;
+    private IReadOnlyDictionary<int, int> _packHits = new Dictionary<int, int>();
     private readonly object _lock = new();
 
     public event Action<MonsterOverrides>? OverridesReloaded;
@@ -66,7 +170,8 @@ public sealed class MonsterOverridesProvider : IDisposable
     public MonsterOverridesProvider(string path, bool watchForChanges = true)
     {
         _path = path;
-        _current = LoadOrDefault();
+        _raw = LoadOrDefault();
+        _current = _raw;
 
         if (watchForChanges)
         {
@@ -92,11 +197,34 @@ public sealed class MonsterOverridesProvider : IDisposable
         get { lock (_lock) return _current; }
     }
 
+    public MonsterOverrides Raw
+    {
+        get { lock (_lock) return _raw; }
+    }
+
+    public void MaskWith(Func<int, string, bool>? packSets, IReadOnlyDictionary<int, int>? packHits = null)
+    {
+        lock (_lock)
+        {
+            _packSets = packSets;
+            _packHits = packHits ?? new Dictionary<int, int>();
+            _current = Build(_raw);
+        }
+    }
+
+    private MonsterOverrides Build(MonsterOverrides raw) => (_packSets is null ? raw : raw.Masked(_packSets)).WithHits(_packHits);
+
     public void Reload()
     {
         var fresh = LoadOrDefault();
         MonsterOverrides toNotify;
-        lock (_lock) { _current = fresh; toNotify = fresh; }
+        lock (_lock)
+        {
+            _raw = fresh;
+            _current = Build(fresh);
+            toNotify = _current;
+        }
+
         OverridesReloaded?.Invoke(toNotify);
     }
 

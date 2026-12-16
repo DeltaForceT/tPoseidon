@@ -40,5 +40,6 @@
   "ServerSetupNotUsable": "フォルダーの完全なパスではありません。例: C:\\Games\\tPoseidon",
   "ServerSetupNoRoom": "このドライブの空き容量が足りません。",
   "ServerRemoveText": "このコンピューターから tPoseidon を削除します。データベースとゲームクライアントには触れません。",
-  "ServerRemoveWithData": "サーバーの設定、自作コンテンツ、バックアップも削除する"
+  "ServerRemoveWithData": "サーバーの設定、自作コンテンツ、バックアップも削除する",
+  "ServerSetupNext": "次へ"
 }

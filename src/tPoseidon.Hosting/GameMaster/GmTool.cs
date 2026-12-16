@@ -1,4 +1,5 @@
 using System.Net;
+using tPoseidon.Core.Common;
 using System.Net.Sockets;
 using tPoseidon.Core.Net.Social;
 using tPoseidon.Hosting.Servers;
@@ -13,6 +14,7 @@ public sealed record GmToolEndpoint(string Host, int Port, string KeyTablePath)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(paths);
+        ClientText.Configure(ClientFolder.ActiveLanguage(settings));
         return new GmToolEndpoint(LocalHost, settings.Ports.System, paths.KeyTable);
     }
 

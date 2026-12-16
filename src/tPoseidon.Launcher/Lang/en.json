@@ -182,5 +182,8 @@
   "LauncherUpdateSourceTheServerSWebPort": "The server's web port is closed ({0} refused the connection).",
   "LauncherUpdateSourceTheServerAtCouldNot": "The server at {0} could not be reached: {1}",
   "LauncherUpdateSourceIsLimitingYourRequests": "{0} is limiting your requests.",
-  "LauncherUpdateSourceTheServerRefused": "The server refused {0} ({1})."
+  "LauncherUpdateSourceTheServerRefused": "The server refused {0} ({1}).",
+  "LauncherNoticeWindowContinue": "Continue",
+  "LauncherNoticeWindowQuit": "Quit",
+  "LauncherLauncherWindowClientNotOriginal": "This is not an unmodified KR 2014.01.28 client. The launcher works with the original game files; if something does not work, use a fresh copy of the client."
 }

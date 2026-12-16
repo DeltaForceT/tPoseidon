@@ -1,3 +1,16 @@
 {
-  "UiNewsCardPinned": "已置顶"
+  "UiNewsCardPinned": "已置顶",
+  "UiClientNoticeTitle": "许可证及游戏客户端改动说明",
+  "UiClientNoticeIntro": "tPoseidon 会在游戏启动时修改您自己的游戏客户端。继续之前，请先阅读以下内容。",
+  "UiClientNoticeChangesHeading": "tPoseidon 会修改的内容",
+  "UiClientNoticeChangeAddresses": "客户端内置的服务器地址，以及道具商城和 My Shop 页面，会指向您的服务器。",
+  "UiClientNoticeChangeText": "文字处理：韩文输入时已完成的音节会保留；客户端按其语言模式的代码页转换文本，从而修复 “????” 和带重音字符的显示。",
+  "UiClientNoticeChangeFixes": "小修复：小地图不再显示隐藏的 NPC，道具提示中的属性块显示在套装行之上，GM 邮件显示正确的图标，仓库负重上限遵循服务器的设置。",
+  "UiClientNoticeChangeHeader": "关闭程序头中的一个标志，使程序始终加载在同一地址。",
+  "UiClientNoticeChangeLanguage": "语言模式：英文模式使用代码页 1252，日文和中文模式指向您的服务器，tPoseidon 会根据未改动的原始文件生成自己的语言文本和字体文件。",
+  "UiClientNoticeChangeContent": "内容包：地图、NPC 和商店的修改会应用到客户端文件夹中的数据文件。",
+  "UiClientNoticeSafety": "所有改动都会先与原始字节核对，只有程序是原版 KR 2014 版本时才会写入。未改动的原程序会保存为 Trickster.bin.tposeidon-original，被替换的文件会先备份，点击“还原”即可全部恢复。请使用未经修改的 KR 2014 客户端。",
+  "UiClientNoticeMore": "完整列表见 docs/client-changes.md 和项目 Wiki 的 “Client changes” 页面。",
+  "UiClientNoticeLicenseHeading": "许可证：GNU 通用公共许可证第 3 版或更高版本",
+  "UiClientNoticeAccept": "我已阅读许可证，并理解 tPoseidon 会修改我的游戏客户端"
 }

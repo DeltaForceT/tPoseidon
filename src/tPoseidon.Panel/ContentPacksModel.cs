@@ -18,13 +18,17 @@ public sealed record ContentPacksEnvironment(
     Func<Task<ContentBase>> LoadBase,
     Func<ContentOptions> Options,
     Func<CancellationToken, Task<ContentReloadSummary?>> Reload,
-    Func<Task<string>>? Publish);
+    Func<Task<string>>? Publish)
+{
+    public Func<string>? BaseStamp { get; init; }
+}
 
 public sealed class ContentPacksModel
 {
     private readonly ContentPacksEnvironment _environment;
     private readonly List<ContentPackLine> _packs = [];
     private readonly List<ContentIssueLine> _issues = [];
+    private readonly CatalogFollower _follower = new();
     private ContentBase? _base;
     private int _checkTicket;
     private Task _checkTask = Task.CompletedTask;
@@ -68,10 +72,12 @@ public sealed class ContentPacksModel
 
     public async Task LoadBaseAsync()
     {
-        if (_base is not null) return;
+        var stamp = _environment.BaseStamp?.Invoke() ?? string.Empty;
+        if (_base is not null && _follower.IsCurrent(stamp)) return;
         try
         {
             _base = await _environment.LoadBase().ConfigureAwait(true);
+            _follower.Accept(stamp);
             BaseFailed = false;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
@@ -199,6 +205,7 @@ public sealed class ContentPacksModel
         var result = Folder.Create(draft);
         if (result.Done)
         {
+            CatalogHub.Notify(CatalogSources.ContentPacks);
             IsNewDraft = false;
             Dirty = false;
             SetStatus(Loc.F(Str.ContentPageCreatedThePack, draft.Id));
@@ -375,6 +382,7 @@ public sealed class ContentPacksModel
 
         if (result.Done)
         {
+            CatalogHub.Notify(CatalogSources.ContentPacks);
             IsNewDraft = false;
             Dirty = false;
             SetStatus(Loc.F(Str.ContentPageSavedThePack, draft.Id, draft.Version));
@@ -495,6 +503,7 @@ public sealed class ContentPacksModel
     {
         if (result.Done)
         {
+            CatalogHub.Notify(CatalogSources.ContentPacks);
             SetStatus(Loc.F(done, id));
             if (Draft is not null && string.Equals(Draft.Id, id, StringComparison.Ordinal) && done == Str.ContentPageRemovedThePack) CloseDraft();
             await CheckFolderAsync().ConfigureAwait(true);

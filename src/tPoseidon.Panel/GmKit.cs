@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using tPoseidon.Core.Content;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Net.Social;
 using tPoseidon.Hosting.GameMaster;
@@ -395,16 +396,30 @@ public sealed class GmPicker : StackPanel
         Children.Add(_count);
         AttachedToVisualTree += async (_, _) =>
         {
-            if (_catalog is not null)
-            {
-                return;
-            }
-
-            _count.Text = Loc.T(Str.GmKitReadingTheGameData);
-            _catalog = await _model.CatalogAsync().ConfigureAwait(true);
-            Show();
+            CatalogHub.Changed += OnCatalogChanged;
+            await Refresh().ConfigureAwait(true);
         };
+        DetachedFromVisualTree += (_, _) => CatalogHub.Changed -= OnCatalogChanged;
     }
+
+    public async Task Refresh()
+    {
+        if (_catalog is null)
+        {
+            _count.Text = Loc.T(Str.GmKitReadingTheGameData);
+        }
+
+        var latest = await _model.CatalogAsync().ConfigureAwait(true);
+        if (ReferenceEquals(latest, _catalog))
+        {
+            return;
+        }
+
+        _catalog = latest;
+        Show();
+    }
+
+    private void OnCatalogChanged(string source) => Dispatcher.UIThread.Post(async () => await Refresh().ConfigureAwait(true));
 
     public event Action<GmPick>? Picked;
 

@@ -90,7 +90,7 @@ public static class GameClientLauncher
 
     private static ClientLaunch Start(HostSettings settings, InstallPaths? paths, IClientProcessRunner runner, bool ownServer)
     {
-        var check = ClientFolder.Check(settings.ClientFolder);
+        var check = ClientFolder.Check(settings);
         if (!check.Ok)
         {
             throw new HostingException(Loc.F(HostStr.HostClientFolderTheClientFolderIsNot, settings.ClientFolder, string.Join("; ", check.Problems)));

@@ -7,6 +7,7 @@ public sealed record SkillTableRow
     public required string Table { get; init; }
     public required int Level { get; init; }
     public required IReadOnlyDictionary<string, string> Columns { get; init; }
+    public SkillFormula? Formula { get; init; }
 
     public bool Has(string column) => Columns.ContainsKey(column);
 

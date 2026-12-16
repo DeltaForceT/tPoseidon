@@ -18,6 +18,7 @@ public static class MyCampFrames
     public const Opcode HouseSpawnOpcode = Opcode.S2C_OP_0180_TBD;
     public const int SystemTimeSize = 16;
     public const byte GuestView = 1;
+    public const byte OwnerView = 0;
 
     public static byte[] OwnerEnter(MyCampShell shell, Encoding text)
     {
@@ -32,7 +33,7 @@ public static class MyCampFrames
         return w.ToArray();
     }
 
-    public static byte[] GuestEnter(MyCampShell shell, ushort x, ushort y, Encoding text)
+    public static byte[] GuestEnter(MyCampShell shell, ushort x, ushort y, Encoding text, byte view = GuestView)
     {
         ArgumentNullException.ThrowIfNull(shell);
         var w = new PacketWriter(96);
@@ -41,7 +42,7 @@ public static class MyCampFrames
         w.WriteNulTerminated(shell.SlotName, text);
         w.WriteNulTerminated(shell.Title, text);
         w.WriteNulTerminated(shell.OwnerName, text);
-        w.WriteByte(GuestView);
+        w.WriteByte(view);
         WriteSystemTime(w, shell.OpenedAt);
         WriteSittables(w, shell);
         return w.ToArray();

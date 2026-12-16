@@ -56,9 +56,9 @@ public sealed class RankServer
             {
                 try
                 {
-                    var rows = _store.RebuildMonsterRanks(start, end, RankingRules.TopCount);
+                    var rows = _store.RebuildRanks(start, end, RankingRules.TopCount);
                     _builtWeek = start;
-                    _log($"[rank] monster quest ranking rebuilt for {start:yyyy-MM-dd}..{end:yyyy-MM-dd}: {rows} rows");
+                    _log($"[rank] card battle and monster quest rankings rebuilt for {start:yyyy-MM-dd}..{end:yyyy-MM-dd}: {rows} rows");
                 }
                 catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
                 {

@@ -15,6 +15,11 @@ internal static class ClientCommand
     {
         commandLine.RejectUnknown(FolderOption, OnlyOption);
         var action = commandLine.Positionals.Count > 0 ? commandLine.Positionals[0] : Check;
+        if (action == ClientLanguageCommand.Action)
+        {
+            return ClientLanguageCommand.Run(paths, commandLine);
+        }
+
         if (commandLine.Positionals.Count > 1)
         {
             throw new CliException(Loc.F(CliStr.CliAccountCommandUnexpectedArgument, commandLine.Positionals[1]));
@@ -35,6 +40,7 @@ internal static class ClientCommand
         Console.WriteLine(Loc.T(CliStr.CliClientCommandClientCheckClientFolderScan));
         Console.WriteLine(Loc.T(CliStr.CliClientCommandClientFixClientFolderOnly));
         Console.WriteLine(Loc.T(CliStr.CliClientCommandClientFixRestoreClientFolder));
+        ClientLanguageCommand.WriteHelp();
     }
 
     public static ClientScanContext ContextFor(InstallPaths paths, string? folderOption)
@@ -50,7 +56,7 @@ internal static class ClientCommand
 
             return settings is null
                 ? ClientScanContext.ForFolder(folder)
-                : new ClientScanContext(folder, settings.Launch.ServiceName, settings.Network.PublicAddress, settings.Ports.Lobby, shopPort: settings.ShopEnabled ? settings.Ports.Shop : 0);
+                : new ClientScanContext(folder, settings.Launch.EffectiveService, settings.Network.PublicAddress, settings.Ports.Lobby, shopPort: settings.ShopEnabled ? settings.Ports.Shop : 0);
         }
 
         if (settings is null || string.IsNullOrWhiteSpace(settings.ClientFolder))

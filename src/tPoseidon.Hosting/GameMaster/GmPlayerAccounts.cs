@@ -17,6 +17,10 @@ public interface IPlayerAccountBook
     bool SetPassword(string username, string password);
 
     IReadOnlyList<AccountListing> List();
+
+    AccountCoupons? Coupons(string username);
+
+    bool GiveCoupons(string username, CouponKind kind, int count);
 }
 
 public sealed class DatabasePlayerAccountBook : IPlayerAccountBook
@@ -35,6 +39,10 @@ public sealed class DatabasePlayerAccountBook : IPlayerAccountBook
     public bool SetPassword(string username, string password) => DatabaseAdmin.SetAccountPassword(_database, username, password);
 
     public IReadOnlyList<AccountListing> List() => DatabaseAdmin.ListAccounts(_database);
+
+    public AccountCoupons? Coupons(string username) => DatabaseAdmin.AccountCoupons(_database, username);
+
+    public bool GiveCoupons(string username, CouponKind kind, int count) => DatabaseAdmin.GiveAccountCoupons(_database, username, kind, count);
 }
 
 public static class GmPlayerAccounts
@@ -42,8 +50,10 @@ public static class GmPlayerAccounts
     public const string AddName = "account-add";
     public const string PasswordName = "account-password";
     public const string ListName = "account-list";
+    public const string CouponsName = "account-coupons";
+    public const string GiveCouponsName = "account-give-coupons";
 
-    public static IReadOnlyList<string> Names { get; } = [AddName, PasswordName, ListName];
+    public static IReadOnlyList<string> Names { get; } = [AddName, PasswordName, ListName, CouponsName, GiveCouponsName];
 
     public static string? NameProblem(string username)
     {
@@ -113,6 +123,43 @@ public static class GmPlayerAccounts
         lines.AddRange(accounts.Select(Describe));
         return new GmOutcome(GmOutcome.Done, lines);
     }
+
+    public static GmOutcome Coupons(IPlayerAccountBook book, string username)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var name = username.Trim();
+        if (NameProblem(name) is { } problem)
+        {
+            return Refuse(problem);
+        }
+
+        return book.Coupons(name) is { } coupons
+            ? new GmOutcome(GmOutcome.Done, [Loc.F(HostStr.HostGmPlayerAccountsCouponsLeft, name, coupons.TimeCapsule, coupons.Slot)])
+            : Refuse(Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, name));
+    }
+
+    public static GmOutcome GiveCoupons(IPlayerAccountBook book, string username, CouponKind kind, int count)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var name = username.Trim();
+        if (NameProblem(name) is { } problem)
+        {
+            return Refuse(problem);
+        }
+
+        if (!CouponRules.IsCount(count))
+        {
+            return Refuse(Loc.F(HostStr.HostGmPlayerAccountsNotACouponCount, CouponRules.MaxGrant));
+        }
+
+        return book.GiveCoupons(name, kind, count)
+            ? new GmOutcome(GmOutcome.Done, [Loc.F(HostStr.HostGmPlayerAccountsGaveCoupons, name, count, KindName(kind))])
+            : Refuse(Loc.F(HostStr.HostPlayAccountThereIsNoAccountNamed, name));
+    }
+
+    public static string KindName(CouponKind kind) => kind == CouponKind.Slot
+        ? Loc.T(HostStr.HostGmPlayerAccountsSlotCoupons)
+        : Loc.T(HostStr.HostGmPlayerAccountsTimeCapsuleCoupons);
 
     public static string Describe(AccountListing account)
     {

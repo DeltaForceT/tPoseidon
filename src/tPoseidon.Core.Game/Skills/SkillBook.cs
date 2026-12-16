@@ -33,13 +33,34 @@ public sealed class SkillDefinition
     public SkillDefinition(
         SkillParam2Entry row,
         IReadOnlyList<SkillTableRow> conditionRows,
-        IReadOnlyList<SkillTableRow> actionRows)
+        IReadOnlyList<SkillTableRow> actionRows,
+        IReadOnlyDictionary<int, SkillFormula>? formulas = null)
     {
         ArgumentNullException.ThrowIfNull(row);
         Row = row;
         var entries = Math.Max(Math.Max(0, row.MaxSkillLevel), Math.Max(HighestRowLevel(conditionRows), HighestRowLevel(actionRows))) + 1;
         _conditions = PerLevel(conditionRows, entries);
         _actions = PerLevel(actionRows, entries);
+        if (formulas is { Count: > 0 })
+        {
+            Attach(formulas, row.EsaTable);
+        }
+    }
+
+    public bool HasFormulas { get; private set; }
+
+    private void Attach(IReadOnlyDictionary<int, SkillFormula> formulas, string table)
+    {
+        foreach (var (level, formula) in formulas)
+        {
+            if (level < LowestLevel || level >= _actions.Length)
+            {
+                continue;
+            }
+
+            _actions[level] = (_actions[level] ?? new SkillTableRow { Table = table, Level = level, Columns = new Dictionary<string, string>() }) with { Formula = formula };
+            HasFormulas = true;
+        }
     }
 
     public SkillParam2Entry Row { get; }
@@ -89,7 +110,8 @@ public sealed class SkillBook
     public SkillBook(
         IEnumerable<SkillParam2Entry> skills,
         IEnumerable<SkillTableRow> conditionRows,
-        IEnumerable<SkillTableRow> actionRows)
+        IEnumerable<SkillTableRow> actionRows,
+        SkillFormulaSet? formulas = null)
     {
         ArgumentNullException.ThrowIfNull(skills);
         var conditionsByTable = ByTable(conditionRows);
@@ -99,7 +121,8 @@ public sealed class SkillBook
             _byId[skill.Id] = new SkillDefinition(
                 skill,
                 conditionsByTable.TryGetValue(skill.EsaiiTable, out var conditions) ? conditions : Array.Empty<SkillTableRow>(),
-                actionsByTable.TryGetValue(skill.EsaTable, out var actions) ? actions : Array.Empty<SkillTableRow>());
+                actionsByTable.TryGetValue(skill.EsaTable, out var actions) ? actions : Array.Empty<SkillTableRow>(),
+                formulas?.LevelsOf(skill.Id));
         }
     }
 

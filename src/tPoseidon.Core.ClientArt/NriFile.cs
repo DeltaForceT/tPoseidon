@@ -148,6 +148,16 @@ public sealed class NriFile
         return _data.AsSpan(start + SubImageHeaderSize, size).ToArray();
     }
 
+    public int BundleCount => _animationCount == 0 ? ImageCount : _animationCount;
+
+    public bool DrawsBundle(int bundle)
+    {
+        if (bundle < 0 || bundle >= BundleCount) return false;
+        return _animationCount == 0 || ReadFrames(ReadAnimationStarts()[bundle].Start, 1) is [{ } first, ..] && first.Layers.Any(OnCanvas);
+    }
+
+    private static bool OnCanvas(NriLayer layer) => Math.Abs((long)layer.X) <= MaxSide && Math.Abs((long)layer.Y) <= MaxSide;
+
     public ClientPicture ReadBundle(int bundle)
     {
         if (bundle < 0)
@@ -206,7 +216,12 @@ public sealed class NriFile
             throw new InvalidDataException("The animation frame holds 0 layers.");
         }
 
-        var layers = frame.Layers.Select(layer => (Picture: ReadImage(layer.Image), Layer: layer)).ToList();
+        var layers = frame.Layers.Where(OnCanvas).Select(layer => (Picture: ReadImage(layer.Image), Layer: layer)).ToList();
+        if (layers.Count == 0)
+        {
+            throw new InvalidDataException("The animation frame holds no layer on the canvas.");
+        }
+
         var left = layers.Min(item => item.Layer.X);
         var top = layers.Min(item => item.Layer.Y);
         var width = layers.Max(item => item.Layer.X + item.Picture.Width) - left;

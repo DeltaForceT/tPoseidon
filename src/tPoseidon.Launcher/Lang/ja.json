@@ -182,5 +182,8 @@
   "LauncherUpdateSourceTheServerSWebPort": "サーバーのウェブポートが閉じています ({0} が接続を拒否しました)。",
   "LauncherUpdateSourceTheServerAtCouldNot": "{0} のサーバーに接続できませんでした: {1}",
   "LauncherUpdateSourceIsLimitingYourRequests": "{0} がリクエストを制限しています。",
-  "LauncherUpdateSourceTheServerRefused": "サーバーが {0} を拒否しました ({1})。"
+  "LauncherUpdateSourceTheServerRefused": "サーバーが {0} を拒否しました ({1})。",
+  "LauncherNoticeWindowContinue": "続行",
+  "LauncherNoticeWindowQuit": "終了",
+  "LauncherLauncherWindowClientNotOriginal": "変更されていない KR 2014.01.28 クライアントではありません。ランチャーは元のゲームファイルで動作します。問題がある場合は、クライアントの新しいコピーを使ってください。"
 }

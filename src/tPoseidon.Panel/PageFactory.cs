@@ -7,20 +7,72 @@ public sealed class LifecycleHost : ContentControl, IPageLifecycle
 {
     private readonly Func<Task> _shown;
     private readonly Action? _returned;
+    private readonly Control _inner;
+    private readonly LoadTracker? _status;
+    private readonly LoadOverlay? _overlay;
+    private readonly Func<string>? _failure;
 
-    public LifecycleHost(Control content, Func<Task> shown, Action? returned = null)
+    public LifecycleHost(Control content, Func<Task> shown, Action? returned = null, Func<string>? loading = null, Func<string>? failure = null)
     {
         _shown = shown ?? throw new ArgumentNullException(nameof(shown));
         _returned = returned;
-        Content = content ?? throw new ArgumentNullException(nameof(content));
+        _failure = failure;
+        _inner = content ?? throw new ArgumentNullException(nameof(content));
         HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+        if (loading is null)
+        {
+            Content = content;
+            return;
+        }
+
+        _status = new LoadTracker(loading, RunAsync);
+        _overlay = new LoadOverlay { UseGrace = true };
+        var grid = new Grid();
+        grid.Children.Add(content);
+        grid.Children.Add(_overlay);
+        _overlay.Guard(content);
+        _overlay.Bind(_status);
+        Content = grid;
     }
 
-    public Control Inner => (Control)Content!;
+    public Control Inner => _inner;
 
-    public Task ShownAsync() => _shown();
+    public LoadOverlay? Overlay => _overlay;
+
+    public ILoadStatus? Status => _status;
+
+    public async Task ShownAsync()
+    {
+        if (_status is null)
+        {
+            await _shown().ConfigureAwait(true);
+            return;
+        }
+
+        _status.Begin();
+        await RunAsync().ConfigureAwait(true);
+    }
 
     public void Returned() => _returned?.Invoke();
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await _shown().ConfigureAwait(true);
+            if (_failure?.Invoke() is { Length: > 0 } problem)
+            {
+                _status!.Fail(problem);
+                return;
+            }
+
+            _status!.Succeed();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _status!.Fail(ex.Message);
+        }
+    }
 }
 
 internal sealed class PageFactory
@@ -56,26 +108,14 @@ internal sealed class PageFactory
             (PanelGroup.Gm, PanelPages.GmBlocks) => GmBlocksPage.Build(Kit),
             (PanelGroup.Gm, PanelPages.GmGuilds) => GmGuildsPage.Build(Kit),
             (PanelGroup.Gm, PanelPages.GmAnnouncements) => GmWorldPage.BuildAnnouncements(Kit),
-            (PanelGroup.Tools, PanelPages.ToolsShops) => Wrap(new ShopsSellersPage(Shops.Sellers), () =>
-            {
-                Shops.Sellers.EnsureLoaded();
-                Shops.Sellers.CatchUp();
-                return Task.CompletedTask;
-            }, () => Shops.Sellers.CatchUp()),
-            (PanelGroup.Tools, PanelPages.ToolsMyShop) => Wrap(new MyShopPage(Shops.MyShop, () => Shops.Sellers.ArtLibrary), () =>
-            {
-                Shops.Sellers.EnsureLoaded();
-                Shops.MyShop.Refresh();
-                Shops.MyShop.ArtChanged();
-                return Task.CompletedTask;
-            }),
             (PanelGroup.Gm, PanelPages.GmSpawns) => GmSpawnPage.Build(Kit),
             (PanelGroup.Gm, PanelPages.GmEvents) => GmWorldPage.BuildEvents(Kit, new ServerOptionsPanel(Host, ServerOptionsPart.JumpUp)),
             (PanelGroup.Gm, PanelPages.GmMap) => GmWorldPage.BuildMap(Kit),
             (PanelGroup.Gm, PanelPages.GmMine) => GmAccountsPage.BuildMine(Kit),
             (PanelGroup.Tools, PanelPages.ToolsContent) => ContentPacks(),
             (PanelGroup.Tools, PanelPages.ToolsFashion) => Fashion(),
-            (PanelGroup.Tools, PanelPages.ToolsDrops) => Drops(),
+            (PanelGroup.Tools, PanelPages.ToolsGameData) => GameData(),
+            (PanelGroup.Tools, PanelPages.ToolsTranslation) => Translation(),
             (PanelGroup.Tools, PanelPages.ToolsEvents) => Events(),
             (PanelGroup.Launcher, PanelPages.LauncherBuild) => new LauncherBuildPage(_tools),
             (PanelGroup.Launcher, PanelPages.LauncherShare) => new ServerFilePage(Host.Settings!),
@@ -113,7 +153,7 @@ internal sealed class PageFactory
 
             var backend = new ShopsBackend(Host.Paths, () => Host.Settings);
             var apply = new PanelShopsApply(Host);
-            var sellers = new ShopsModel(backend.LoadSource, backend.OverridesPath, apply, backend.ClientFolderPath);
+            var sellers = new ShopsModel(backend.LoadSource, backend.OverridesPath, apply, backend.ClientFolderPath) { CatalogStamp = backend.CatalogStamp };
             var myShop = new MyShopModel(backend.OpenStore, backend.PublishTarget, apply.Log, backend.LayoutPath, () => ClientGoodsCategories.Load(backend.ClientFolderPath), () => sellers.Art);
             _window.Own(backend);
             _shops = (sellers, myShop);
@@ -127,7 +167,7 @@ internal sealed class PageFactory
         _window.Own(backend);
         var model = backend.CreateModel();
         model.Refresh();
-        return Wrap(new ContentPacksPage(model), model.LoadBaseAsync, model.CatchUp);
+        return Wrap(new ContentPacksPage(model), model.LoadBaseAsync, model.CatchUp, Str.LoadGatePacks);
     }
 
     private LifecycleHost Fashion()
@@ -135,19 +175,20 @@ internal sealed class PageFactory
         var backend = new FashionBackend(Host);
         _window.Own(backend);
         var model = new FashionModel(backend);
-        return Wrap(new FashionPage(model, _window), model.LoadAsync);
-    }
-
-    private LifecycleHost Drops()
-    {
-        var model = new DropsModel(new DropsBackend(Host));
-        return Wrap(new DropsPage(model), model.LoadAsync);
+        return Wrap(new FashionPage(model, _window), async () =>
+        {
+            await model.LoadAsync().ConfigureAwait(true);
+            if (FashionRequests.Take() is { } request)
+            {
+                model.ShowItem(request.Table, request.Id);
+            }
+        }, loading: Str.FashionLoading, failure: () => model.Data is null ? model.Problem : string.Empty);
     }
 
     private LifecycleHost Events()
     {
         var model = new EventsModel(new EventsBackend(Host));
-        return Wrap(new EventsPage(model, _window), model.LoadAsync);
+        return Wrap(new EventsPage(model, _window), model.LoadAsync, loading: Str.LoadGateEvents, failure: () => model.Data is null ? model.Problem : string.Empty);
     }
 
     private ChannelContext Channel => _channel ??= new ChannelContext(Host.Paths, Host.Settings!, _window.Notice);
@@ -155,7 +196,8 @@ internal sealed class PageFactory
     private static Border SetupFirst() =>
         PageParts.Card(Loc.T(Str.PageFactorySetUpTposeidonFirst), Loc.T(Str.PageFactoryThisPageWorksWithYour));
 
-    private static LifecycleHost Wrap(Control content, Func<Task> shown, Action? returned = null) => new(content, shown, returned);
+    private static LifecycleHost Wrap(Control content, Func<Task> shown, Action? returned = null, Str? loading = null, Func<string>? failure = null) =>
+        new(content, shown, returned, loading is { } text ? () => Loc.T(text) : null, failure);
 
     private LifecycleHost Rules()
     {
@@ -171,6 +213,23 @@ internal sealed class PageFactory
             rates.Reload();
             await form.ShownAsync().ConfigureAwait(true);
         });
+    }
+
+    private LifecycleHost GameData()
+    {
+        var shops = Shops;
+        var page = new GameDataPage(new GameDataModel(new GameDataBackend(Host), new ShopsParts(shops.Sellers, shops.MyShop)), (table, id) =>
+        {
+            FashionRequests.Request(table, id);
+            _tools.OpenTool(PanelPages.ToolsFashion);
+        });
+        return Wrap(page, page.ShownAsync, page.Returned);
+    }
+
+    private LifecycleHost Translation()
+    {
+        var page = new TranslationPage(new ClientLanguageModel(new ClientTranslatorBackend(Host)), new TranslationStudioModel(new StudioBackend(Host)));
+        return Wrap(page, page.ShownAsync, loading: Str.LoadGateLanguage);
     }
 
     private LifecycleHost Client()
@@ -197,13 +256,13 @@ internal sealed class PageFactory
     private LifecycleHost ChannelFiles()
     {
         var page = new ChannelFilesPage(Channel);
-        return Wrap(page, page.RefreshAsync);
+        return Wrap(page, page.RefreshAsync, loading: Str.LoadGateChannel);
     }
 
     private LifecycleHost ChannelPublish()
     {
         var page = new ChannelPublishPage(Channel);
-        return Wrap(page, page.RefreshAsync);
+        return Wrap(page, page.RefreshAsync, loading: Str.LoadGateChannel);
     }
 
     private LifecycleHost ChannelHistory()

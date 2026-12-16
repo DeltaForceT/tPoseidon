@@ -1,4 +1,5 @@
 using tPoseidon.Core.ClientArt;
+using tPoseidon.Core.Content;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Data.Postgres;
 using tPoseidon.Core.Net.Social;
@@ -34,6 +35,8 @@ public sealed class GmServices
 
     public required Func<GameCatalog> Catalog { get; init; }
 
+    public Func<string>? CatalogStamp { get; init; }
+
     public ClientArtLibrary? Art { get; init; }
 
     public string? SetupProblem { get; init; }
@@ -66,6 +69,7 @@ public sealed class GmServices
             Membership = new DatabaseMembershipBook(settings.Database),
             Players = new DatabasePlayerAccountBook(settings.Database),
             Catalog = () => GameCatalog.For(settings),
+            CatalogStamp = () => CatalogHub.Stamp(ServerClientData.LibConfigOrClient(settings), paths.ServerData),
             Art = ClientArt.For(settings.ClientFolder),
         };
     }
@@ -93,6 +97,7 @@ public sealed class GmModel : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly List<GmEntry> _history = [];
     private readonly HashSet<string> _wired = new(StringComparer.Ordinal);
+    private readonly CatalogFollower _follower = new();
     private Task<GameCatalog>? _catalog;
     private GmLogin? _login;
     private int _running;
@@ -138,7 +143,17 @@ public sealed class GmModel : IDisposable
         }
     }
 
-    public Task<GameCatalog> CatalogAsync() => _catalog ??= Task.Run(_services.Catalog);
+    public Task<GameCatalog> CatalogAsync()
+    {
+        var stamp = _services.CatalogStamp?.Invoke() ?? string.Empty;
+        if (_catalog is null || !_follower.IsCurrent(stamp))
+        {
+            _follower.Accept(stamp);
+            _catalog = Task.Run(_services.Catalog);
+        }
+
+        return _catalog;
+    }
 
     public async Task ConnectAsync(string character, string password)
     {

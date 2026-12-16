@@ -61,6 +61,7 @@ public sealed class QuestEditor
             var path = _store.Save(_draft);
             _savedJson = QuestJson.Write(_draft);
             IsNew = false;
+            tPoseidon.Core.Content.CatalogHub.Notify(tPoseidon.Core.Content.CatalogSources.QuestEditor);
             _saved?.Invoke();
             Changed?.Invoke();
             return new QuestSaveOutcome(path, _issues, null);

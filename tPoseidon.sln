@@ -79,6 +79,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "tPoseidon.Core.Content", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "tPoseidon.Localization", "src\tPoseidon.Localization\tPoseidon.Localization.csproj", "{152A0B52-1720-4C21-969A-53B9304B67A1}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "tPoseidon.Core.Translator", "src\tPoseidon.Core.Translator\tPoseidon.Core.Translator.csproj", "{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -228,6 +230,10 @@ Global
 		{152A0B52-1720-4C21-969A-53B9304B67A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{152A0B52-1720-4C21-969A-53B9304B67A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{152A0B52-1720-4C21-969A-53B9304B67A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{CB51C68D-0662-463C-83E6-95AB25D23E80} = {9934AA63-552F-4D0A-A5C1-A2A70337B6DE}
@@ -267,5 +273,6 @@ Global
 		{50C518DF-1EBF-4B5F-86F9-D1A11302D6D7} = {9934AA63-552F-4D0A-A5C1-A2A70337B6DE}
 		{77F601F6-1027-467A-9055-5757F594953B} = {9934AA63-552F-4D0A-A5C1-A2A70337B6DE}
 		{152A0B52-1720-4C21-969A-53B9304B67A1} = {9934AA63-552F-4D0A-A5C1-A2A70337B6DE}
+		{C8E2C13C-A4C6-4148-BECD-E9DCCB62DB5A} = {9934AA63-552F-4D0A-A5C1-A2A70337B6DE}
 	EndGlobalSection
 EndGlobal

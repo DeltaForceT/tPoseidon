@@ -22,9 +22,11 @@ public sealed class HostSettings
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     private const int AutomaticServiceFormatVersion = 2;
+
+    private const int ClientLanguageFormatVersion = 3;
 
     public int FormatVersion { get; set; } = CurrentFormatVersion;
 
@@ -141,6 +143,11 @@ public sealed class HostSettings
             Launch.ServiceName = Hosting.ClientFolder.AutomaticService;
         }
 
+        if (FormatVersion < ClientLanguageFormatVersion && Launch.ClientLanguage.Length == 0)
+        {
+            Launch.ClientLanguage = Hosting.ClientFolder.LanguageOfService(ClientFolder, Launch.ServiceName)?.Id ?? "";
+        }
+
         if (FormatVersion < CurrentFormatVersion)
         {
             FormatVersion = CurrentFormatVersion;
@@ -208,6 +215,11 @@ public sealed class PortSettings
 public sealed class ClientLaunchSettings
 {
     public string ServiceName { get; set; } = ClientFolder.AutomaticService;
+
+    public string ClientLanguage { get; set; } = "";
+
+    [JsonIgnore]
+    public string EffectiveService => Core.Common.ClientLanguage.Find(ClientLanguage)?.ServiceWord ?? ServiceName;
 
     public string Account { get; set; } = "";
 

@@ -5,7 +5,7 @@ The panel has one main window that runs the server. **GM**, **Launcher**, **Secu
 ## Main window
 
 - **Start all, Stop all, Restart all**, and one row per service with its own start, stop, restart and log button.
-- **Play** starts the game client. The arrow beside it holds the account Play signs in with, the client language and the game window (800 x 600, 1024 x 768, full screen).
+- **Play** starts the game client. The arrow beside it holds the account Play signs in with, the client language (it opens Tools > Translation studio) and the game window (800 x 600, 1024 x 768, full screen).
 - **GM, Launcher, Security, Settings, Help** open the group windows below, and **Tools** opens its menu.
 - The strip under the list shows the recent activity with **Logs** (Ctrl+L), **Back up** and **Data folder**.
 - The status bar shows how many servers run, the **GM link** (click it to connect a GM or disconnect), CPU and memory.
@@ -15,7 +15,7 @@ The panel has one main window that runs the server. **GM**, **Launcher**, **Secu
 | Window | Pages |
 |---|---|
 | GM | Players, Blocks and penalties, Guilds, Spawns, Events (EXP events, ability events, OX quiz, Jump Up), Announcements, Map tools, My GM |
-| Tools (a menu, each in its own window) | Map editor, Shops, My Shop, Fashion, Drops, Events, Content packs |
+| Tools (a menu, each in its own window) | Map editor, Game data editor (with Shops and My Shop), Translation studio (client language and wording), Fashion, Drops, Events, Content packs |
 | Launcher | Build a launcher, Share server file, News, Banner, Maintenance, Client files, Publish, History |
 | Security | Connection guard, Player accounts, GM accounts |
 | Settings | Rules, Network, Game client, tPoseidon updates, Panel and language, Maintenance |
@@ -50,7 +50,7 @@ Everything that only first-time setup could change is here:
 
 - **Rules**: the EXP, TM, Galder and item drop rates (players get a change right away), guild coins per win, character slots per account, item shop cash, and the bank limit.
 - **Network**: the database connection (host, port, name, login, password; **Test connection** runs when you save), the ports of every server, and who will play with the public address. Stop the servers before saving a change here.
-- **Game client**: the client folder with the scan, the Play account, the client language and the game window.
+- **Game client**: the client folder with the scan, the Play account and the game window.
 - **tPoseidon updates**: how and when to update, the channel, the countdown minutes, and whether the countdown notice is sent as the GM connected in the status bar.
 - **Panel and language**: the language of the panel, the bubble, reduced animations, the notes after an update, and the startup intro.
 - **Maintenance**: back up now, open the data folder, put the original game data back into your client, run the first-time setup again.
@@ -69,18 +69,22 @@ The tP icon turns upside down, spins up like a drill and bores out of sight. The
 
 Tools > Content packs lists the content packs of the server, checks them, and lets you make and edit a pack without writing JSON: a wizard for the id and the id ranges (with the free-id finder), tables, a row editor with column help, a live check, Apply to test server, Publish, Switch off and a guarded Remove. See `docs/tools/content-packs.md`.
 
+## Translation studio
+
+Tools > Translation studio has a section list on the left. **Client language** is the first section: pick English, Brazilian Portuguese, Japanese or Simplified Chinese (or Korean), press **Apply** to translate your client, or **Restore original**; it shows how much is translated and warns when the client is not an unmodified KR 2014 client. The other sections are **Windows** (the client's windows drawn with your text), **Lines** (search and edit every line) and **Test and share** (write your wording into the client, export or import your lines). The arrow beside **Play** opens it at **Client language**.
+
 ## Fashion
 
 Tools > Fashion is a dressing room: put the game's clothes on a character, recolour them or draw your own, save them as new items and choose where players get them. See `docs/tools/fashion.md`.
 
 ## Drops
 
-Tools > Drops decides what monsters drop and what drilling finds. Pick a map, then a monster or **Drilling**, and the list shows every item with its chance for one kill or one find. Green rows are yours.
+The old Tools > Drops page is gone. What it did now lives where the thing it changes lives, and everything you saved with the old page is still there (same file, `zone_drops.json`).
 
-- Search for an item, set the chance and the count, and press **Add**. A drop can have a first and a last date, and it can count on every map instead of only this one.
-- **Change** or **Turn off** an original drop. **Put the original back** undoes it.
-- **Everything you changed** lists your changes on all maps together.
-- The running servers use a change right away.
+- Tools > Game data editor > Monsters has a card **What it drops on your server** for the monster you picked, also for a monster you cloned. The list shows every item with its chance for one kill, as it follows the drop number you set in Rewards, before you even save. Search for an item, set the chance and the count, and press **Add**. A drop can have a first and a last date, and it can count on every map or on one map you choose. **Change** or **Turn off** an original drop; **Put the original back** undoes it. In the Items section, the where-used list of an item opens the monster that drops it, right on this card.
+- Tools > Map editor has a **Drops** button. It opens the drops of the map you have open: what drilling finds there, and the drops that reach every monster on that map. It follows the map you open next.
+- These changes are saved at once in the drop file of your server and the running servers use them right away. They are not part of the Save of the Game data editor.
+- Drops that belong only to an event are still edited in Tools > Events.
 
 ## Events
 

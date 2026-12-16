@@ -50,13 +50,30 @@ public sealed record EventBoost(double Exp, double Tm, double Galder, double Dro
 
     public static EventBoost None { get; } = new(1, 1, 1, 1);
 
+    public double Compound { get; init; } = 1;
+
+    public double Maturing { get; init; } = 1;
+
+    public double Refine { get; init; } = 1;
+
+    public double Spot { get; init; } = 1;
+
     [JsonIgnore]
-    public bool IsValid => Fits(Exp) && Fits(Tm) && Fits(Galder) && Fits(Drop);
+    public bool IsValid => Fits(Exp) && Fits(Tm) && Fits(Galder) && Fits(Drop) && Fits(Compound) && Fits(Maturing) && Fits(Refine) && Fits(Spot);
+
+    [JsonIgnore]
+    public bool ChangesChances => Compound != 1 || Maturing != 1 || Refine != 1 || Spot != 1;
 
     public EventBoost And(EventBoost other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return new EventBoost(Exp * other.Exp, Tm * other.Tm, Galder * other.Galder, Drop * other.Drop);
+        return new EventBoost(Exp * other.Exp, Tm * other.Tm, Galder * other.Galder, Drop * other.Drop)
+        {
+            Compound = Compound * other.Compound,
+            Maturing = Maturing * other.Maturing,
+            Refine = Refine * other.Refine,
+            Spot = Spot * other.Spot,
+        };
     }
 
     private static bool Fits(double value) => double.IsFinite(value) && value is >= 0 and <= Most;
@@ -64,6 +81,7 @@ public sealed record EventBoost(double Exp, double Tm, double Galder, double Dro
 
 public sealed record ServerEvent
 {
+    public const string RatesKind = "rates";
     public const int MaxName = 60;
     public const int MaxMessage = 120;
 
@@ -109,12 +127,37 @@ public sealed record ServerEvent
         && Looks.All(look => look is { Map: > 0, File.Length: > 0 })
         && Guests.All(guest => guest is { Map: > 0 });
 
+    [JsonIgnore]
+    public bool IsRateEvent => Kind == RatesKind;
+
     public bool IsRunning(DateTime now) => Switch switch
     {
         EventSwitch.On => true,
         EventSwitch.ByDate => Window(now) is { } window && now >= window.From && now < window.Until,
         _ => false,
     };
+
+    public IReadOnlyList<(DateTime From, DateTime Until)> Occurrences(DateTime rangeFrom, DateTime rangeUntil)
+    {
+        if (From is null && Until is null || rangeUntil <= rangeFrom) return [];
+        if (From is not { } from || Until is not { } until)
+        {
+            var open = (From ?? DateTime.MinValue, Until ?? DateTime.MaxValue);
+            return EveryYear || open.Item2 <= rangeFrom || open.Item1 >= rangeUntil ? [] : [open];
+        }
+
+        if (until <= from) return [];
+        if (!EveryYear) return until > rangeFrom && from < rangeUntil ? [(from, until)] : [];
+        var found = new List<(DateTime From, DateTime Until)>();
+        for (var years = rangeFrom.Year - until.Year - 1; years <= rangeUntil.Year - from.Year + 1; years++)
+        {
+            var start = from.AddYears(years);
+            var end = until.AddYears(years);
+            if (end > rangeFrom && start < rangeUntil) found.Add((start, end));
+        }
+
+        return found;
+    }
 
     public (DateTime From, DateTime Until)? Window(DateTime now)
     {

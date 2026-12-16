@@ -182,5 +182,8 @@
   "LauncherUpdateSourceTheServerSWebPort": "服务器的网页端口已关闭（{0} 拒绝了连接）。",
   "LauncherUpdateSourceTheServerAtCouldNot": "无法连接到 {0} 处的服务器：{1}",
   "LauncherUpdateSourceIsLimitingYourRequests": "{0} 正在限制你的请求。",
-  "LauncherUpdateSourceTheServerRefused": "服务器拒绝了 {0}（{1}）。"
+  "LauncherUpdateSourceTheServerRefused": "服务器拒绝了 {0}（{1}）。",
+  "LauncherNoticeWindowContinue": "继续",
+  "LauncherNoticeWindowQuit": "退出",
+  "LauncherLauncherWindowClientNotOriginal": "这不是未经修改的 KR 2014.01.28 客户端。启动器需要原始游戏文件;如果出现问题,请改用客户端的全新副本。"
 }

@@ -208,7 +208,7 @@ How to report a problem: see [how-to-report-a-bug.md](how-to-report-a-bug.md).
 |---|---|---|
 | NPC shops | Works | |
 | Player shops, shop signs, search and buy | Built | |
-| My Shop: opening it and listing goods | Works | Goods come from the host's Shops window. |
+| My Shop: opening it and listing goods | Works | Goods come from the My Shop section of the game data editor. |
 | My Shop: buying a goods row | Works | The item lands in the cash box and from there in the bag. |
 | Price board and the find-shop helper | Built | |
 | Purchase events, coupons, Drill Egg gacha | Missing or partial | Not included. The web shop catalogue starts empty. |
@@ -253,7 +253,7 @@ How to report a problem: see [how-to-report-a-bug.md](how-to-report-a-bug.md).
 | Control panel, with updating from signed releases | Built | Updates download only the files that changed. |
 | Panel and tools in English, Korean, Chinese, Japanese and Portuguese | Built | Machine translated. If a text is wrong, tell me and I will fix it. |
 | Client folder scan, launcher, Play with game window choice | Built | |
-| Shops window for NPC shops and My Shop goods | Built | |
+| Shops and My Shop sections of the game data editor for NPC shops and My Shop goods | Built | |
 | Server rates (EXP, TM, Galder, item drops) | Built | Settings, Rules. Also in `data/server_rates.json`, section `Global`. `1` is the original. |
 | Drops editor (monsters and drilling) | Built | |
 | Fashion: recoloured and drawn clothes | Built | Proven in the real client. Body clothes can only be recoloured. |

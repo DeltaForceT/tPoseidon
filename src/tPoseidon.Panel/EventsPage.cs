@@ -37,6 +37,15 @@ public sealed class EventsPage : StackPanel
     private readonly TextBox _tm = GmKit.Box(string.Empty, 60, "1");
     private readonly TextBox _galder = GmKit.Box(string.Empty, 60, "1");
     private readonly TextBox _drop = GmKit.Box(string.Empty, 60, "1");
+    private readonly TextBox _compound = GmKit.Box(string.Empty, 60, "1");
+    private readonly TextBox _maturing = GmKit.Box(string.Empty, 60, "1");
+    private readonly TextBox _refine = GmKit.Box(string.Empty, 60, "1");
+    private readonly TextBox _spot = GmKit.Box(string.Empty, 60, "1");
+    private readonly TextBlock _active = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly Button _showList = GmKit.Plain(Loc.T(Str.EventsViewList), primary: true);
+    private readonly Button _showPlanner = GmKit.Plain(Loc.T(Str.EventsViewPlanner));
+    private readonly Button _addRates = Wide(Loc.T(Str.EventsRatesKind));
+    private readonly EventPlannerView _planner;
     private readonly TextBox _startMessage = GmKit.Lines(string.Empty, 44);
     private readonly TextBox _endMessage = GmKit.Lines(string.Empty, 44);
     private readonly TextBox _remind = GmKit.Box(string.Empty, 60, "0");
@@ -67,16 +76,20 @@ public sealed class EventsPage : StackPanel
         _model = model ?? throw new ArgumentNullException(nameof(model));
         _owner = owner;
         Spacing = 10;
+        _planner = new EventPlannerView(_model);
         Children.Add(_note);
+        Children.Add(GmKit.Line(_showList, _showPlanner));
+        Children.Add(_active);
         ListSection = GmKit.Section(Loc.T(Str.EventsYours), null, _events);
-        AddSection = GmKit.Section(Loc.T(Str.EventsAdd), Loc.T(Str.EventsAddNote), _ready, _own);
+        AddSection = GmKit.Section(Loc.T(Str.EventsAdd), Loc.T(Str.EventsAddNote), _ready, _addRates, GmKit.Hint(Loc.T(Str.EventsRatesAddNote)), _own);
         _body.Children.Add(new StackPanel { Spacing = 10, Children = { ListSection, AddSection } });
         HeadSection = GmKit.Section(Loc.T(Str.EventsThis), null, GmKit.Line(GmKit.Field(Loc.T(Str.EventsName), _name), Save()), _state, GmKit.Line(_start, _stop, _byDate, _remove), _status);
         _state.Margin = new Thickness(0, 0, 0, 6);
         _everyYear.Margin = new Thickness(0, 0, 0, 6);
         Tabs = new GmTabs(
             null,
-            new GmTab(Loc.T(Str.EventsTabTime), GmKit.Hint(Loc.T(Str.EventsTimeNote)), GmKit.Line(GmKit.Field(Loc.T(Str.EventsFrom), _from), GmKit.Field(Loc.T(Str.EventsUntil), _until)), _everyYear, Title(Str.EventsBonuses), GmKit.Hint(Loc.T(Str.EventsBonusesNote)), GmKit.Line(GmKit.Field(Loc.T(Str.RatesExp), _exp), GmKit.Field(Loc.T(Str.RatesTm), _tm), GmKit.Field(Loc.T(Str.RatesGalder), _galder), GmKit.Field(Loc.T(Str.RatesDrop), _drop)), GmKit.Line(Save())),
+            new GmTab(Loc.T(Str.EventsTabTime), GmKit.Hint(Loc.T(Str.EventsTimeNote)), GmKit.Line(GmKit.Field(Loc.T(Str.EventsFrom), _from), GmKit.Field(Loc.T(Str.EventsUntil), _until)), _everyYear, GmKit.Line(Save())),
+            new GmTab(Loc.T(Str.EventsTabRates), GmKit.Hint(Loc.T(Str.EventsOverlapNote)), Title(Str.EventsBonuses), GmKit.Hint(Loc.T(Str.EventsBonusesNote)), GmKit.Line(GmKit.Field(Loc.T(Str.RatesExp), _exp), GmKit.Field(Loc.T(Str.RatesTm), _tm), GmKit.Field(Loc.T(Str.RatesGalder), _galder), GmKit.Field(Loc.T(Str.RatesDrop), _drop)), Title(Str.EventsChancesTitle), GmKit.Hint(Loc.T(Str.EventsChancesNote)), GmKit.Line(GmKit.Field(Loc.T(Str.EventsRateCompound), _compound), GmKit.Field(Loc.T(Str.EventsRateMaturing), _maturing), GmKit.Field(Loc.T(Str.EventsRateRefine), _refine), GmKit.Field(Loc.T(Str.EventsRateSpot), _spot)), GmKit.Line(Save())),
             new GmTab(Loc.T(Str.EventsTabMessages), GmKit.Hint(Loc.T(Str.EventsMessagesNote)), Title(Str.EventsStartMessage), _startMessage, GmKit.Line(GmKit.Field(Loc.T(Str.EventsRemind), _remind)), Title(Str.EventsEndMessage), _endMessage, GmKit.Line(Save())),
             new GmTab(Loc.T(Str.EventsTabPeople), GmKit.Hint(Loc.T(Str.EventsPeopleNote)), _people, Title(Str.EventsGuestTitle), GmKit.Hint(Loc.T(Str.EventsGuestNote)), GmKit.Line(GmKit.Field(Loc.T(Str.EventsMap), _guestMap), GmKit.Field(Loc.T(Str.EventsNpc), _standers), _addGuest)),
             new GmTab(Loc.T(Str.DropsMonsters), GmKit.Hint(Loc.T(Str.EventsMonstersNote)), _monsters, GmKit.Line(GmKit.Field(Loc.T(Str.EventsMap), _monsterMap), GmKit.Field(Loc.T(Str.EventsMonster), _monsterKind), GmKit.Field(Loc.T(Str.DropsCount), _monsterCount), _addMonster)),
@@ -88,12 +101,25 @@ public sealed class EventsPage : StackPanel
         Grid.SetColumn(_right, 2);
         _body.Children.Add(_right);
         Children.Add(_body);
+        Children.Add(_planner);
         Wire();
         _model.Changed += Refresh;
         Refresh();
     }
 
     public EventsModel Model => _model;
+
+    public EventPlannerView Planner => _planner;
+
+    public Button ListButton => _showList;
+
+    public Button PlannerButton => _showPlanner;
+
+    public Button AddRatesButton => _addRates;
+
+    public TextBlock Active => _active;
+
+    public TextBox CompoundBox => _compound;
 
     public Border ListSection { get; }
 
@@ -141,11 +167,19 @@ public sealed class EventsPage : StackPanel
             var ready = _model.Data is not null && _model.Problem.Length == 0;
             _note.IsVisible = !ready;
             _note.Text = _model.Problem.Length > 0 ? _model.Problem : Loc.T(Str.DropsLoading);
-            _body.IsVisible = ready;
-            if (!ready) return;
+            _body.IsVisible = ready && !_model.PlannerOpen;
+            _planner.IsVisible = ready && _model.PlannerOpen;
+            _showList.IsVisible = _showPlanner.IsVisible = _active.IsVisible = ready;
+            _showList.IsEnabled = _model.PlannerOpen;
+            _showPlanner.IsEnabled = !_model.PlannerOpen;
+            _active.Text = _model.ActiveRatesText();
+            _active.Foreground = _model.ActiveBoost() == EventBoost.None ? Tokens.TextSecondary : Tokens.Success;
+            if (_model.PlannerOpen) _shown = null;
+            if (!ready || _model.PlannerOpen) return;
             ShowEvents();
             _right.IsVisible = _model.Selected is not null;
             if (_model.Selected is not { } item) return;
+            ShowKind(item);
             var running = _model.IsRunning(item);
             _state.Text = _model.StateOf(item);
             _state.Foreground = running ? Tokens.Success : Tokens.TextSecondary;
@@ -169,6 +203,13 @@ public sealed class EventsPage : StackPanel
         {
             _filling = false;
         }
+    }
+
+    private void ShowKind(ServerEvent item)
+    {
+        var plain = new[] { Loc.T(Str.EventsTabPeople), Loc.T(Str.DropsMonsters), Loc.T(Str.DropsTitle), Loc.T(Str.EventsTabLooks) };
+        foreach (var title in plain) Tabs.Chip(title).IsVisible = !item.IsRateEvent;
+        if (item.IsRateEvent && plain.Contains(Tabs.Current, StringComparer.Ordinal)) Tabs.Show(Loc.T(Str.EventsTabRates));
     }
 
     private static TextBlock Text() => new() { TextWrapping = TextWrapping.Wrap, Foreground = Tokens.TextSecondary };
@@ -222,6 +263,7 @@ public sealed class EventsPage : StackPanel
                 {
                     new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
                     new TextBlock { Text = _model.StateOf(item), FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap, Foreground = _model.IsRunning(item) ? Tokens.Success : Tokens.TextMuted },
+                    new TextBlock { Text = EventsModel.RatesText(item.Boost), FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap, Foreground = Tokens.TextSecondary, IsVisible = EventsModel.RatesText(item.Boost).Length > 0 },
                 },
             };
             button.Click += (_, _) => _model.Choose(item.Id);
@@ -244,6 +286,7 @@ public sealed class EventsPage : StackPanel
         _until.Text = item.Until is { } until ? DropsModel.Text(until) : string.Empty;
         _everyYear.IsChecked = item.EveryYear;
         (_exp.Text, _tm.Text, _galder.Text, _drop.Text) = (Number(item.Boost.Exp), Number(item.Boost.Tm), Number(item.Boost.Galder), Number(item.Boost.Drop));
+        (_compound.Text, _maturing.Text, _refine.Text, _spot.Text) = (Number(item.Boost.Compound), Number(item.Boost.Maturing), Number(item.Boost.Refine), Number(item.Boost.Spot));
         (_startMessage.Text, _endMessage.Text) = (item.StartMessage, item.EndMessage);
         _remind.Text = item.RemindMinutes.ToString(CultureInfo.InvariantCulture);
         (_guestOn, _monsterOn, _monsterType) = (0, 0, 0);
@@ -380,6 +423,12 @@ public sealed class EventsPage : StackPanel
     private void Wire()
     {
         _own.Click += (_, _) => _model.AddEmpty();
+        _addRates.Click += (_, _) =>
+        {
+            if (_model.AddRates()) Tabs.Show(Loc.T(Str.EventsTabRates));
+        };
+        _showList.Click += (_, _) => _model.OpenPlanner(false);
+        _showPlanner.Click += (_, _) => _model.OpenPlanner(true);
         _start.Click += async (_, _) => await SwitchAsync(EventSwitch.On).ConfigureAwait(true);
         _stop.Click += async (_, _) => await SwitchAsync(EventSwitch.Off).ConfigureAwait(true);
         _byDate.Click += async (_, _) => await SwitchAsync(EventSwitch.ByDate).ConfigureAwait(true);
@@ -428,8 +477,8 @@ public sealed class EventsPage : StackPanel
         var name = _name.Text?.Trim() ?? string.Empty;
         if (name.Length is 0 or > ServerEvent.MaxName) return _model.Say(Loc.F(Str.EventsBadName, ServerEvent.MaxName.ToString(CultureInfo.InvariantCulture)), problem: true);
         if (!DropsPage.TryDate(_from.Text, out var from) || !DropsPage.TryDate(_until.Text, out var until) || (from is not null && until is not null && from >= until)) return _model.Say(Loc.T(Str.DropsBadDate), problem: true);
-        var boosts = new double[4];
-        foreach (var (box, at) in new[] { _exp, _tm, _galder, _drop }.Select((box, at) => (box, at)))
+        var boosts = new double[8];
+        foreach (var (box, at) in new[] { _exp, _tm, _galder, _drop, _compound, _maturing, _refine, _spot }.Select((box, at) => (box, at)))
         {
             if (!double.TryParse((box.Text ?? string.Empty).Replace(',', '.').Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out boosts[at]) || boosts[at] > EventBoost.Most) return _model.Say(Loc.F(Str.EventsBadBonus, EventBoost.Most.ToString(CultureInfo.InvariantCulture)), problem: true);
         }
@@ -437,7 +486,7 @@ public sealed class EventsPage : StackPanel
         var (opening, closing) = (Line(_startMessage), Line(_endMessage));
         if (opening.Length > ServerEvent.MaxMessage || closing.Length > ServerEvent.MaxMessage) return _model.Say(Loc.F(Str.EventsBadMessage, ServerEvent.MaxMessage.ToString(CultureInfo.InvariantCulture)), problem: true);
         if (!int.TryParse(_remind.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var remind) || remind > 1440) return _model.Say(Loc.T(Str.EventsBadRemind), problem: true);
-        return _model.Edit(old => old with { Name = name, From = from, Until = until, EveryYear = _everyYear.IsChecked == true, Boost = new EventBoost(boosts[0], boosts[1], boosts[2], boosts[3]), StartMessage = opening, EndMessage = closing, RemindMinutes = remind });
+        return _model.Edit(old => old with { Name = name, From = from, Until = until, EveryYear = _everyYear.IsChecked == true, Boost = new EventBoost(boosts[0], boosts[1], boosts[2], boosts[3]) { Compound = boosts[4], Maturing = boosts[5], Refine = boosts[6], Spot = boosts[7] }, StartMessage = opening, EndMessage = closing, RemindMinutes = remind });
     }
 
     private static string Line(TextBox box) => (box.Text ?? string.Empty).ReplaceLineEndings(" ").Trim();

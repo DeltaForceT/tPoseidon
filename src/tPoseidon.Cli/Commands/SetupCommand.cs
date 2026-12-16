@@ -112,7 +112,7 @@ internal sealed class SetupCommand
     private void ScanClient(HostSettings settings, string folder)
     {
         Console.WriteLine(Loc.T(CliStr.CliSetupCommandCheckingThatTheClientHas));
-        var context = new ClientScanContext(folder, settings.Launch.ServiceName, null, 0, libConfigCopy: () => ServerClientData.Ensure(_paths, settings));
+        var context = new ClientScanContext(folder, settings.Launch.EffectiveService, null, 0, libConfigCopy: () => ServerClientData.Ensure(_paths, settings));
         if (ServerClientData.ClientChanged(settings))
         {
             ServerClientData.Ensure(_paths, settings);

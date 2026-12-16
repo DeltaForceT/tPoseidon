@@ -112,7 +112,7 @@ public static class GmPickers
     }
 
     public static GmArt? Icon(ItemParamEntry definition) =>
-        definition.InvFileName.Length == 0 || definition.InvBundleNum < 0 ? null : GmArt.Icon(definition.InvFileName, definition.InvBundleNum);
+        definition.InventoryFile.Length == 0 || definition.InventoryBundle < 0 ? null : GmArt.Icon(definition.InventoryFile, definition.InventoryBundle);
 
     public static GmArt? CampIcon(MyCampItemEntry item) =>
         item.IconFile.Length == 0 || item.IconBundle < 0 ? null : GmArt.Icon(item.IconFile, item.IconBundle);

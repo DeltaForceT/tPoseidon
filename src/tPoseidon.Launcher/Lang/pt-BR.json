@@ -182,5 +182,8 @@
   "LauncherUpdateSourceTheServerSWebPort": "A porta web do servidor está fechada ({0} recusou a conexão).",
   "LauncherUpdateSourceTheServerAtCouldNot": "Não foi possível acessar o servidor em {0}: {1}",
   "LauncherUpdateSourceIsLimitingYourRequests": "{0} está limitando suas solicitações.",
-  "LauncherUpdateSourceTheServerRefused": "O servidor recusou {0} ({1})."
+  "LauncherUpdateSourceTheServerRefused": "O servidor recusou {0} ({1}).",
+  "LauncherNoticeWindowContinue": "Continuar",
+  "LauncherNoticeWindowQuit": "Sair",
+  "LauncherLauncherWindowClientNotOriginal": "Este não é um cliente KR 2014.01.28 sem modificações. O launcher funciona com os arquivos originais do jogo; se algo não funcionar, use uma cópia nova do cliente."
 }

@@ -26,7 +26,7 @@ public sealed class CatalogMapDataSource : IMapDataSource
     private readonly Lazy<ILookup<string, MonZoneEntry>> _zones;
     private readonly Lazy<ILookup<string, Scripts.OriginalMessage>> _messages;
 
-    public CatalogMapDataSource(string libconfigPath, string clientFolder, string mapFolder, string? contentFolder = null)
+    public CatalogMapDataSource(string libconfigPath, string clientFolder, string mapFolder, string? contentFolder = null, StoreCatalog? catalog = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(libconfigPath);
         ArgumentException.ThrowIfNullOrEmpty(clientFolder);
@@ -34,7 +34,7 @@ public sealed class CatalogMapDataSource : IMapDataSource
         _clientFolder = clientFolder;
         _mapFolder = mapFolder;
         ConfigFile = Path.GetFileName(libconfigPath);
-        _catalog = SharedCatalog.For(libconfigPath);
+        _catalog = catalog ?? SharedCatalog.For(libconfigPath);
         _sprites = new SpriteCache(file => ClientSprites.LoadStanding(_clientFolder, file));
         var characters = _catalog.Npcs.CharacterInfo
             .Select(row => new CharacterEntry(row.Id, DisplayName(row), row.FileName.Trim().Replace('\\', '/')))
@@ -60,6 +60,8 @@ public sealed class CatalogMapDataSource : IMapDataSource
     }
 
     public string ConfigFile { get; }
+
+    public StoreCatalog Catalog => _catalog;
 
     public IReadOnlyList<MapListEntry> Maps => _maps;
 

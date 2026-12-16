@@ -188,6 +188,7 @@ public sealed class MyCampShell
     public ushort StartX { get; private set; } = MyCampRules.OwnerX;
     public ushort StartY { get; private set; } = MyCampRules.OwnerY;
     public bool OwnerAway { get; set; }
+    public bool OwnerReturned { get; set; }
     public IReadOnlyCollection<ulong> Guests => _guests;
     public IReadOnlyDictionary<ulong, MyCampItemRecord> Layout => _layout;
     public MyCampTimerTracker Timers { get; } = new();

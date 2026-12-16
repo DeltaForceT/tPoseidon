@@ -124,6 +124,20 @@ public sealed class ChatServer
         return DeliverAsync($"level {level} of 0x{report.CharacterId:X}", outbox, ct);
     }
 
+    public Task KindChangedAsync(ulong characterId, byte type, byte job, CancellationToken ct)
+    {
+        var outbox = _instantRooms.KindChanged(characterId, type, job);
+        Merge(outbox, _channelRooms.KindChanged(characterId, type, job));
+        return DeliverAsync($"kind {type}/{job} of 0x{characterId:X}", outbox, ct);
+    }
+
+    public Task RenamedAsync(ulong characterId, string newName, CancellationToken ct)
+    {
+        var outbox = _instantRooms.Renamed(characterId, newName);
+        Merge(outbox, _channelRooms.Renamed(characterId, newName));
+        return DeliverAsync($"rename of 0x{characterId:X}", outbox, ct);
+    }
+
     public bool RemoveRoomOf(ulong characterId)
     {
         if (_instantRooms.RemoveByGameMaster(characterId) is not { } outbox) return false;

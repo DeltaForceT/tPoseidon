@@ -472,6 +472,39 @@ public sealed class InMemoryAccountStore : IAccountStore
         }
     }
 
+    public DateTimeOffset? BeginHandoff(uint accountId)
+    {
+        if (!_accountGameStates.TryGetValue(accountId, out var state)) return null;
+        lock (state)
+        {
+            if (state.State != 4) return null;
+            state.StateChangedAt = _clock.GetUtcNow();
+            return state.StateChangedAt;
+        }
+    }
+
+    public void CompleteHandoff(uint accountId)
+    {
+        if (!_accountGameStates.TryGetValue(accountId, out var state)) return;
+        lock (state)
+        {
+            if (state.State != 4 || state.SelectedCharacterId != 0) return;
+            state.StateChangedAt = _clock.GetUtcNow();
+        }
+    }
+
+    public bool ReleaseAbandonedHandoff(uint accountId, DateTimeOffset marker)
+    {
+        if (!_accountGameStates.TryGetValue(accountId, out var state)) return false;
+        lock (state)
+        {
+            if (state.State != 4 || state.SelectedCharacterId != 0 || state.StateChangedAt != marker) return false;
+            state.State = 0;
+            state.StateChangedAt = _clock.GetUtcNow();
+            return true;
+        }
+    }
+
     public void SetGameAccess(uint accountId, short access) => _gameAccess[accountId] = access;
 
     public void SetRunningPenalty(uint accountId, PenaltyNotice? penalty)

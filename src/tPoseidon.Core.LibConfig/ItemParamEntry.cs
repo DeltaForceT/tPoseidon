@@ -28,6 +28,10 @@ public sealed record ItemParamEntry
 
         public int InvBundleNum { get; init; }
 
+        public string InventoryFile => (InvFileName.Length == 0 ? FileName : InvFileName).Trim();
+
+        public int InventoryBundle => InvFileName.Length == 0 ? BundleNum : InvBundleNum;
+
         public string EquipFileName { get; init; } = string.Empty;
 
         public string PartFileName { get; init; } = string.Empty;

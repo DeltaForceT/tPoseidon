@@ -25,15 +25,14 @@ public static class PanelPages
     public const string GmBlocks = "blocks";
     public const string GmGuilds = "guilds";
     public const string GmAnnouncements = "announcements";
-    public const string ToolsShops = "shops";
-    public const string ToolsMyShop = "my-shop";
     public const string GmSpawns = "spawns";
     public const string GmEvents = "events";
     public const string GmMap = "map";
     public const string ToolsMapEditor = "map-editor";
     public const string ToolsContent = "content";
     public const string ToolsFashion = "fashion";
-    public const string ToolsDrops = "drops";
+    public const string ToolsGameData = "game-data";
+    public const string ToolsTranslation = "translation-studio";
     public const string ToolsEvents = "seasonal-events";
     public const string GmMine = "mine";
     public const string LauncherBuild = "build";
@@ -69,10 +68,9 @@ public static class PanelPages
         new(PanelGroup.Gm, GmMap, Str.GmWorldPagesMapTools, Str.PanelPagesToolsForTheMapYour, NeedsGm: true),
         new(PanelGroup.Gm, GmMine, Str.PanelPagesMyGm, Str.PanelPagesLogYourGmCharacterIn, NeedsGm: true),
         new(PanelGroup.Tools, ToolsMapEditor, Str.PanelPagesMapEditor, Str.PanelPagesPlaceNpcsMonstersAndPortals),
-        new(PanelGroup.Tools, ToolsShops, Str.PanelPagesShops, Str.PanelPagesEditWhatEveryNpcSeller),
-        new(PanelGroup.Tools, ToolsMyShop, Str.PanelPagesMyShop, Str.PanelPagesTheCashGoodsOfThe),
         new(PanelGroup.Tools, ToolsFashion, Str.FashionTitle, Str.FashionHint),
-        new(PanelGroup.Tools, ToolsDrops, Str.DropsTitle, Str.DropsHint),
+        new(PanelGroup.Tools, ToolsGameData, Str.GameDataTitle, Str.GameDataHint),
+        new(PanelGroup.Tools, ToolsTranslation, Str.StudioTitle, Str.StudioHint),
         new(PanelGroup.Tools, ToolsEvents, Str.EventsTitle, Str.EventsHint),
         new(PanelGroup.Tools, ToolsContent, Str.ContentPageTitle, Str.ContentPageHint),
         new(PanelGroup.Launcher, LauncherBuild, Str.PanelPagesBuildALauncher, Str.PanelPagesMakeTheProgramYourPlayers),

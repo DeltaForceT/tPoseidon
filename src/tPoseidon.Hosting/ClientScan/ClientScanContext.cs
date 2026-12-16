@@ -1,4 +1,5 @@
 using System.Xml;
+using tPoseidon.Core.Common;
 
 namespace tPoseidon.Hosting.ClientScan;
 
@@ -6,7 +7,7 @@ public sealed class ClientScanContext
 {
     private readonly Lazy<string?> _executable;
 
-    public ClientScanContext(string clientFolder, string service, string? serverAddress, int lobbyPort, Func<string, bool>? isRunning = null, Func<string>? libConfigCopy = null, int shopPort = 0, int storageWeightLimit = 0)
+    public ClientScanContext(string clientFolder, string service, string? serverAddress, int lobbyPort, Func<string, bool>? isRunning = null, Func<string>? libConfigCopy = null, int shopPort = 0, int storageWeightLimit = 0, ClientLanguage? language = null)
     {
         _libConfigCopy = libConfigCopy;
         ArgumentException.ThrowIfNullOrWhiteSpace(clientFolder);
@@ -16,6 +17,7 @@ public sealed class ClientScanContext
         LobbyPort = lobbyPort;
         ShopPort = shopPort;
         StorageWeightLimit = storageWeightLimit;
+        Language = language;
         IsRunning = isRunning ?? RunningClient.IsRunning;
         _executable = new Lazy<string?>(FindExecutable);
     }
@@ -34,6 +36,8 @@ public sealed class ClientScanContext
 
     public int StorageWeightLimit { get; }
 
+    public ClientLanguage? Language { get; }
+
     public Func<string, bool> IsRunning { get; }
 
     public string? ExecutablePath => _executable.Value;
@@ -48,13 +52,13 @@ public sealed class ClientScanContext
     {
         ArgumentNullException.ThrowIfNull(settings);
         var address = settings.Network.PublicAddress;
-        return new ClientScanContext(settings.ClientFolder, settings.Launch.ServiceName, address, settings.Ports.Lobby, shopPort: ShopPortOf(settings), storageWeightLimit: settings.StorageWeightLimit);
+        return new ClientScanContext(settings.ClientFolder, settings.Launch.EffectiveService, address, settings.Ports.Lobby, shopPort: ShopPortOf(settings), storageWeightLimit: settings.StorageWeightLimit, language: ClientLanguage.Find(settings.Launch.ClientLanguage));
     }
 
     public static ClientScanContext For(HostSettings settings, InstallPaths paths)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return new ClientScanContext(settings.ClientFolder, settings.Launch.ServiceName, settings.Network.PublicAddress, settings.Ports.Lobby, libConfigCopy: () => ServerClientData.Ensure(paths, settings), shopPort: ShopPortOf(settings), storageWeightLimit: settings.StorageWeightLimit);
+        return new ClientScanContext(settings.ClientFolder, settings.Launch.EffectiveService, settings.Network.PublicAddress, settings.Ports.Lobby, libConfigCopy: () => ServerClientData.Ensure(paths, settings), shopPort: ShopPortOf(settings), storageWeightLimit: settings.StorageWeightLimit, language: ClientLanguage.Find(settings.Launch.ClientLanguage));
     }
 
     private static int ShopPortOf(HostSettings settings) => settings.ShopEnabled ? settings.Ports.Shop : 0;
@@ -66,7 +70,7 @@ public sealed class ClientScanContext
     {
         try
         {
-            var plan = Hosting.ClientFolder.Plan(ClientFolder, Service);
+            var plan = Hosting.ClientFolder.Plan(ClientFolder, Service, Language);
             return _libConfigCopy is null ? plan : plan with { LibConfig = _libConfigCopy() };
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or XmlException)
@@ -77,7 +81,7 @@ public sealed class ClientScanContext
 
     private string? FindExecutable()
     {
-        var check = Hosting.ClientFolder.Check(ClientFolder);
+        var check = Hosting.ClientFolder.Check(ClientFolder, Language);
         return check.Executable.Length == 0 ? null : Path.Combine(ClientFolder, check.Executable);
     }
 }

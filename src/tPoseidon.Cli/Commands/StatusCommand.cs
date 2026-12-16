@@ -20,6 +20,7 @@ internal static class StatusCommand
         }
 
         Console.WriteLine(Loc.F(CliStr.CliStatusCommandClient, settings.ClientFolder));
+        Console.WriteLine(ClientFolder.DescribeLanguage(settings));
         Console.WriteLine(Loc.F(CliStr.CliStatusCommandPlayersConnectingTo, settings.Network.Audience.ToString().ToLowerInvariant(), settings.Network.PublicAddress));
         Console.WriteLine(Loc.F(CliStr.CliStatusCommandDatabase, settings.Database.Describe(), DatabaseState(settings)));
 

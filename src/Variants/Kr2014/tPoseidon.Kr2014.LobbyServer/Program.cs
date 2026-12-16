@@ -9,6 +9,8 @@ using LoginRequestPacket = tPoseidon.Kr2014.Wire.LoginRequestPacket;
 ConsoleFileLog.EnableIfConfigured();
 var port = args.Length > 0 && int.TryParse(args[0], out var p) ? p : ServerEndpointConfig.LobbyPort;
 const string LogTag = "[lobby]";
+ClientText.ConfigureFromEnvironment();
+Console.WriteLine($"{LogTag} client text: {ClientText.Describe()}");
 Console.WriteLine($"{LogTag} {ServerEndpointConfig.Summary()}");
 
 var pg = await PostgresStoreBootstrap.InitializeAsync();

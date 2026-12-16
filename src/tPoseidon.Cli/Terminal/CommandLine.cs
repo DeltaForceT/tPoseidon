@@ -2,7 +2,7 @@ namespace tPoseidon.Cli.Terminal;
 
 internal sealed class CommandLine
 {
-    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "yes", "help", "no-backup", "restore", "json" };
+    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal) { "yes", "help", "no-backup", "restore", "json", "status" };
 
     private readonly Dictionary<string, string> _options;
     private readonly HashSet<string> _switches;
@@ -24,6 +24,8 @@ internal sealed class CommandLine
     public bool NoBackup => _switches.Contains("no-backup");
 
     public bool Restore => _switches.Contains("restore");
+
+    public bool Status => _switches.Contains("status");
 
     public bool Help => _switches.Contains("help");
 

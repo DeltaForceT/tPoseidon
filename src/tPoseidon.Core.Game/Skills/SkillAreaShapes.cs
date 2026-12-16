@@ -283,6 +283,7 @@ public static class SkillAreaShapes
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(rng);
+        if (action.Formula is { Kind: FormulaKind.Damage } formula) return SkillFormulaEngine.Hit(formula, attacker, victim, action, shape.Element, rng);
         var coefficient = shape.CoefficientIsRatio
             ? action.Value(SkillHitShapes.RatioColumn) ?? 0f
             : action.Value(SkillHitShapes.ApplyRatioColumn) ?? 0f;

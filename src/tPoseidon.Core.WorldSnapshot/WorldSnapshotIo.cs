@@ -17,15 +17,31 @@ public static class WorldSnapshotIo
         var tmp = path + ".tmp";
         var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, WorldSnapshotJsonContext.Default.WorldSnapshotDto);
         File.WriteAllBytes(tmp, bytes);
-        if (File.Exists(path))
+        for (var attempt = 1; ; attempt++)
         {
-            File.Replace(tmp, path, destinationBackupFileName: null);
-        }
-        else
-        {
-            File.Move(tmp, path);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Replace(tmp, path, destinationBackupFileName: null);
+                }
+                else
+                {
+                    File.Move(tmp, path);
+                }
+
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < ReplaceAttempts)
+            {
+                Thread.Sleep(ReplaceRetryDelay);
+            }
         }
     }
+
+    public const int ReplaceAttempts = 20;
+
+    public static readonly TimeSpan ReplaceRetryDelay = TimeSpan.FromMilliseconds(250);
 
     public static WorldSnapshotDto? Load(string path)
     {

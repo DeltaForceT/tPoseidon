@@ -1,4 +1,5 @@
 using tPoseidon.Core.Data;
+using tPoseidon.Core.LibConfig;
 
 namespace tPoseidon.Core.Game.Progression;
 
@@ -11,20 +12,34 @@ public static class StatGrowth
 
     private const int GrowthScale = 10;
 
-    private static readonly short[][] WeightsByType =
-    {
-        new short[] { 4, 2, 1, 3 },
-        new short[] { 1, 4, 3, 2 },
-        new short[] { 2, 3, 4, 1 },
-        new short[] { 3, 1, 2, 4 },
-    };
+    private static WeightSet _weights = WeightSet.Default();
 
-    private static readonly short[] WeightsOfOtherTypes = { 3, 2, 3, 2 };
+    private sealed record WeightSet(short[][] ByType, short[] Others)
+    {
+        public static WeightSet Default() => new([.. JobGrowthWeights.Defaults.Select(row => (short[])row.Clone())], [.. JobGrowthWeights.Others]);
+    }
+
+    public static void Replace(IReadOnlyList<short[]> byType, IReadOnlyList<short> others)
+    {
+        ArgumentNullException.ThrowIfNull(byType);
+        ArgumentNullException.ThrowIfNull(others);
+        if (byType.Count != JobGrowthWeights.Defaults.Count || others.Count != GroupCount || byType.Any(row => row.Length != GroupCount))
+        {
+            throw new ArgumentException($"Growth weights need {JobGrowthWeights.Defaults.Count} types of {GroupCount} groups.", nameof(byType));
+        }
+
+        Volatile.Write(ref _weights, new WeightSet([.. byType.Select(row => (short[])row.Clone())], [.. others]));
+    }
+
+    public static void Restore() => Volatile.Write(ref _weights, WeightSet.Default());
 
     public static int TypeIndexOf(FType type) => (byte)type - 1;
 
-    public static IReadOnlyList<short> WeightsOfType(int type) =>
-        type >= 0 && type < WeightsByType.Length ? WeightsByType[type] : WeightsOfOtherTypes;
+    public static IReadOnlyList<short> WeightsOfType(int type)
+    {
+        var set = Volatile.Read(ref _weights);
+        return type >= 0 && type < set.ByType.Length ? set.ByType[type] : set.Others;
+    }
 
     public static IReadOnlyList<short> WeightsInUse(IReadOnlyList<short> own, int type)
     {

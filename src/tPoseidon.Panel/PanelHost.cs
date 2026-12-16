@@ -426,8 +426,6 @@ public sealed class PanelHost
 
     public string PlayAccountName => Settings?.Launch.Account ?? "";
 
-    public string ClientLanguage => Settings?.Launch.ServiceName is { Length: > 0 } service ? service : ClientFolder.AutomaticService;
-
     public ClientDisplay? ClientDisplay => Settings?.Launch.Display;
 
     public async Task ChooseClientDisplayAsync(ClientDisplay? display)
@@ -454,35 +452,6 @@ public sealed class PanelHost
                 : Loc.F(Str.PanelHostPlayStartsTheClientAt, display.Resolution.Label, (display.FullScreen ? Loc.T(Str.PanelHostFullScreen) : Loc.T(Str.PanelHostInAWindow)));
             LogHub.Write(LogHub.PanelSource, LogLevel.Info, text);
             Notify(BannerKind.Success, Loc.T(Str.MainWindowGameWindow), text);
-        }
-        catch (HostingException ex)
-        {
-            Fail(LogHub.PanelSource, ex);
-        }
-    }
-
-    public async Task ChooseClientLanguageAsync(string service)
-    {
-        if (Settings is not { } settings)
-        {
-            return;
-        }
-
-        try
-        {
-            await Task.Run(() =>
-            {
-                settings.Launch.ServiceName = service;
-                settings.Save(Paths);
-            }).ConfigureAwait(true);
-            var mode = service switch
-            {
-                ClientFolder.KoreanService => Loc.T(Str.LauncherWizardWindowKorean),
-                ClientFolder.EnglishService => Loc.T(Str.LauncherWizardWindowEnglish),
-                _ => Loc.T(Str.PanelHostTheLanguageOfTheGame),
-            };
-            LogHub.Write(LogHub.PanelSource, LogLevel.Info, Loc.F(Str.PanelHostPlayNowStartsTheClient, mode));
-            Notify(BannerKind.Success, Loc.F(Str.PanelHostClientLanguage, mode), Loc.T(Str.MiscPagesPlayUsesItFromThe));
         }
         catch (HostingException ex)
         {

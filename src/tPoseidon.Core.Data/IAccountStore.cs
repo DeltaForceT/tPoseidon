@@ -62,6 +62,12 @@ public interface IAccountStore
 
     void TransitionToOffline(uint accountId);
 
+    DateTimeOffset? BeginHandoff(uint accountId);
+
+    void CompleteHandoff(uint accountId);
+
+    bool ReleaseAbandonedHandoff(uint accountId, DateTimeOffset marker);
+
     LobbyAccountState? GetLobbyAccountState(uint accountId);
 
     PenaltyNotice? FindRunningPenalty(uint accountId);

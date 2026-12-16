@@ -213,6 +213,19 @@ internal sealed class MyCampController : IDisposable
                 else await SendAsync(st, Opcode.S2C_MYCAMP_MODE, new[] { own.Mode }).ConfigureAwait(false);
                 return;
         }
+        if (ReturningOwnerShell(st) is { } returning)
+        {
+            if (!succeeded)
+            {
+                returning.OwnerAway = true;
+                returning.OwnerReturned = false;
+                await AbandonOwnerEntryAsync(st, returning).ConfigureAwait(false);
+                await SendAsync(st, Opcode.S2C_MYCAMP_ENTER_REFUSED, new[] { MyCampRules.EnterFailed }).ConfigureAwait(false);
+                return;
+            }
+            await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_ENTER, MyCampFrames.GuestEnter(returning, st.PlayerX, st.PlayerY, _text, MyCampFrames.OwnerView)).ConfigureAwait(false);
+            return;
+        }
         if (GuestShell(character.CharacterId) is not { } shell) return;
         if (!succeeded)
         {
@@ -230,6 +243,25 @@ internal sealed class MyCampController : IDisposable
         Log(st, $"enters the camp of {shell.OwnerName} ({shell.Guests.Count} guests)");
     });
 
+    private async Task AbandonOwnerEntryAsync(InGameSessionState st, MyCampShell shell)
+    {
+        if (st.MyCampReturn is { } origin)
+        {
+            st.MapId = origin.Map;
+            st.PlayerX = origin.X;
+            st.PlayerY = origin.Y;
+        }
+        else
+        {
+            st.MapId = shell.FieldMap;
+            st.PlayerX = shell.HouseX;
+            st.PlayerY = shell.HouseY;
+        }
+        st.MyCampReturn = null;
+        await _restoreView(st).ConfigureAwait(false);
+        await RestorePetAsync(st, announce: true).ConfigureAwait(false);
+    }
+
     public Task GuestRefreshAsync(InGameSessionState st, ReadOnlyMemory<byte> payload) =>
         payload.Length < sizeof(ushort) || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(payload.Span) != st.PlayerEntityId
             ? Task.CompletedTask
@@ -237,7 +269,7 @@ internal sealed class MyCampController : IDisposable
 
     public Task GuestLoadedAsync(InGameSessionState st) => Locked(async () =>
     {
-        if (st.Character is not { } character || GuestShell(character.CharacterId) is not { } shell || st.MapId != shell.ShellZone || shell.Mode == MyCampRules.Decorate) return;
+        if (st.Character is not { } character || (GuestShell(character.CharacterId) ?? ReturningOwnerShell(st)) is not { } shell || st.MapId != shell.ShellZone || shell.Mode == MyCampRules.Decorate) return;
         await _showGuest(st).ConfigureAwait(false);
         await _sendToMap(shell.FieldMap, Opcode.S2C_MYCAMP_GUEST_COUNT, MyCampFrames.GuestCount(shell)).ConfigureAwait(false);
         await SendAsync(st, Opcode.S2C_MYCAMP_GUEST_LOADED, Array.Empty<byte>()).ConfigureAwait(false);
@@ -264,12 +296,13 @@ internal sealed class MyCampController : IDisposable
         if (character.CharacterId == shell!.OwnerId)
         {
             shell.OwnerAway = false;
+            shell.OwnerReturned = true;
             await _sendToOthersOnMap(st, Opcode.S2C_PLAYER_LEFT_MAP, MyCampFrames.ObjectId(st.PlayerEntityId)).ConfigureAwait(false);
             st.MyCampReturn = (st.MapId, st.PlayerX, st.PlayerY);
             st.MapId = shell.ShellZone;
             st.PlayerX = shell.StartX;
             st.PlayerY = shell.StartY;
-            await StartTransferAsync(st, character.CharacterId, shell.Layout.Values.ToArray(), MyCampTransferKind.Open).ConfigureAwait(false);
+            await StartTransferAsync(st, character.CharacterId, shell.Placed(), MyCampTransferKind.Guest).ConfigureAwait(false);
             Log(st, $"returns to his camp as its owner ({shell.Guests.Count} guests, {shell.Layout.Count} items)");
             return;
         }
@@ -671,6 +704,11 @@ internal sealed class MyCampController : IDisposable
         var shell = Shell(character.CharacterId) ?? GuestShell(character.CharacterId);
         return shell is not null && shell.ShellZone == st.MapId ? shell : null;
     }
+
+    private MyCampShell? ReturningOwnerShell(InGameSessionState st) =>
+        st.Character is { } character && Shell(character.CharacterId) is { OwnerAway: false, OwnerReturned: true } shell && st.MapId == shell.ShellZone
+            ? shell
+            : null;
 
     private MyCampShell? GuestShell(ulong guestId)
     {

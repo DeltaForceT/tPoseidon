@@ -22,7 +22,7 @@ public static class MapEditorEntry
             return existing;
         }
 
-        var window = new MapEditorWindow(() => Source(host)) { SaveSettings = SaveSettings(host) };
+        var window = new MapEditorWindow(() => Source(host)) { SaveSettings = SaveSettings(host), DropsBackend = new DropsBackend(host) };
         window.Closed += (_, _) => s_open = null;
         s_open = window;
         window.Show();
@@ -38,7 +38,7 @@ public static class MapEditorEntry
         return new MapSaveSettings(
             Path.Combine(host.Paths.ServerData, "content"),
             Environment.UserName,
-            () => ContentBase.FromXml(KrDataSupplement.Create().Apply(LibConfigXmlReader.DecodeFile(ServerClientData.LibConfigOrClient(host.Paths, settings)))),
+            () => ContentBase.FromXml(GamePackRows.Merge(KrDataSupplement.Create().Apply(LibConfigXmlReader.DecodeFile(ServerClientData.LibConfigOrClient(host.Paths, settings))), ServerClientData.LibConfigOrClient(host.Paths, settings))),
             name => File.Exists(Path.Combine(maps, name)))
         {
             ScriptsFolder = Path.Combine(host.Paths.ServerData, "scripts", "npc"),
@@ -71,7 +71,7 @@ public static class MapEditorEntry
 
             try
             {
-                return new CatalogMapDataSource(libconfig, settings.ClientFolder, ClientFolder.MapFolder(settings.ClientFolder));
+                return new CatalogMapDataSource(libconfig, settings.ClientFolder, ClientFolder.MapFolder(settings.ClientFolder), Path.Combine(host.Paths.ServerData, ServerContentSettings.FolderName), tPoseidon.Hosting.Content.HostingContent.Catalog(libconfig, host.Paths, settings));
             }
             catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException or ArgumentException)
             {

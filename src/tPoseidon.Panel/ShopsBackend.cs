@@ -1,3 +1,4 @@
+using tPoseidon.Core.Content;
 using System.Data.Common;
 using Npgsql;
 using tPoseidon.Core.Data;
@@ -23,6 +24,8 @@ public sealed class ShopsBackend : IDisposable
     public string? ClientFolderPath => _settings()?.ClientFolder;
 
     public string LayoutPath => MyShopLayout.PathOf(_paths);
+
+    public string CatalogStamp() => _settings() is { } settings ? CatalogHub.Stamp(ServerClientData.LibConfigOrClient(_paths, settings), _paths.ServerData) : string.Empty;
 
     public string OverridesPath => Path.Combine(_paths.ServerData, ShopOverrides.FileName);
 

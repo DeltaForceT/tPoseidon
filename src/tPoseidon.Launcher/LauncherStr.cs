@@ -187,4 +187,7 @@ public enum LauncherStr
     LauncherUpdateSourceTheServerAtCouldNot,
     LauncherUpdateSourceIsLimitingYourRequests,
     LauncherUpdateSourceTheServerRefused,
+    LauncherNoticeWindowContinue,
+    LauncherNoticeWindowQuit,
+    LauncherLauncherWindowClientNotOriginal,
 }

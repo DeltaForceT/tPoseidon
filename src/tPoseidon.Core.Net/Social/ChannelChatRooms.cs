@@ -19,7 +19,7 @@ public sealed class ChannelChatRooms
 
     private sealed class Seat
     {
-        public required InstantChatMember Member { get; init; }
+        public required InstantChatMember Member { get; set; }
         public bool Master { get; set; }
     }
 
@@ -223,6 +223,35 @@ public sealed class ChannelChatRooms
         {
             if (DropPending(characterId)) return outbox;
             if (RoomHolding(characterId, roomId) is { } room) LeaveRoom(outbox, room, characterId, tellLeaver: true);
+        }
+
+        return outbox;
+    }
+
+    public InstantChatOutbox KindChanged(ulong characterId, byte type, byte job)
+    {
+        var outbox = new InstantChatOutbox();
+        lock (_gate)
+        {
+            if (!_roomOf.TryGetValue(characterId, out var roomId) || !_rooms.TryGetValue(roomId, out var room)) return outbox;
+            var seat = SeatOf(room, characterId);
+            seat.Member = seat.Member with { Value = type };
+            Broadcast(outbox, room, InstantChatFrames.MemberKindChanged, InstantChatFrames.MemberKindBody(room.Id, seat.Member.ConnectionId, type, job));
+        }
+
+        return outbox;
+    }
+
+    public InstantChatOutbox Renamed(ulong characterId, string newName)
+    {
+        ArgumentNullException.ThrowIfNull(newName);
+        var outbox = new InstantChatOutbox();
+        lock (_gate)
+        {
+            if (!_roomOf.TryGetValue(characterId, out var roomId) || !_rooms.TryGetValue(roomId, out var room)) return outbox;
+            var seat = SeatOf(room, characterId);
+            seat.Member = seat.Member with { Name = newName };
+            Broadcast(outbox, room, InstantChatFrames.MemberRenamed, InstantChatFrames.MemberRenamedBody(room.Id, seat.Member.ConnectionId, newName, _text));
         }
 
         return outbox;

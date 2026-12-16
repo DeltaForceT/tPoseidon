@@ -17,6 +17,7 @@ public sealed record RefinePlayer
     public Func<int> Fortune { get; init; } = () => 0;
     public Func<int, Task>? SeedEvent { get; init; }
     public Action<bool>? Refined { get; init; }
+    public Func<ServerRates> Rates { get; init; } = ServerRates.Default;
 }
 
 public sealed class RefineService
@@ -36,7 +37,7 @@ public sealed class RefineService
     private readonly ItemPropertyRules _rules;
     private readonly IItemPropertyStore _properties;
     private readonly IItemRefineStore _refines;
-    private readonly RefineTables _tables;
+    private readonly Func<RefineTables> _tablesOf;
     private readonly RefinePlayer _player;
     private readonly Random _rng;
     private readonly string _logTag;
@@ -48,7 +49,7 @@ public sealed class RefineService
         ItemPropertyRules rules,
         IItemPropertyStore properties,
         IItemRefineStore refines,
-        RefineTables tables,
+        Func<RefineTables> tables,
         RefinePlayer player,
         Random rng,
         string logTag)
@@ -59,11 +60,13 @@ public sealed class RefineService
         _rules = rules ?? throw new ArgumentNullException(nameof(rules));
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _refines = refines ?? throw new ArgumentNullException(nameof(refines));
-        _tables = tables ?? throw new ArgumentNullException(nameof(tables));
+        _tablesOf = tables ?? throw new ArgumentNullException(nameof(tables));
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _rng = rng ?? throw new ArgumentNullException(nameof(rng));
         _logTag = logTag ?? throw new ArgumentNullException(nameof(logTag));
     }
+
+    private RefineTables _tables => _tablesOf();
 
     public bool IsOpen { get; private set; }
 
@@ -207,7 +210,7 @@ public sealed class RefineService
             }
         }
 
-        var chance = RefineRules.Chance(levelRow.Ratio[level], _player.Fortune(), _tables.RefineSeed, supportRow?.Prob ?? 0);
+        var chance = _player.Rates().ScaleRefineChance(RefineRules.Chance(levelRow.Ratio[level], _player.Fortune(), _tables.RefineSeed, supportRow?.Prob ?? 0));
         bool success;
         lock (_rng) success = RefineRules.Succeeds(chance, RefineRules.Roll(_rng));
 

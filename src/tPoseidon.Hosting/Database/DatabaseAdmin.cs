@@ -191,6 +191,30 @@ public static class DatabaseAdmin
     public static bool SetAccountPassword(DatabaseSettings settings, string username, string password) =>
         WithDataSource(settings, dataSource => new PostgresAccountStore(dataSource).SetPasswordHash(username, PasswordHasher.Hash(password)));
 
+    public static AccountCoupons? AccountCoupons(DatabaseSettings settings, string username) =>
+        WithDataSource(settings, dataSource =>
+        {
+            if (new PostgresAccountStore(dataSource).GetAccountByUsername(username) is not { } account)
+            {
+                return null;
+            }
+
+            var coupons = new PostgresCouponStore(dataSource);
+            return new AccountCoupons(coupons.Unused(account.AccountId, CouponKind.TimeCapsule), coupons.Unused(account.AccountId, CouponKind.Slot));
+        });
+
+    public static bool GiveAccountCoupons(DatabaseSettings settings, string username, CouponKind kind, int count) =>
+        WithDataSource(settings, dataSource =>
+        {
+            if (new PostgresAccountStore(dataSource).GetAccountByUsername(username) is not { } account)
+            {
+                return false;
+            }
+
+            new PostgresCouponStore(dataSource).Grant(account.AccountId, kind, count, 0);
+            return true;
+        });
+
     public static IReadOnlyList<AccountListing> ListAccounts(DatabaseSettings settings) =>
         WithDataSource(settings, dataSource => new PostgresAccountStore(dataSource).ListAccounts());
 

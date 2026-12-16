@@ -239,7 +239,29 @@ public static class GmPlayersPage
                 kit.PlayerAccounts(Loc.T(Str.GmPlayersPageSetPassword), GmPlayerAccounts.PasswordName, PasswordArguments, arguments => book => GmPlayerAccounts.SetPassword(book, arguments[0], arguments[1]), arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetANewPasswordFor, arguments[0]), Loc.T(Str.GmPlayersPageTheOldPasswordStopsWorking), Loc.T(Str.GmPlayersPageSetPassword)), ClearPasswords),
                 kit.PlayerAccounts(Loc.T(Str.GmPlayersPageShowAccounts), GmPlayerAccounts.ListName, _ => [], _ => GmPlayerAccounts.List)));
 
-        return new GmTabs(null, new GmTab(Loc.T(Str.GmPlayersPageAccounts), accountsSection));
+        var couponAccount = GmKit.Box(Loc.T(Str.GmPlayersPagePlayerAccount), 170);
+        var couponCount = GmKit.Box(Loc.T(Str.GmPlayersPageHowMany), 90);
+        couponCount.Text = "1";
+        IReadOnlyList<string> CouponArguments(GmChecks checks)
+        {
+            var typed = checks.Text(couponAccount, Loc.T(Str.GmBlocksPageTheAccountName));
+            checks.Require(GmPlayerAccounts.NameProblem(typed.Trim()) is null, couponAccount, GmPlayerAccounts.NameProblem(typed.Trim()) ?? string.Empty);
+            return [typed, checks.Number(couponCount, Loc.T(Str.GmPlayersPageHowMany), 1, CouponRules.MaxGrant)];
+        }
+
+        Button GiveCoupons(string label, CouponKind kind) =>
+            kit.PlayerAccounts(label, GmPlayerAccounts.GiveCouponsName, CouponArguments, arguments => book => GmPlayerAccounts.GiveCoupons(book, arguments[0], kind, int.Parse(arguments[1], System.Globalization.CultureInfo.InvariantCulture)));
+
+        var couponsSection = GmKit.Section(
+            Loc.T(Str.GmPlayersPageCoupons),
+            Loc.T(Str.GmPlayersPageCouponsAreBoughtInMyShop),
+            GmKit.Line(GmKit.Field(Loc.T(Str.GmBlocksPageAccount), couponAccount), GmKit.Field(Loc.T(Str.GmPlayersPageHowMany), couponCount)),
+            GmKit.Line(
+                GiveCoupons(Loc.T(Str.GmPlayersPageGiveTimeCapsuleCoupons), CouponKind.TimeCapsule),
+                GiveCoupons(Loc.T(Str.GmPlayersPageGiveSlotCoupons), CouponKind.Slot),
+                kit.PlayerAccounts(Loc.T(Str.GmPlayersPageShowCoupons), GmPlayerAccounts.CouponsName, checks => [checks.Text(couponAccount, Loc.T(Str.GmBlocksPageTheAccountName))], arguments => book => GmPlayerAccounts.Coupons(book, arguments[0]))));
+
+        return new GmTabs(null, new GmTab(Loc.T(Str.GmPlayersPageAccounts), accountsSection, couponsSection));
     }
 
     private static Border MoveSection(GmKit kit, Func<GmChecks, string> who)

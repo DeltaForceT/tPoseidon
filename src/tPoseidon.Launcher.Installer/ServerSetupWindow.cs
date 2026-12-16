@@ -12,7 +12,8 @@ namespace tPoseidon.Launcher.Installer;
 public sealed record ServerSetupActions(
     Func<string, FolderState> Check,
     Action<ServerSetupChoice, IProgress<double>> Install,
-    Action<string, bool> Launch);
+    Action<string, bool> Launch,
+    NoticeAcceptance? Acceptance = null);
 
 public sealed class ServerSetupWindow : GameWindow
 {
@@ -37,6 +38,9 @@ public sealed class ServerSetupWindow : GameWindow
     private readonly Banner _banner = new();
     private readonly StackPanel _choices = new() { Spacing = 12 };
     private readonly StackPanel _work = new() { Spacing = 10, IsVisible = false };
+    private readonly ClientNoticeView _notice = new(200, 100);
+    private readonly Control _languageRow;
+    private bool _noticePending;
     private FolderState _state;
     private bool _busy;
 
@@ -46,7 +50,7 @@ public sealed class ServerSetupWindow : GameWindow
         _actions = actions;
         _version = version;
         Width = 720;
-        Height = 480;
+        Height = 610;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (icon is not null)
@@ -69,9 +73,11 @@ public sealed class ServerSetupWindow : GameWindow
         _browse.Click += async (_, _) => await BrowseAsync().ConfigureAwait(true);
         _install.Classes.Add("primary");
         _install.Click += (_, _) => Start();
+        _noticePending = actions.Acceptance is not { IsCurrent: true };
+        _notice.AcceptedChanged += Look;
         Closing += (_, e) => e.Cancel = _busy;
 
-        _choices.Children.Add(Labeled(_languageLabel, _language));
+        _languageRow = Labeled(_languageLabel, _language);
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
         row.Children.Add(_folder);
         Grid.SetColumn(_browse, 2);
@@ -86,6 +92,8 @@ public sealed class ServerSetupWindow : GameWindow
         _work.Children.Add(_progress);
 
         var middle = new StackPanel { Spacing = 12, Margin = new Thickness(24, 12, 24, 0) };
+        middle.Children.Add(_languageRow);
+        middle.Children.Add(_notice);
         middle.Children.Add(_choices);
         middle.Children.Add(_work);
         middle.Children.Add(_banner);
@@ -121,6 +129,10 @@ public sealed class ServerSetupWindow : GameWindow
 
     public bool Working => _busy;
 
+    public bool NoticePending => _noticePending;
+
+    public ClientNoticeView Notice => _notice;
+
     private static Button Plain()
     {
         var button = new Button { Height = 24, MinHeight = 0, Padding = new Thickness(12, 0), VerticalContentAlignment = VerticalAlignment.Center };
@@ -153,6 +165,7 @@ public sealed class ServerSetupWindow : GameWindow
         _browse.Content = Loc.T(InstallerStr.ServerSetupBrowse);
         _startMenu.Content = Loc.T(InstallerStr.ServerSetupStartMenu);
         _desktop.Content = Loc.T(InstallerStr.ServerSetupDesktop);
+        _notice.ShowTexts();
         Look();
     }
 
@@ -160,6 +173,18 @@ public sealed class ServerSetupWindow : GameWindow
     {
         if (_busy)
         {
+            return;
+        }
+
+        _notice.IsVisible = _noticePending;
+        _choices.IsVisible = !_noticePending;
+        if (_noticePending)
+        {
+            _title.Text = Loc.T(UiStr.UiClientNoticeTitle);
+            _subtitle.Text = Loc.T(UiStr.UiClientNoticeIntro);
+            _install.Content = Loc.T(InstallerStr.ServerSetupNext);
+            _install.IsEnabled = _notice.Accepted;
+            _banner.Hide();
             return;
         }
 
@@ -202,6 +227,18 @@ public sealed class ServerSetupWindow : GameWindow
 
     private void Start()
     {
+        if (_noticePending)
+        {
+            if (_notice.Accepted)
+            {
+                _actions.Acceptance?.Accept();
+                _noticePending = false;
+                Look();
+            }
+
+            return;
+        }
+
         Look();
         if (_state is not (FolderState.Fresh or FolderState.Update))
         {
@@ -213,6 +250,7 @@ public sealed class ServerSetupWindow : GameWindow
         _busy = true;
         _install.IsEnabled = false;
         _choices.IsVisible = false;
+        _languageRow.IsVisible = false;
         _work.IsVisible = true;
         _banner.Hide();
         _title.Text = Loc.T(update ? InstallerStr.ServerSetupUpdating : InstallerStr.ServerSetupInstalling);
@@ -248,6 +286,7 @@ public sealed class ServerSetupWindow : GameWindow
         }
 
         _choices.IsVisible = true;
+        _languageRow.IsVisible = true;
         _work.IsVisible = false;
         Look();
         _banner.Show(BannerKind.Error, Installer.ErrorText(error));

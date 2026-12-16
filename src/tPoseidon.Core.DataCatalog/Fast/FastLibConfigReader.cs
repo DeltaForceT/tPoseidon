@@ -11,12 +11,30 @@ public sealed class FastLibConfigReader
 
     private readonly TranslationOverrides _overrides;
 
+    private readonly PackOverrides _skills;
+
+    private readonly PackOverrides _items;
+
     public FastLibConfigReader(TableStore store, TranslationOverrides overrides)
+        : this(store, overrides, PackOverrides.None)
+    {
+    }
+
+    public FastLibConfigReader(TableStore store, TranslationOverrides overrides, PackOverrides skills)
+        : this(store, overrides, skills, PackOverrides.None)
+    {
+    }
+
+    public FastLibConfigReader(TableStore store, TranslationOverrides overrides, PackOverrides skills, PackOverrides items)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(overrides);
+        ArgumentNullException.ThrowIfNull(skills);
+        ArgumentNullException.ThrowIfNull(items);
         _store = store;
         _overrides = overrides;
+        _skills = skills;
+        _items = items;
         _maps = new Lazy<MapCatalog>(() => new MapCatalog(store, overrides));
     }
 
@@ -27,6 +45,14 @@ public sealed class FastLibConfigReader
     public TableStore Store => _store;
 
     public TranslationOverrides Overrides => _overrides;
+
+    public PackOverrides Skills => _skills;
+
+    public PackOverrides Items => _items;
+
+    public FastLibConfigReader WithSkillOverrides(PackOverrides skills) => new(_store, _overrides, skills, _items);
+
+    public FastLibConfigReader WithItemOverrides(PackOverrides items) => new(_store, _overrides, _skills, items);
 
     public IReadOnlyList<QuestInfoEntry> LoadAllQuestTables()
     {
@@ -79,6 +105,12 @@ public sealed class FastLibConfigReader
         SourceTable = tableName,
         };
     }
+
+    private void LoadItemTable(string tableName, Action<IReadOnlyDictionary<string, string>> rowHandler) =>
+        LoadKeyedTable(tableName, "ID", rowHandler);
+
+    private void LoadKeyedTable(string tableName, string keyField, Action<IReadOnlyDictionary<string, string>> rowHandler) =>
+        _items.Each(tableName, keyField, handler => LoadTable(tableName, handler), rowHandler);
 
     private void LoadTable(string tableName, Action<IReadOnlyDictionary<string, string>> rowHandler)
     {
@@ -392,7 +424,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<CharacterInfoEntry> LoadCharacterInfo()
     {
         var entries = new List<CharacterInfoEntry>(2200);
-        LoadTable("CharacterInfo", row =>
+        LoadItemTable("CharacterInfo", row =>
         {
             var id = ReadInt(row, "ID");
             entries.Add(new CharacterInfoEntry
@@ -429,7 +461,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<SpeedItemParamEntry> LoadSpeedItemParam()
     {
         var entries = new List<SpeedItemParamEntry>(64);
-        LoadTable(SpeedItemParamEntry.TableName, row => entries.Add(new SpeedItemParamEntry(
+        LoadKeyedTable(SpeedItemParamEntry.TableName, ItemNames.GearKeyField, row => entries.Add(new SpeedItemParamEntry(
             ReadInt(row, "ItemId"),
             ReadFloat(row, "AddSpeedRatio"))));
         return entries;
@@ -440,7 +472,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<PresentItemEntry> LoadPresentItems()
     {
         var entries = new List<PresentItemEntry>(1400);
-        LoadTable(PresentItemEntry.TableName, row => entries.Add(new PresentItemEntry(
+        LoadKeyedTable(PresentItemEntry.TableName, BoxNames.KeyFields[PresentItemEntry.TableName], row => entries.Add(new PresentItemEntry(
             ReadInt(row, "Id"),
             ReadInt(row, "Type"),
             ReadInt(row, "DropCnt"),
@@ -453,7 +485,7 @@ public sealed class FastLibConfigReader
     public GuardianTables LoadGuardianTables()
     {
         var nextExp = new Dictionary<int, int>();
-        LoadTable("SoulGuardianLV", row => nextExp[ReadInt(row, "SoulLV")] = ReadInt(row, "NextSoulExp"));
+        LoadKeyedTable("SoulGuardianLV", "SoulLV", row => nextExp[ReadInt(row, "SoulLV")] = ReadInt(row, "NextSoulExp"));
         var parameters = new Dictionary<int, GuardianParamEntry>();
         LoadTable("SoulGuardianParam", row =>
         {
@@ -549,7 +581,7 @@ public sealed class FastLibConfigReader
         var bonuses = new Dictionary<int, BonusPresentEntry>();
         var keyboxes = new Dictionary<int, KeyboxEntry>();
         var keyRates = new Dictionary<int, KeyRateEntry>();
-        LoadTablesNamed(BoxTables.TableNames, (table, row) =>
+        LoadBoxRows((table, row) =>
         {
             if (table == BonusPresentEntry.TableName)
             {
@@ -572,6 +604,14 @@ public sealed class FastLibConfigReader
                 ReadInt(row, "RareItemID_TypeA"), ReadInt(row, "RareItemID_TypeB"), ReadInt(row, "RareItem_TypeB_Droprate")));
         });
         return new BoxTables(bonuses, keyboxes, keyRates);
+    }
+
+    private void LoadBoxRows(Action<string, IReadOnlyDictionary<string, string>> rowHandler)
+    {
+        foreach (var table in BoxTables.TableNames)
+        {
+            LoadKeyedTable(table, BoxNames.KeyFields[table], row => rowHandler(table, row));
+        }
     }
 
     public SpecialPortTables LoadSpecialPortTables()
@@ -869,7 +909,7 @@ public sealed class FastLibConfigReader
             ReadFloat(row, "CraftGrade"),
             ReadInt(row, "CMOption")));
         var drops = new List<MeltingDropEntry>(9);
-        LoadTable(MeltingTables.DropTable, row => drops.Add(new MeltingDropEntry(
+        LoadKeyedTable(MeltingTables.DropTable, "ID", row => drops.Add(new MeltingDropEntry(
             ReadInt(row, "ID"), ReadInt(row, "DropItem"), ReadInt(row, "MeltingCost"), ReadInt(row, "MinValue"), ReadInt(row, "MaxValue"))));
         int? min = null;
         var max = 0;
@@ -885,7 +925,7 @@ public sealed class FastLibConfigReader
     public EquipReformTables LoadEquipReformTables()
     {
         var materials = new List<ItemReformEntry>(26);
-        LoadTable(EquipReformTables.MaterialTable, row => materials.Add(new ItemReformEntry(
+        LoadKeyedTable(EquipReformTables.MaterialTable, "MinLv", row => materials.Add(new ItemReformEntry(
             ReadInt(row, "MinLv"), ReadInt(row, "MaxLv"), ReadInt(row, "ItemId"), ReadInt(row, "ItemCnt"))));
         var curves = new Dictionary<string, IReadOnlyList<int>>(StringComparer.Ordinal);
         LoadTable(EquipReformTables.CurveTable, row => curves.TryAdd(ReadString(row, "Name"), CurveSteps.Select(step => ReadInt(row, step)).ToArray()));
@@ -898,7 +938,7 @@ public sealed class FastLibConfigReader
             max = ReadInt(row, "Max");
         });
         var elixirs = new Dictionary<int, ReformElixirEntry>();
-        LoadTable(EquipReformTables.ElixirTable, row => elixirs.TryAdd(ReadInt(row, "ID"),
+        LoadKeyedTable(EquipReformTables.ElixirTable, "ID", row => elixirs.TryAdd(ReadInt(row, "ID"),
             new ReformElixirEntry(ReadInt(row, "ID"), ReadInt(row, "minShift"), ReadInt(row, "maxShift"))));
         float? discount = null;
         LoadTable(EquipReformTables.DiscountTable, row => discount ??= ReadFloat(row, "ratio"));
@@ -909,7 +949,7 @@ public sealed class FastLibConfigReader
     public PetSpeechTables LoadPetSpeechTables()
     {
         var parameters = new Dictionary<int, PetSpeechParam>();
-        LoadTable(PetSpeechTables.ParamTable, row =>
+        LoadKeyedTable(PetSpeechTables.ParamTable, "ID", row =>
         {
             var chrType = ReadInt(row, "ID");
             if (chrType < PetSpeechTables.FirstChrType || chrType > PetSpeechTables.LastChrType) return;
@@ -942,11 +982,11 @@ public sealed class FastLibConfigReader
     public PetRetrainTables LoadPetRetrainTables()
     {
         var materials = new Dictionary<int, PetRetrainMaterialEntry>();
-        LoadTable(PetRetrainTables.MaterialTable, row => materials.TryAdd(ReadInt(row, "matItemId"), new PetRetrainMaterialEntry(
+        LoadKeyedTable(PetRetrainTables.MaterialTable, "matItemId", row => materials.TryAdd(ReadInt(row, "matItemId"), new PetRetrainMaterialEntry(
             ReadInt(row, "matItemId"), ReadInt(row, "matItemCnt"), ReadInt(row, "matToLockItemCnt"),
             ReadInt(row, "randomStatMinPercent"), ReadInt(row, "randomStatMaxPercent"))));
         var locks = new Dictionary<int, int>();
-        LoadTable(PetRetrainTables.LockItemTable, row => locks.TryAdd(ReadInt(row, "ItemId"), ReadInt(row, "ItemCnt")));
+        LoadKeyedTable(PetRetrainTables.LockItemTable, "ItemId", row => locks.TryAdd(ReadInt(row, "ItemId"), ReadInt(row, "ItemCnt")));
         IReadOnlyList<int> curve = Array.Empty<int>();
         LoadTable(EquipReformTables.CurveTable, row =>
         {
@@ -969,7 +1009,7 @@ public sealed class FastLibConfigReader
     public CharacterPetReinforceTables LoadCharacterPetReinforceTables()
     {
         var rows = new Dictionary<(int, int), CharacterPetReinforceEntry>();
-        LoadTable(CharacterPetReinforceTables.TableName, row =>
+        LoadKeyedTable(CharacterPetReinforceTables.TableName, "ResultId", row =>
         {
             var entry = new CharacterPetReinforceEntry(
                 ReadInt(row, "ResultId"),
@@ -985,7 +1025,7 @@ public sealed class FastLibConfigReader
     public PetLevelUpTables LoadPetLevelUpTables()
     {
         var rows = new Dictionary<int, PetLevelUpEntry>();
-        LoadTable(PetLevelUpTables.TableName, row => rows.TryAdd(ReadInt(row, "SrcId"), new PetLevelUpEntry(
+        LoadKeyedTable(PetLevelUpTables.TableName, "SrcId", row => rows.TryAdd(ReadInt(row, "SrcId"), new PetLevelUpEntry(
             ReadInt(row, "SrcId"), ReadInt(row, "ResultId"), ReadInt(row, "CatalyItemId"), ReadInt(row, "CatalyItemCnt"), ReadInt(row, "Evolve") != 0)));
         return new PetLevelUpTables(rows);
     }
@@ -993,13 +1033,13 @@ public sealed class FastLibConfigReader
     public PetDigTables LoadPetDigTables()
     {
         var pets = new Dictionary<int, PetDigPetEntry>();
-        LoadTable(PetDigTables.PetTable, row => pets.TryAdd(ReadInt(row, "RefineIndex"), new PetDigPetEntry(
+        LoadKeyedTable(PetDigTables.PetTable, "RefineIndex", row => pets.TryAdd(ReadInt(row, "RefineIndex"), new PetDigPetEntry(
             ReadInt(row, "RefineIndex"), ReadInt(row, "PetInvenSize"), ReadInt(row, "PetDigRate"))));
         var foods = new Dictionary<int, PetDigFoodEntry>();
-        LoadTable(PetDigTables.FoodTable, row => foods.TryAdd(ReadInt(row, "ID"), new PetDigFoodEntry(
+        LoadKeyedTable(PetDigTables.FoodTable, "ID", row => foods.TryAdd(ReadInt(row, "ID"), new PetDigFoodEntry(
             ReadInt(row, "ID"), ReadInt(row, "Speed"), ReadInt(row, "MaxItem"), ReadInt(row, "PlusRate"))));
         var exItems = new Dictionary<int, PetDigExEntry>();
-        LoadTable(PetDigTables.ExTable, row => exItems.TryAdd(ReadInt(row, "ID"), new PetDigExEntry(
+        LoadKeyedTable(PetDigTables.ExTable, "ID", row => exItems.TryAdd(ReadInt(row, "ID"), new PetDigExEntry(
             ReadInt(row, "ID"),
             ReadInt(row, "ExItemDigRate"),
             Enumerable.Range(0, PetDigTables.ExItemColumns)
@@ -1765,7 +1805,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyDictionary<int, int> LoadKeyedItems(string tableName, string keyColumn, string itemColumn)
     {
         var rows = new Dictionary<int, int>();
-        LoadTable(tableName, row => rows.TryAdd(ReadInt(row, keyColumn), ReadInt(row, itemColumn)));
+        LoadKeyedTable(tableName, keyColumn, row => rows.TryAdd(ReadInt(row, keyColumn), ReadInt(row, itemColumn)));
         return rows;
     }
 
@@ -1837,7 +1877,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<(int Level, int NextTmExp)> LoadTmLevels()
     {
         var rows = new List<(int Level, int NextTmExp)>(601);
-        LoadTable("TM_LEVEL2", row => rows.Add((ReadInt(row, "Level"), ReadInt(row, "NextTmxp"))));
+        LoadKeyedTable("TM_LEVEL2", "Level", row => rows.Add((ReadInt(row, "Level"), ReadInt(row, "NextTmxp"))));
         return rows;
     }
 
@@ -1916,7 +1956,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<LevelUpGiftEntry> LoadLevelUpGifts()
     {
         var gifts = new List<LevelUpGiftEntry>(40);
-        LoadTable("PostBoxLevelUpGiftInfo", row =>
+        LoadKeyedTable(BoxNames.GiftTable, BoxNames.KeyFields[BoxNames.GiftTable], row =>
         {
             var items = new List<(int ItemId, int Count)>();
             for (var i = 0; row.ContainsKey($"ItemId_{i:D2}"); i++)
@@ -1973,7 +2013,7 @@ public sealed class FastLibConfigReader
     {
         string[] bonusColumns = { "APPlus", "ACPlus", "DXPlus", "MaxMPPlus", "MAPlus", "MDPlus", "MaxWTPlus", "DAPlus", "LKPlus", "MaxHPPlus", "DPPlus", "HVPlus" };
         var sets = new List<SetItemEntry>(256);
-        LoadTable("SetItemParam", row => sets.Add(new SetItemEntry(
+        LoadItemTable("SetItemParam", row => sets.Add(new SetItemEntry(
             ReadInt(row, "ID"),
             Enumerable.Range(0, 7).Select(i => ReadInt(row, $"ItemID{i}")).Where(id => id != 0).ToArray(),
             bonusColumns.Select(column => ReadInt(row, column)).ToArray(),
@@ -2108,28 +2148,28 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<ItemParamEntry> LoadItemParamExtended()
     {
         var entries = new List<ItemParamEntry>(1100);
-        LoadTable("ItemParamEx", row => entries.Add(MapItemParamRow(row)));
+        LoadItemTable("ItemParamEx", row => entries.Add(MapItemParamRow(row)));
         return entries;
     }
 
     public IReadOnlyList<ItemParamEntry> LoadItemParamEx2()
     {
         var entries = new List<ItemParamEntry>(2600);
-        LoadTable("ItemParamEx2", row => entries.Add(MapItemParamRow(row)));
+        LoadItemTable("ItemParamEx2", row => entries.Add(MapItemParamRow(row)));
         return entries;
     }
 
     public IReadOnlyList<ItemParamEntry> LoadItemParamCm2()
     {
         var entries = new List<ItemParamEntry>(6200);
-        LoadTable("ItemParamCM2", row => entries.Add(MapItemParamRow(row)));
+        LoadItemTable("ItemParamCM2", row => entries.Add(MapItemParamRow(row)));
         return entries;
     }
 
     public IReadOnlyList<ItemParamEntry> LoadItemParam2()
     {
         var entries = new List<ItemParamEntry>(6500);
-        LoadTable("ItemParam2", row => entries.Add(MapItemParamRow(row)));
+        LoadItemTable("ItemParam2", row => entries.Add(MapItemParamRow(row)));
         return entries;
     }
 
@@ -2239,40 +2279,47 @@ public sealed class FastLibConfigReader
     private List<SkillParam2Entry> LoadSkillParameterTable(string tableName)
     {
         var entries = new List<SkillParam2Entry>(320);
-        LoadTable(tableName, row => entries.Add(new SkillParam2Entry
+        LoadTable(tableName, source =>
         {
-            Id = ReadInt(row, "ID"),
-            Type = ReadInt(row, "Type"),
-            Name = ReadString(row, "Name"),
-            IconFile = ReadString(row, "FileName").Trim(),
-            IconBundle = ReadInt(row, "BundleNum"),
-            SkillOption = ReadFlags(row, "SkillOption"),
-            AffectionRel = ReadFlags(row, "AffectionRel"),
-            InvocationCondition = ReadInt(row, "ESAIC"),
-            TargetInput = ReadInt(row, "ESAUI"),
-            DebuffBitCode = ReadFlags(row, "DebuffBitCode"),
-            EState = ReadInt(row, "EState"),
-            EsClass = ReadInt(row, "ESClass"),
-            SkillExp = ReadInt(row, "SkillExp"),
-            SkillCardId = ReadInt(row, "SkillCardID"),
-            LevelUp = ReadBool(row, "bLevelUp"),
-            MaxSkillLevel = ReadInt(row, "MaxSKLV"),
-            MasterTmPoint = ReadInt(row, "MasterTMPoint"),
-            EsAction = ReadInt(row, "ESAction"),
-            EsaTable = ReadString(row, "ESATable"),
-            EsaiiTable = ReadString(row, "ESAIITable"),
-            SpellType = ReadInt(row, "SpellType"),
-            SkillSymbolType = ReadInt(row, "eSkillSymbolType"),
-            Element = ReadInt(row, "Element"),
-            Support = ReadBool(row, "Surpport"),
-            Grade = ReadInt(row, "Grade"),
-            UseStyle = ReadFlags(row, "UseStyle"),
-            StateType = ReadInt(row, "StateType"),
-            PSAbility = ReadInt(row, "PSAbility"),
-            ItemInvokeType = ReadInt(row, "ItemInvokeType"),
-        }));
+            var row = SkillRow(tableName, source);
+            entries.Add(new SkillParam2Entry
+            {
+                Id = ReadInt(row, "ID"),
+                Type = ReadInt(row, "Type"),
+                Name = ReadString(row, "Name"),
+                IconFile = ReadString(row, "FileName").Trim(),
+                IconBundle = ReadInt(row, "BundleNum"),
+                SkillOption = ReadFlags(row, "SkillOption"),
+                AffectionRel = ReadFlags(row, "AffectionRel"),
+                InvocationCondition = ReadInt(row, "ESAIC"),
+                TargetInput = ReadInt(row, "ESAUI"),
+                DebuffBitCode = ReadFlags(row, "DebuffBitCode"),
+                EState = ReadInt(row, "EState"),
+                EsClass = ReadInt(row, "ESClass"),
+                SkillExp = ReadInt(row, "SkillExp"),
+                SkillCardId = ReadInt(row, "SkillCardID"),
+                LevelUp = ReadBool(row, "bLevelUp"),
+                MaxSkillLevel = ReadInt(row, "MaxSKLV"),
+                MasterTmPoint = ReadInt(row, "MasterTMPoint"),
+                EsAction = ReadInt(row, "ESAction"),
+                EsaTable = ReadString(row, "ESATable"),
+                EsaiiTable = ReadString(row, "ESAIITable"),
+                SpellType = ReadInt(row, "SpellType"),
+                SkillSymbolType = ReadInt(row, "eSkillSymbolType"),
+                Element = ReadInt(row, "Element"),
+                Support = ReadBool(row, "Surpport"),
+                Grade = ReadInt(row, "Grade"),
+                UseStyle = ReadFlags(row, "UseStyle"),
+                StateType = ReadInt(row, "StateType"),
+                PSAbility = ReadInt(row, "PSAbility"),
+                ItemInvokeType = ReadInt(row, "ItemInvokeType"),
+            });
+        });
         return entries;
     }
+
+    private IReadOnlyDictionary<string, string> SkillRow(string tableName, IReadOnlyDictionary<string, string> row) =>
+        string.Equals(tableName, "SkillParam2", StringComparison.Ordinal) ? _skills.Apply(tableName, ReadInt(row, "ID").ToString(CultureInfo.InvariantCulture), row) : row;
 
     public IReadOnlyList<MonItemDropInfoEntry> LoadMonItemDropInfo()
     {
@@ -2404,14 +2451,14 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<MonsterParamEntry> LoadMonsterParamEx2()
     {
         var entries = new List<MonsterParamEntry>(1500);
-        LoadTable("MonsterParamEx2", row =>
+        LoadItemTable("MonsterParamEx2", row =>
         {
             var id = ReadInt(row, "ID");
             entries.Add(new MonsterParamEntry
         {
             Id = id,
             Type = ReadInt(row, "Type"),
-            Name = Translate("MonsterParamEx2", id, "Name", ReadString(row, "Name")),
+            Name = _items.Sets("MonsterParamEx2", id.ToString(CultureInfo.InvariantCulture), "Name") ? ReadString(row, "Name") : Translate("MonsterParamEx2", id, "Name", ReadString(row, "Name")),
             Level = ReadInt(row, "Level"),
             MaxHpLv = ReadInt(row, "MaxHpLv"),
             MaxMpLv = ReadInt(row, "MaxMpLv"),
@@ -2679,7 +2726,7 @@ public sealed class FastLibConfigReader
         for (var type = 0; type < CompoundRecipeTables.Length; type++)
         {
             var recipeType = type;
-            LoadTable(CompoundRecipeTables[type], row =>
+            LoadKeyedTable(CompoundRecipeTables[type], "CompoundID", row =>
             {
                 var results = new List<int>(CompoundRecipe.ResultColumns);
                 for (var column = 1; column <= CompoundRecipe.ResultColumns; column++)
@@ -2788,16 +2835,16 @@ public sealed class FastLibConfigReader
     public PetGrowthTables LoadPetGrowthTables()
     {
         var properties = new Dictionary<int, EquipPropertyRow>();
-        LoadTable(PetGrowthTables.PropertyTable, row => properties.TryAdd(ReadInt(row, "ItemId"), new EquipPropertyRow(
+        LoadKeyedTable(PetGrowthTables.PropertyTable, "ItemId", row => properties.TryAdd(ReadInt(row, "ItemId"), new EquipPropertyRow(
             ReadInt(row, "ItemId"),
             ReadFloat(row, "ApplyRatio"),
             Enumerable.Range(1, GrowthTables.EnablePropertyColumns).Select(n => ReadInt(row, $"EnableProperty{n}")).ToArray())));
         var materials = new Dictionary<int, MaturingCompoundRow>();
-        LoadTable(PetGrowthTables.MaterialTable, row => materials.TryAdd(ReadInt(row, "ItemId"), new MaturingCompoundRow(
+        LoadKeyedTable(PetGrowthTables.MaterialTable, "ItemId", row => materials.TryAdd(ReadInt(row, "ItemId"), new MaturingCompoundRow(
             ReadInt(row, "ItemId"), ReadInt(row, "EnableProperty"), ReadInt(row, "MinAbility"), ReadInt(row, "MaxAbility"),
             ReadInt(row, "ItemNum"), ReadInt(row, "EquipLv"), ReadString(row, "Import"))));
         var aids = new Dictionary<int, MaturingHelpRow>();
-        LoadTable(PetGrowthTables.AidTable, row => aids.TryAdd(ReadInt(row, "ItemId"), new MaturingHelpRow(
+        LoadKeyedTable(PetGrowthTables.AidTable, "ItemId", row => aids.TryAdd(ReadInt(row, "ItemId"), new MaturingHelpRow(
             ReadInt(row, "ItemId"), ReadFloat(row, "applyRatio"), ReadFloat(row, "minAbility"), ReadFloat(row, "maxAbility"))));
         return new PetGrowthTables { PetProperties = properties, Materials = materials, Aids = aids };
     }
@@ -2805,16 +2852,16 @@ public sealed class FastLibConfigReader
     public GrowthTables LoadGrowthTables()
     {
         var equip = new Dictionary<int, EquipPropertyRow>();
-        LoadTable("Equip_Property", row => equip.TryAdd(ReadInt(row, "ItemId"), new EquipPropertyRow(
+        LoadKeyedTable("Equip_Property", ItemNames.GearKeyField, row => equip.TryAdd(ReadInt(row, "ItemId"), new EquipPropertyRow(
             ReadInt(row, "ItemId"),
             ReadFloat(row, "ApplyRatio"),
             Enumerable.Range(1, GrowthTables.EnablePropertyColumns).Select(n => ReadInt(row, $"EnableProperty{n}")).ToArray())));
         var materials = new Dictionary<int, MaturingCompoundRow>();
-        LoadTable("Maturing_Compound", row => materials.TryAdd(ReadInt(row, "ItemId"), new MaturingCompoundRow(
+        LoadKeyedTable("Maturing_Compound", "ItemId", row => materials.TryAdd(ReadInt(row, "ItemId"), new MaturingCompoundRow(
             ReadInt(row, "ItemId"), ReadInt(row, "EnableProperty"), ReadInt(row, "MinAbility"), ReadInt(row, "MaxAbility"),
             ReadInt(row, "ItemNum"), ReadInt(row, "EquipLv"), ReadString(row, "Import"))));
         var aids = new Dictionary<int, MaturingHelpRow>();
-        LoadTable("Maturing_Compound_Help", row => aids.TryAdd(ReadInt(row, "ItemId"), new MaturingHelpRow(
+        LoadKeyedTable("Maturing_Compound_Help", "ItemId", row => aids.TryAdd(ReadInt(row, "ItemId"), new MaturingHelpRow(
             ReadInt(row, "ItemId"), ReadFloat(row, "applyRatio"), ReadFloat(row, "minAbility"), ReadFloat(row, "maxAbility"))));
         float? discount = null;
         LoadTable("Maturing_Compound_CostDiscount", row => discount ??= ReadFloat(row, "ratio"));
@@ -2837,7 +2884,7 @@ public sealed class FastLibConfigReader
         for (var type = 0; type < RefineTables.Types; type++)
         {
             var rows = new List<RefineMaterialRow>();
-            LoadTable($"ItemRefineTable{type}", row => rows.Add(new RefineMaterialRow(
+            LoadKeyedTable($"ItemRefineTable{type}", "MinLv", row => rows.Add(new RefineMaterialRow(
                 ReadInt(row, "MinLv"),
                 ReadInt(row, "MaxLv"),
                 Enumerable.Range(1, RefineTables.Levels).Select(n => ReadInt(row, $"ItemIdLv{n}")).ToArray(),
@@ -2845,7 +2892,7 @@ public sealed class FastLibConfigReader
             materials.Add(rows);
         }
         var supports = new Dictionary<int, RefineSupportRow>();
-        LoadTable("RefineSupportItemLevel", row => supports.TryAdd(ReadInt(row, "ID"), new RefineSupportRow(
+        LoadKeyedTable("RefineSupportItemLevel", "ID", row => supports.TryAdd(ReadInt(row, "ID"), new RefineSupportRow(
             ReadInt(row, "ID"), ReadInt(row, "MinRefineLevel"), ReadInt(row, "MaxRefineLevel"),
             ReadInt(row, "ItemId"), ReadInt(row, "ItemCount"), ReadFloat(row, "Prob"))));
         float? discount = null;
@@ -2856,7 +2903,7 @@ public sealed class FastLibConfigReader
             if (string.Equals(ReadString(row, "RuleName"), RefineSeedRule, StringComparison.Ordinal)) seed = ReadFloat(row, "Value");
         });
         var repairs = new List<RepairRow>();
-        LoadTable("RepairInfo", row => repairs.Add(new RepairRow(
+        LoadKeyedTable("RepairInfo", "ID", row => repairs.Add(new RepairRow(
             ReadInt(row, "RefineLv"), ReadInt(row, "Type"), ReadInt(row, "SubType"),
             ReadInt(row, "RepairId"), ReadInt(row, "RepairCnt"), ReadInt(row, "NeoEquip") != 0)));
         return new RefineTables { LevelRows = levels, Materials = materials, Supports = supports, Repairs = repairs, CostDiscount = discount ?? 0, RefineSeed = seed };
@@ -2873,7 +2920,7 @@ public sealed class FastLibConfigReader
         var curves = new Dictionary<string, IReadOnlyList<int>>(StringComparer.Ordinal);
         LoadTable("RandomStatImportTable", row => curves.TryAdd(ReadString(row, "Name"), CurveSteps.Select(step => ReadInt(row, step)).ToArray()));
         var attributes = new Dictionary<int, IReadOnlyList<(int Index, int Value)>>();
-        LoadTable("Item_Attribute", row =>
+        LoadItemTable("Item_Attribute", row =>
         {
             var values = new List<(int Index, int Value)>();
             for (var index = 0; index < AttributeColumns.Length; index++)
@@ -2915,6 +2962,13 @@ public sealed class FastLibConfigReader
         var minutes = new Dictionary<int, int>();
         LoadTable("GeneralTimerItem", row => minutes.TryAdd(ReadInt(row, "ItemID"), ReadInt(row, "Minute")));
         return minutes;
+    }
+
+    public IReadOnlyDictionary<int, int> LoadAutoDrillPets()
+    {
+        var autoDrillPets = new Dictionary<int, int>();
+        LoadKeyedTable("AutoDrillPetInfo", "ItemID", row => autoDrillPets.TryAdd(ReadInt(row, "ItemID"), ReadInt(row, "CoolTime")));
+        return autoDrillPets;
     }
 
     public DrillTables LoadDrillTables()
@@ -2966,8 +3020,7 @@ public sealed class FastLibConfigReader
         var stressPoints = new SortedDictionary<int, float>();
         LoadTable("StressPointInfo", row => stressPoints.TryAdd(ReadInt(row, "StressType"), ReadFloat(row, "Point")));
 
-        var autoDrillPets = new Dictionary<int, int>();
-        LoadTable("AutoDrillPetInfo", row => autoDrillPets.TryAdd(ReadInt(row, "ItemID"), ReadInt(row, "CoolTime")));
+        var autoDrillPets = LoadAutoDrillPets();
 
         var megaCrazyRatios = new Dictionary<int, float>();
         LoadTable("ESAction_EnchantedCDM", row => megaCrazyRatios.TryAdd(ReadInt(row, "Level"), ReadFloat(row, "Ratio")));
@@ -3024,7 +3077,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<ExchangeOffer> LoadExchangeOffers()
     {
         var offers = new List<ExchangeOffer>(2100);
-        LoadTable("ExchangeShopContents", row =>
+        LoadKeyedTable("ExchangeShopContents", "ExchangeID", row =>
         {
             var results = new List<int>(CompoundRecipe.ResultColumns);
             for (var column = 1; column <= CompoundRecipe.ResultColumns; column++)
@@ -3049,7 +3102,7 @@ public sealed class FastLibConfigReader
     {
         ArgumentNullException.ThrowIfNull(tableNames);
         var lists = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        LoadTablesNamed(tableNames, (tableName, row) =>
+        LoadKeyedTablesNamed(tableNames, "ExchangeID", (tableName, row) =>
         {
             if (!lists.TryGetValue(tableName, out var list)) lists[tableName] = list = new List<int>();
             list.Add(ReadInt(row, "ExchangeID"));
@@ -3065,7 +3118,7 @@ public sealed class FastLibConfigReader
             if (heads.Count < CompounderList.MaxLists) heads.Add((ReadString(row, "ListName"), ReadInt(row, "Grade")));
         });
         var entries = new Dictionary<string, List<CompounderEntry>>(StringComparer.Ordinal);
-        LoadTablesNamed(new HashSet<string>(heads.Select(head => head.Name), StringComparer.Ordinal), (tableName, row) =>
+        LoadKeyedTablesNamed(new HashSet<string>(heads.Select(head => head.Name), StringComparer.Ordinal), "CompoundID", (tableName, row) =>
         {
             if (!entries.TryGetValue(tableName, out var list)) entries[tableName] = list = new List<CompounderEntry>();
             list.Add(new CompounderEntry(ReadInt(row, "CompoundID"), ReadInt(row, "Hidden") != 0));
@@ -3108,7 +3161,7 @@ public sealed class FastLibConfigReader
     public IReadOnlyList<SkillMasterEntry> LoadSkillMasterInfo()
     {
         var entries = new List<SkillMasterEntry>(200);
-        LoadTable("SkillMasterInfo", row => entries.Add(new SkillMasterEntry(
+        LoadKeyedTable("SkillMasterInfo", "SkillId", row => entries.Add(new SkillMasterEntry(
             ReadInt(row, "SkillId"), ReadInt(row, "ItemId"), ReadInt(row, "ItemCnt"))));
         return entries;
     }
@@ -3226,7 +3279,7 @@ public sealed class FastLibConfigReader
         {
             Table = tableName,
             Level = ReadInt(row, "Level"),
-            Columns = new Dictionary<string, string>(row, StringComparer.Ordinal),
+            Columns = _skills.Apply(tableName, ReadInt(row, "Level").ToString(CultureInfo.InvariantCulture), new Dictionary<string, string>(row, StringComparer.Ordinal)),
         }));
         return rows;
     }
@@ -3271,6 +3324,14 @@ public sealed class FastLibConfigReader
 
     private void LoadTablesNamed(IReadOnlySet<string> tableNames, Action<string, IReadOnlyDictionary<string, string>> rowHandler) =>
         LoadTablesMatching(tableNames.Contains, rowHandler);
+
+    private void LoadKeyedTablesNamed(IReadOnlySet<string> tableNames, string keyField, Action<string, IReadOnlyDictionary<string, string>> rowHandler)
+    {
+        foreach (var name in tableNames)
+        {
+            LoadKeyedTable(name, keyField, row => rowHandler(name, row));
+        }
+    }
 
     private void LoadTablesMatching(Func<string, bool> wanted, Action<string, IReadOnlyDictionary<string, string>> rowHandler)
     {

@@ -1,3 +1,5 @@
+using tPoseidon.Core.Data;
+
 namespace tPoseidon.Core.Game.Ranking;
 
 public static class RankingRules
@@ -11,6 +13,8 @@ public static class RankingRules
     public const byte KillKind = 1;
     public const int CardBattleKinds = 4;
     public const int CardBattleMonster = 0;
+    public const int CardBattleRateFactor = 10000;
+    public const int CardBattleRateMinBattles = 50;
 
     public static int? MonsterRankingType(byte kind) => kind switch
     {
@@ -20,6 +24,25 @@ public static class RankingRules
     };
 
     public static int? CardBattleRankingType(byte kind) => kind < CardBattleKinds ? kind + 1 : null;
+
+    public static int CardBattleValue(byte kind, RankingRow row) => kind switch
+    {
+        0 => row.Value2,
+        1 => row.Value1,
+        2 => row.Value3,
+        _ => (int)((double)(float)((double)row.Value2 / row.Value3) * CardBattleRateFactor),
+    };
+
+    public static IReadOnlyList<RankingRow> CardBattleListed(byte kind, IReadOnlyList<RankingRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (kind < CardBattleKinds - 1) return rows;
+        return rows
+            .Where(row => row.Value3 > CardBattleRateMinBattles)
+            .OrderByDescending(row => CardBattleValue(kind, row))
+            .ThenBy(row => row.RankingOrder)
+            .ToList();
+    }
 
     public static int MonsterValue(int rankingType, int killCount, int recordTime) =>
         rankingType == TimeFirstType ? recordTime : killCount;

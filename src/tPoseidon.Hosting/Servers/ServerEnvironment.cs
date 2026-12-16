@@ -1,4 +1,5 @@
 using System.Globalization;
+using tPoseidon.Core.Common;
 using tPoseidon.Core.Common.Security;
 using tPoseidon.Core.Data;
 using tPoseidon.Core.Data.Postgres;
@@ -38,6 +39,11 @@ public static class ServerEnvironment
             [GuildCoinRules.PerWinVariable] = settings.GuildCoinsPerWin.ToString(inv),
             [CharacterSlotRules.Variable] = settings.CharacterSlots.ToString(inv),
         };
+
+        if (ClientFolder.ActiveLanguage(settings) is { } language)
+        {
+            environment[ClientText.LanguageVariable] = language.Id;
+        }
 
         foreach (var pair in Guard(server.Name, settings.Security, paths))
         {

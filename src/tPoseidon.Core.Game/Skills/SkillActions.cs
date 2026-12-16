@@ -116,6 +116,7 @@ public static class SkillActions
         int actionId, SkillTableRow action, SkillAttacker attacker, SkillTarget target, Random rng, SkillTableRow? enhancer = null)
     {
         ArgumentNullException.ThrowIfNull(action);
+        if (action.Formula is { Kind: FormulaKind.Damage } formula) return SkillFormulaEngine.Hit(formula, attacker, target, action, ElementOf(actionId), rng);
         if (actionId == ManaArrow) return ResolveArrow(action, enhancer, attacker, target, rng);
         if (SkillHitShapes.Find(actionId) is { } shape)
         {
@@ -138,6 +139,7 @@ public static class SkillActions
         SkillTableRow action, SkillTableRow? arrowRush, SkillAttacker attacker, SkillTarget target, Random rng)
     {
         ArgumentNullException.ThrowIfNull(action);
+        if (action.Formula is { Kind: FormulaKind.Damage } formula) return SkillFormulaEngine.Hit(formula, attacker, target, action, NoPropertyElement, rng);
         var bonus = arrowRush?.Value(SkillHitShapes.RatioColumn) ?? 0f;
         var coefficient = arrowRush?.Value(SkillHitShapes.ApplyRatioColumn) ?? 0f;
         if (!(bonus > 0f))
@@ -161,12 +163,15 @@ public static class SkillActions
         SkillTableRow action, SkillAttacker attacker, SkillTarget target, Random rng)
     {
         ArgumentNullException.ThrowIfNull(action);
+        var formula = action.Formula is { Kind: FormulaKind.Damage } custom ? custom : null;
         var power = attacker.Ap + (action.Amount(ArrowPowerColumn) ?? 0);
         var coefficient = action.Value(ApplyRatioColumn) ?? 0f;
         var hits = new List<SkillHit>(TornadoHitCount);
         for (var hitIndex = 0; hitIndex < TornadoHitCount; hitIndex++)
         {
-            var hit = SkillDamage.Physical(attacker, power, target, coefficient, NoElement, rng);
+            var hit = formula is null
+                ? SkillDamage.Physical(attacker, power, target, coefficient, NoElement, rng)
+                : SkillFormulaEngine.Hit(formula, attacker, target, action, NoElement, rng);
             var counts = hit.Damage > 0 && hit.Kind != SkillDamage.KindMiss && hit.Kind != TornadoUncountedKind;
             hits.Add(counts ? hit with { Damage = hit.Damage / TornadoHitCount } : hit);
         }

@@ -1,0 +1,8 @@
+[
+ { "table": "SkillMasterUIParams", "name": "^ListTitleCpt_([0-9]+)$", "ucf": "SkillMasterUI.ucf", "width": "iFieldTitleDimX_$1" },
+ { "table": "SkillRankUIParams", "name": "^TitleCaption([0-9]+)$", "ucf": "SkillRankUI.ucf", "width": "iFieldTitleDimX_$1" },
+ { "table": "CardBattleRankUIParams", "name": "^TitleCaption([0-9]+)$", "ucf": "CardBattleRankUI.ucf", "width": "iFieldTitleDimX_$1" },
+ { "table": "StatusRankUIParams", "name": "^TitleCaption([0-9]+)$", "ucf": "StatusRankUI.ucf", "width": "iFieldTitleDimX_$1" },
+ { "table": "ChannelChatUIParams", "name": "^Stat_RoomListTitle([0-9]+)$", "ucf": "ChannelChatUI.ucf", "width": "iRoomTitleDimX_$1" },
+ { "table": "TimeCapsuleUIParams", "name": "^TCList_Cap_([0-9]+)$", "ucf": "TimeCapsuleUI.ucf", "width": "iListView_Field_DimX_$1" }
+]

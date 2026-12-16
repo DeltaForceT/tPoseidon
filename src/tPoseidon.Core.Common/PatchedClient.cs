@@ -9,6 +9,7 @@ public static class PatchedClient
     public const string StateFolderName = ".tposeidon-content";
     public const string StateFileName = "state.json";
     public const string OriginalsFolderName = "originals";
+    public const string GameStateFolderName = ".tposeidon-game";
 
     private const int DeepestFolder = 4;
 
@@ -27,6 +28,62 @@ public static class PatchedClient
         if (entry.Created) return null;
         var original = Path.Combine(root, StateFolderName, OriginalsFolderName, key.Replace('/', Path.DirectorySeparatorChar));
         return File.Exists(original) ? original : path;
+    }
+
+    public static string? OriginalAs(string path, string asPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentException.ThrowIfNullOrEmpty(asPath);
+        var full = Path.GetFullPath(asPath);
+        if (RootOf(full) is not { } root) return null;
+        var key = Path.GetRelativePath(root, full).Replace('\\', '/');
+        if (!StateOf(root).TryGetValue(key, out var entry) || !string.Equals(HashOf(Path.GetFullPath(path)), entry.Output, StringComparison.OrdinalIgnoreCase)) return null;
+        if (entry.Created) return null;
+        var original = Path.Combine(root, StateFolderName, OriginalsFolderName, key.Replace('/', Path.DirectorySeparatorChar));
+        return File.Exists(original) ? original : null;
+    }
+
+    public static string? GameOriginal(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var full = Path.GetFullPath(path);
+        var folder = Path.GetDirectoryName(full);
+        for (var depth = 0; depth < DeepestFolder && !string.IsNullOrEmpty(folder); depth++)
+        {
+            var state = Path.Combine(folder, GameStateFolderName, StateFileName);
+            if (File.Exists(state)) return GameOriginalIn(folder, state, full);
+            folder = Path.GetDirectoryName(folder);
+        }
+
+        return null;
+    }
+
+    private static string? GameOriginalIn(string root, string state, string full)
+    {
+        var name = Path.GetFileName(full);
+        var hash = default(string);
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(state));
+            foreach (var item in document.RootElement.GetProperty("files").EnumerateArray())
+            {
+                var data = item.GetProperty("name").GetString() ?? string.Empty;
+                var isDat = string.Equals(data, name, StringComparison.OrdinalIgnoreCase);
+                var isIdx = string.Equals(Path.ChangeExtension(data, ".idx"), name, StringComparison.OrdinalIgnoreCase);
+                if (!isDat && !isIdx) continue;
+                hash ??= HashOf(full);
+                var output = item.GetProperty(isDat ? "datOutput" : "idxOutput").GetString() ?? string.Empty;
+                if (!string.Equals(hash, output, StringComparison.OrdinalIgnoreCase)) continue;
+                var original = Path.Combine(root, GameStateFolderName, OriginalsFolderName, item.GetProperty(isDat ? "datOriginal" : "idxOriginal").GetString() ?? string.Empty);
+                return File.Exists(original) ? original : null;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     public static string? Locate(string path) => ClientFiles.Locate(path) is { } found ? Original(found) ?? ClientFiles.LocateAlias(path) : null;

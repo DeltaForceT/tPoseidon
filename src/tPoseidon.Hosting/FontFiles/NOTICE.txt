@@ -1,0 +1,15 @@
+Client fonts generated for tPoseidon
+
+MSPGothic.fnt (Japanese, code page 932) is a bitmap rendering of PixelMplus12-Regular
+(PixelMplus-20130602, https://github.com/itouhiro/PixelMplus), Copyright (C) 2002-2013 M+ FONTS PROJECT,
+used under the M+ FONT LICENSE (LICENSE-MPlus.txt).
+
+nsimsun.fnt (Simplified Chinese, code page 936) is a bitmap rendering of fusion-pixel-12px-monospaced-zh_hans
+from Fusion Pixel Font 2026.11.10 (https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10),
+Copyright (c) 2022, TakWolf, used under the SIL Open Font License 1.1 (LICENSE-FusionPixel-OFL.txt).
+Fusion Pixel Font includes parts of Ark Pixel Font, Cubic 11 and Galmuri, under their own licences
+(LICENSE-ArkPixel-OFL.txt, LICENSE-Cubic11-OFL.txt, LICENSE-Galmuri-OFL.txt).
+
+The files are rebuilt with scripts/fonts/make_client_font.py:
+  python -P scripts/fonts/make_client_font.py --font PixelMplus12-Regular.ttf --encoding cp932 --out MSPGothic.fnt
+  python -P scripts/fonts/make_client_font.py --font fusion-pixel-12px-monospaced-zh_hans.ttf --encoding cp936 --out nsimsun.fnt
