@@ -42,6 +42,15 @@ public sealed class MapEditSession
 
     public EditState Baseline { get; }
 
+    public void Resume(EditState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _undo.Clear();
+        _redo.Clear();
+        _committed = state;
+        Set(state, true);
+    }
+
     public TileGrid? Tiles { get; private set; }
 
     public void UseTiles(TileGrid? tiles) => Tiles = tiles;

@@ -28,7 +28,10 @@ public sealed class ServerRatesFile
     public const string CapsSection = "Caps";
     public const string JumpUpKey = "JumpUp";
     public const string AbyssDungeonKey = "AbyssDungeon";
+    public const string GuildMembersSafeInPvpKey = "GuildMembersSafeInPvp";
     public const string BankCapKey = "MaxBankGalder";
+    public const string LevelCapKey = "MaxLevel";
+    public const int LevelCapMaximum = ushort.MaxValue;
 
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -37,7 +40,9 @@ public sealed class ServerRatesFile
     private bool _loadedExisted;
     private bool? _jumpUp;
     private bool? _abyssDungeon;
+    private bool? _guildMembersSafeInPvp;
     private ulong? _bankCap;
+    private int? _levelCap;
     private readonly Dictionary<ServerRate, double> _rates = [];
 
     public ServerRatesFile(string path)
@@ -50,7 +55,7 @@ public sealed class ServerRatesFile
 
     public bool Existed => _loadedExisted;
 
-    public bool HasChanges => _jumpUp is not null || _abyssDungeon is not null || _bankCap is not null || _rates.Count > 0;
+    public bool HasChanges => _jumpUp is not null || _abyssDungeon is not null || _guildMembersSafeInPvp is not null || _bankCap is not null || _levelCap is not null || _rates.Count > 0;
 
     public const string GlobalSection = "Global";
     public const double RateMaximum = 1000;
@@ -102,6 +107,12 @@ public sealed class ServerRatesFile
         set => _abyssDungeon = value;
     }
 
+    public bool GuildMembersSafeInPvp
+    {
+        get => _guildMembersSafeInPvp ?? ReadBool(_root, FeaturesSection, GuildMembersSafeInPvpKey) ?? ServerRates.Default().Features.GuildMembersSafeInPvp;
+        set => _guildMembersSafeInPvp = value;
+    }
+
     public ulong BankCap
     {
         get => _bankCap ?? ReadNumber(_root, CapsSection, BankCapKey) ?? ServerRates.Default().Caps.MaxBankGalder;
@@ -116,11 +127,27 @@ public sealed class ServerRatesFile
         }
     }
 
+    public int LevelCap
+    {
+        get => _levelCap ?? (ReadNumber(_root, CapsSection, LevelCapKey) is { } stored && stored <= LevelCapMaximum ? (int)stored : 0);
+        set
+        {
+            if (value is < 0 or > LevelCapMaximum)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            _levelCap = value;
+        }
+    }
+
     public void Load()
     {
         _jumpUp = null;
         _abyssDungeon = null;
+        _guildMembersSafeInPvp = null;
         _bankCap = null;
+        _levelCap = null;
         _rates.Clear();
         if (!File.Exists(Path))
         {
@@ -172,9 +199,19 @@ public sealed class ServerRatesFile
             Section(FeaturesSection)[Existing(Section(FeaturesSection), AbyssDungeonKey)] = abyssDungeon;
         }
 
+        if (_guildMembersSafeInPvp is { } guildSafe)
+        {
+            Section(FeaturesSection)[Existing(Section(FeaturesSection), GuildMembersSafeInPvpKey)] = guildSafe;
+        }
+
         if (_bankCap is { } bankCap)
         {
             Section(CapsSection)[Existing(Section(CapsSection), BankCapKey)] = JsonValue.Create(bankCap);
+        }
+
+        if (_levelCap is { } levelCap)
+        {
+            Section(CapsSection)[Existing(Section(CapsSection), LevelCapKey)] = JsonValue.Create(levelCap);
         }
 
         foreach (var (rate, value) in _rates)
@@ -202,7 +239,9 @@ public sealed class ServerRatesFile
 
         _jumpUp = null;
         _abyssDungeon = null;
+        _guildMembersSafeInPvp = null;
         _bankCap = null;
+        _levelCap = null;
         _rates.Clear();
         _loadedHash = Hash(bytes);
         _loadedExisted = true;

@@ -22,7 +22,7 @@ public static class MapEditorEntry
             return existing;
         }
 
-        var window = new MapEditorWindow(() => Source(host)) { SaveSettings = SaveSettings(host), DropsBackend = new DropsBackend(host) };
+        var window = new MapEditorWindow(() => Source(host)) { SaveSettings = SaveSettings(host), DropsBackend = new DropsBackend(host), Music = new MapMusicModel(new GameDataBackend(host), MusicPlayers.ForThisSystem()) };
         window.Closed += (_, _) => s_open = null;
         s_open = window;
         window.Show();

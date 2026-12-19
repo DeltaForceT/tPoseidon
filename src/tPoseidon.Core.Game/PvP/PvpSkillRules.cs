@@ -62,22 +62,26 @@ public static class PvpSkillRules
 
     public static bool GrantsSkillTm(byte casterPvpMode) => casterPvpMode == 0;
 
-    public static bool Attackable(byte attackerMode, byte attackerRecordMode, byte targetMode, bool sameParty, bool duelOpponents) =>
+    public static bool SameGuild(string? first, string? second) =>
+        !string.IsNullOrEmpty(first) && string.Equals(first, second, StringComparison.Ordinal);
+
+    public static bool Attackable(byte attackerMode, byte attackerRecordMode, byte targetMode, bool sameParty, bool duelOpponents, bool guildMembersSafe = false, bool sameGuild = false) =>
         attackerMode switch
         {
             PkRules.PkZoneMode => !sameParty
+                && !(guildMembersSafe && sameGuild)
                 && attackerRecordMode is PkRules.RecordOff or PkRules.RecordSkirmish
                 && targetMode == PkRules.PkZoneMode,
             DuelMode => targetMode == DuelMode && duelOpponents,
-            GuildGameTeamZeroMode => targetMode == GuildGameTeamOneMode,
-            GuildGameTeamOneMode => targetMode == GuildGameTeamZeroMode,
+            GuildGameTeamZeroMode => targetMode == GuildGameTeamOneMode && !(guildMembersSafe && sameGuild),
+            GuildGameTeamOneMode => targetMode == GuildGameTeamZeroMode && !(guildMembersSafe && sameGuild),
             _ => false,
         };
 
     public static bool MayTarget(
         byte attackerMode, byte attackerRecordMode, byte targetMode, bool sameParty, bool duelOpponents,
-        bool attackerObserves, bool targetObserves, bool targetDead, long targetHp) =>
-        Attackable(attackerMode, attackerRecordMode, targetMode, sameParty, duelOpponents)
+        bool attackerObserves, bool targetObserves, bool targetDead, long targetHp, bool guildMembersSafe = false, bool sameGuild = false) =>
+        Attackable(attackerMode, attackerRecordMode, targetMode, sameParty, duelOpponents, guildMembersSafe, sameGuild)
         && !attackerObserves && !targetObserves && !targetDead && targetHp > 0;
 
     public static bool PhysicalHits(long attackerAc, long targetHv, int roll) =>

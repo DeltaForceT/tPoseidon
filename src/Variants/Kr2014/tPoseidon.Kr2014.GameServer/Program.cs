@@ -675,7 +675,8 @@ try
     serverNoticeTexts = new tPoseidon.Core.Game.Notices.ServerNoticeTexts(
         krData.Texts.NameValueTable(tPoseidon.Core.Game.Notices.ServerNoticeTexts.ChangeJobTable),
         krData.Texts.NameStringTable(tPoseidon.Core.Game.Notices.ServerNoticeTexts.AwakenTable),
-        krData.Texts.CharacterTypes.Jobs);
+        krData.Texts.CharacterTypes.Jobs,
+        krData.Texts.StringTable);
     pkInfo = krData.SocialSystems.PkInfo;
     guildGameTypes = krData.SocialSystems.GuildGameTypeTables;
     guildGameRewards = krData.SocialSystems.GuildGameRewardTables;
@@ -1623,6 +1624,8 @@ var mail = new MailController(
     mapId => mapKindById.TryGetValue(mapId, out var postMap) ? postMap.Option : 0,
     PlayerConditionOf);
 
+tPoseidon.Core.Data.IMyShopCash myShopCash = new tPoseidon.Core.InterServer.MasterMyShopCash(() => masterClient, selfIdentity.ServerIndex, msg => Console.WriteLine($"{LogTag} {msg}"));
+
 var cashBox = new CashBoxController(
     new tPoseidon.Core.InterServer.MasterCashBox(() => masterClient, selfIdentity.ServerIndex, msg => Console.WriteLine($"{LogTag} {msg}")),
     itemStore,
@@ -1704,6 +1707,7 @@ var soulSystem = new SoulController(
     tPoseidon.Core.Game.Monsters.PickupRules.BagCapacity,
     LogTag);
 soulSystem.SoulRanOut = player => SyncTartarosBuffsAsync(player);
+soulSeeds.GuardianChanged = (player, previous, current) => soulSystem.GuardianChangedAsync(player, previous, current);
 soulSeeds.Hatched = async player =>
 {
     await SyncGuardianEntityOfAsync(player, "[awaken]", withEffect: false).ConfigureAwait(false);
@@ -2667,6 +2671,11 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
                     warehouse.Leave();
                     return bank.OpenAsync(bankCt);
                 },
+                AdjustMyShopCash = async (cashDelta, cashCt) =>
+                {
+                    var cashOutcome = await AdjustMyShopCashAsync(currentChar, cashDelta, "npc script", cashCt).ConfigureAwait(false);
+                    await NoticeMyShopCashAsync(liveSessions.TryGetValue(ctx, out var cashSt) ? cashSt : null, cashDelta, cashOutcome, cashCt).ConfigureAwait(false);
+                },
                 OpenCashBox = cashBoxCt =>
                 {
                     compound.Leave();
@@ -2876,6 +2885,9 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             {
                 Character = () => currentChar,
                 Stats = () => statManager,
+                MyShopCashOf = MyShopCashOfItem,
+                AdjustMyShopCash = (cashAmount, cashReason, cashCt) => AdjustMyShopCashAsync(currentChar, cashAmount, cashReason, cashCt),
+                MyShopCashNotice = (cashAsked, cashOutcome, cashCt) => NoticeMyShopCashAsync(liveSessions.TryGetValue(ctx, out var cashNoticeSt) ? cashNoticeSt : null, cashAsked, cashOutcome, cashCt),
                 EntityId = () => liveSessions.TryGetValue(ctx, out var useSt) ? useSt.PlayerEntityId : (ushort)0,
                 MaxHp = () => liveSessions.TryGetValue(ctx, out var useHpSt) ? useHpSt.PlayerMaxHp : 0,
                 MaxMp = () => liveSessions.TryGetValue(ctx, out var useMpSt) ? useMpSt.PlayerMaxMp : 0,
@@ -4329,6 +4341,8 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             state.ReleaseWornSlot = ReleaseWornSlotAsync;
             state.SetLevel = SetLevelAsync;
             state.SetTmLevel = GiveTmLevelAsync;
+            state.GiveGuardian = (giftUid, giftFirst, giftCt) => soulSeeds.GiftedAsync(state, giftUid, giftFirst, giftCt);
+            state.RemoveGuardian = (strippedUid, strippedNoneLeft, strippedCt) => soulSeeds.RemovedAsync(state, strippedUid, strippedNoneLeft, strippedCt);
             state.GainHitExp = gain => GainExp(gain, fromSwing: true, gmRate: true);
             state.GainExpTotal = gain => GainExp(gain, fromSwing: false, gmRate: true);
             state.GainRewardExp = gain => GainExp(gain, fromSwing: false, gmRate: false);
@@ -4395,7 +4409,7 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
         async Task<uint> SetLevelAsync(ushort requestedLevel, CancellationToken setCt)
         {
             if (statManager is null || currentChar is null || !liveSessions.TryGetValue(ctx, out var levelSt)) return GameMasterFrames.AckLevelNotOnline;
-            var plan = LevelSetRules.Plan(statManager.Level, statManager.Exp, requestedLevel, levelExpChart);
+            var plan = LevelSetRules.Plan(statManager.Level, statManager.Exp, requestedLevel, levelExpChart, serverRatesProvider.Current.Caps.MaxLevel);
             switch (plan.Outcome)
             {
                 case LevelSetOutcome.InvalidLevel:
@@ -4488,6 +4502,10 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             progressSt.Pet?.Speech.Raise(tPoseidon.Core.Game.Pets.PetSpeechState.LevelUpEvent);
             Console.WriteLine($"{LogTag} {ctx.Remote} [progress] level {outcome.Level} (+{outcome.LevelsGained}), exp {outcome.Exp}, bonus points {bonusPoints}, HP {grown.Hp}, MP {grown.Mp}");
             _ = systemLink.LevelChangedAsync(currentChar.CharacterId, (uint)outcome.Level, CancellationToken.None);
+            if (outcome.Level == levelExpChart.CapFor(serverRatesProvider.Current.Caps.MaxLevel) && serverNoticeTexts.MaxLevelReached(currentChar.Name, outcome.Level) is { } maxLevelNotice)
+            {
+                _ = masterSystemNotice.SendAsync(maxLevelNotice, CancellationToken.None);
+            }
             if (scriptEvents is { } levelScripts) _ = levelScripts(tPoseidon.Core.Game.Scripting.Lang.EventKind.LevelUp, outcome.Level, null);
             var giftedCharacter = currentChar;
             var firstGiftLevel = outcome.Level - outcome.LevelsGained + 1;
@@ -9643,7 +9661,9 @@ InGameSessionState? PvpTargetById(InGameSessionState attacker, ushort entityId, 
         && player.SharesSceneWith(attacker)
         && tPoseidon.Core.Game.PvP.PvpSkillRules.MayTarget(
             attacker.PvpMode, attacker.PkRecordMode, player.PvpMode, InSameParty(principal, player), pvpDuels.MayStrike(principal, player),
-            guildGames.IsObserver(principal), guildGames.IsObserver(player), player.IsDead, player.Stats?.CurrentHp ?? 0));
+            guildGames.IsObserver(principal), guildGames.IsObserver(player), player.IsDead, player.Stats?.CurrentHp ?? 0,
+            serverRatesProvider.Current.Features.GuildMembersSafeInPvp,
+            tPoseidon.Core.Game.PvP.PvpSkillRules.SameGuild(principal.Guild?.GuildName, player.Guild?.GuildName)));
 }
 
 InGameSessionState? PvpTargetOf(InGameSessionState attacker, IEnumerable<InGameSessionState> players) =>
@@ -10511,6 +10531,17 @@ void QueueContentSend(Func<Task> send)
 {
     lock (contentSendGate) contentSendChain = contentSendChain.ContinueWith(_ => send(), TaskScheduler.Default).Unwrap();
 }
+
+long MyShopCashOfItem(int itemId) =>
+    tPoseidon.Core.LibConfig.ItemCashRewards.Of(tPoseidon.Core.LibConfig.PackOverrides.ForLibConfigSource(krLibConfigPath, tPoseidon.Core.LibConfig.OverridePack.FileName), itemId);
+
+Task<tPoseidon.Core.Data.MyShopCashOutcome> AdjustMyShopCashAsync(Character? character, long amount, string reason, CancellationToken ct) =>
+    character is null
+        ? Task.FromResult(tPoseidon.Core.Data.MyShopCashOutcome.Refused(tPoseidon.Core.Data.MyShopCashRefusal.UnknownAccount))
+        : myShopCash.AdjustAsync(character.CharacterId, character.OwnerAccountId, amount, reason, ct);
+
+Task NoticeMyShopCashAsync(InGameSessionState? target, long asked, tPoseidon.Core.Data.MyShopCashOutcome outcome, CancellationToken ct) =>
+    target is null ? Task.CompletedTask : TellScriptLineAsync(target, tPoseidon.Core.Data.MyShopCashText.Describe(asked, outcome), ct);
 
 Task TellScriptLineAsync(InGameSessionState target, string text, CancellationToken ct) =>
     target.SendFrameAsync(
@@ -24397,6 +24428,8 @@ internal sealed class InGameSessionState
     public Func<byte, CancellationToken, Task<bool>>? ReleaseWornSlot { get; set; }
     public Func<ushort, CancellationToken, Task<uint>>? SetLevel { get; set; }
     public Func<ushort, CancellationToken, Task<uint>>? SetTmLevel { get; set; }
+    public Func<ulong, bool, CancellationToken, Task<uint>>? GiveGuardian { get; set; }
+    public Func<ulong, bool, CancellationToken, Task<uint>>? RemoveGuardian { get; set; }
     public InstantChatSign? InstantChatSign { get; set; }
     public ushort? InstantChatState { get; set; }
     public bool IsProtected(DateTimeOffset now) => GameMasterImmortal || now < ProtectedUntil;

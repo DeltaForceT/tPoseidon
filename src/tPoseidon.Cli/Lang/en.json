@@ -388,5 +388,7 @@
   "CliPromptChoice": "Choice",
   "CliPromptPickANumberFromTo": "Pick a number from 1 to {0}.",
   "CliPromptIsNeededPassItOn": "{0} is needed; pass it on the command line when running without a terminal.",
-  "CliHelpCommandLanguageOption": "Language: --lang en|ko|zh-Hans|ja|pt-BR, or TPOSEIDON_LANG. The default is the system language."
+  "CliHelpCommandLanguageOption": "Language: --lang en|ko|zh-Hans|ja|pt-BR, or TPOSEIDON_LANG. The default is the system language.",
+  "CliCashCommandGrantOrTake": "Use either --grant or --take, not both.",
+  "CliHelpCommandAccountNameTakeAmount": "  --account <name> --take <amount>      take cash (the balance never goes below 0)"
 }

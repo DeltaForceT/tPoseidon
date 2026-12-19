@@ -540,5 +540,11 @@
   "HelpPointMission": "Monsters of a mission appear here.",
   "HelpPointEscort": "The NPC of an escort mission walks along these points.",
   "HelpRegionPortal": "Players who step in here go to the other map.",
-  "HelpRegionMovement": "Monsters of this area walk around inside this frame."
+  "HelpRegionMovement": "Monsters of this area walk around inside this frame.",
+  "BlockGiveMyShopCash": "Give My Shop Cash",
+  "BlockTakeMyShopCash": "Take My Shop Cash",
+  "EffectGiveMyShopCash": "Gives {0} My Shop Cash",
+  "EffectTakeMyShopCash": "Takes {0} My Shop Cash",
+  "FlowGiveMyShopCash": "Give {0} My Shop Cash",
+  "FlowTakeMyShopCash": "Take {0} My Shop Cash"
 }

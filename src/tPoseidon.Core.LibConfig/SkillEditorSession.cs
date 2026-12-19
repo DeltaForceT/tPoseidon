@@ -525,7 +525,7 @@ public sealed partial class SkillEditorSession
         var entries = new List<SkillDiffEntry>();
         foreach (var cell in _draft.Cells)
         {
-            if (cell.Table == SkillFormulaSet.Table || cell.Table == SkillMasterNames.Table)
+            if (cell.Table == SkillFormulaSet.Table || cell.Table == SkillMasterNames.Table || MapMusicNames.Owns(cell.Table))
             {
                 continue;
             }

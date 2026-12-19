@@ -12,11 +12,11 @@ public readonly record struct LevelSetPlan(LevelSetOutcome Outcome, int TargetLe
 
 public static class LevelSetRules
 {
-    public static LevelSetPlan Plan(int currentLevel, ulong currentExp, int requestedLevel, LevelExpChart chart)
+    public static LevelSetPlan Plan(int currentLevel, ulong currentExp, int requestedLevel, LevelExpChart chart, int maxLevelSetting = 0)
     {
         ArgumentNullException.ThrowIfNull(chart);
         if (requestedLevel < LevelExpChart.FirstLevel) return new LevelSetPlan(LevelSetOutcome.InvalidLevel, currentLevel, 0);
-        var target = Math.Min(requestedLevel, LevelExpChart.LastLevel);
+        var target = Math.Min(requestedLevel, chart.CapFor(maxLevelSetting));
         if (target < currentLevel) return new LevelSetPlan(LevelSetOutcome.LowerRefused, currentLevel, 0);
         if (target == currentLevel) return new LevelSetPlan(LevelSetOutcome.SameLevel, currentLevel, 0);
 

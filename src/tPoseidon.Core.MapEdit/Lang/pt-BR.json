@@ -540,5 +540,11 @@
   "HelpPointMission": "Os monstros de uma missão aparecem aqui.",
   "HelpPointEscort": "O NPC de uma missão de escolta anda por estes pontos.",
   "HelpRegionPortal": "Os jogadores que entram aqui vão para o outro mapa.",
-  "HelpRegionMovement": "Os monstros desta área andam dentro desta moldura."
+  "HelpRegionMovement": "Os monstros desta área andam dentro desta moldura.",
+  "BlockGiveMyShopCash": "Dar cash da Minha Loja",
+  "BlockTakeMyShopCash": "Tirar cash da Minha Loja",
+  "EffectGiveMyShopCash": "Dá {0} de cash da Minha Loja",
+  "EffectTakeMyShopCash": "Tira {0} de cash da Minha Loja",
+  "FlowGiveMyShopCash": "Dar {0} de cash da Minha Loja",
+  "FlowTakeMyShopCash": "Tirar {0} de cash da Minha Loja"
 }

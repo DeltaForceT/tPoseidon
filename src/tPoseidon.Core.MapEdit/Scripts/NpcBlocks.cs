@@ -24,6 +24,10 @@ public sealed record GiveMoneyBlock(long Amount) : NpcBlock;
 
 public sealed record TakeMoneyBlock(long Amount) : NpcBlock;
 
+public sealed record GiveMyShopCashBlock(long Amount) : NpcBlock;
+
+public sealed record TakeMyShopCashBlock(long Amount) : NpcBlock;
+
 public sealed record GiveExpBlock(long Amount) : NpcBlock;
 
 public sealed record GiveTmBlock(long Amount) : NpcBlock;

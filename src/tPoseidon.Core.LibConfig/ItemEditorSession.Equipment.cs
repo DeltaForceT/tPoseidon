@@ -12,9 +12,9 @@ public sealed partial class ItemEditorSession
 
     private static readonly string[] SetMemberPrefixes = ["ItemID", "Item"];
 
-    public IReadOnlyList<int> EquipTypes => [.. All().Select(item => item.Type).Where(EquipmentFields.IsWearable).Distinct().Order()];
+    public IReadOnlyList<int> EquipTypes => Derived().EquipTypes ??= [.. All().Select(item => item.Type).Where(EquipmentFields.IsWearable).Distinct().Order()];
 
-    public IReadOnlyList<EquipGroup> EquipGroups(string table) => EquipmentFields.Arrange(Columns(table).Where(column => !column.IsKey).Select(column => column.Name));
+    public IReadOnlyList<EquipGroup> EquipGroups(string table) => EquipmentFields.Arrange(Columns(table).Where(column => !column.IsKey && column.Name != ItemCashRewards.Field).Select(column => column.Name));
 
     public bool IsWearable(string table, int id) => Exists(table, id) && EquipmentFields.IsWearable(Number(table, id, "Type"));
 
@@ -56,28 +56,31 @@ public sealed partial class ItemEditorSession
         var terms = (query ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var choices = new List<EquipLookChoice>();
-        foreach (var item in All())
+        if (!LookCandidates().TryGetValue(type, out var candidates))
         {
-            if (item.Type != type || item.Table == table && item.Id == id)
+            return choices;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var item = candidate.Item;
+            if (item.Table == table && item.Id == id)
             {
                 continue;
             }
 
-            var file = Value(item.Table, item.Id, EquipmentFields.EquipFileField).Trim();
-            if (file.Length == 0 || terms.Length > 0 && !terms.All(term => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || file.Contains(term, StringComparison.OrdinalIgnoreCase) || item.Id.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.Ordinal)))
+            var file = candidate.File;
+            if (terms.Length > 0 && !terms.All(term => item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || file.Contains(term, StringComparison.OrdinalIgnoreCase) || item.Id.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.Ordinal)))
             {
                 continue;
             }
 
-            var pivot = PivotKeyOf(item.Table, item.Id);
-            var part = Value(item.Table, item.Id, EquipmentFields.PartFileField).Trim();
-            var palette = (int)Wide(Value(item.Table, item.Id, EquipmentFields.PaletteField));
-            if (!seen.Add(file + "|" + pivot.ToString(CultureInfo.InvariantCulture) + "|" + part + "|" + palette.ToString(CultureInfo.InvariantCulture)))
+            if (!seen.Add(file + "|" + candidate.Pivot.ToString(CultureInfo.InvariantCulture) + "|" + candidate.Part + "|" + candidate.Palette.ToString(CultureInfo.InvariantCulture)))
             {
                 continue;
             }
 
-            choices.Add(new EquipLookChoice(item.Table, item.Id, item.Name, file, part, pivot, palette, Value(item.Table, item.Id, EquipmentFields.HideField).Trim(), item.MinLevel));
+            choices.Add(new EquipLookChoice(item.Table, item.Id, item.Name, file, candidate.Part, candidate.Pivot, candidate.Palette, candidate.Hide, item.MinLevel));
             if (choices.Count >= limit)
             {
                 break;
@@ -85,6 +88,39 @@ public sealed partial class ItemEditorSession
         }
 
         return choices;
+    }
+
+    private Dictionary<int, List<ItemLookCandidate>> LookCandidates()
+    {
+        lock (_derivedLock)
+        {
+            var derived = Derived();
+            if (derived.Looks is { } known)
+            {
+                return known;
+            }
+
+            var looks = new Dictionary<int, List<ItemLookCandidate>>();
+            foreach (var item in derived.All)
+            {
+                var file = Value(item.Table, item.Id, EquipmentFields.EquipFileField).Trim();
+                if (file.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!looks.TryGetValue(item.Type, out var list))
+                {
+                    list = [];
+                    looks[item.Type] = list;
+                }
+
+                list.Add(new ItemLookCandidate(item, file, PivotKeyOf(item.Table, item.Id), Value(item.Table, item.Id, EquipmentFields.PartFileField).Trim(), (int)Wide(Value(item.Table, item.Id, EquipmentFields.PaletteField)), Value(item.Table, item.Id, EquipmentFields.HideField).Trim()));
+            }
+
+            derived.Looks = looks;
+            return looks;
+        }
     }
 
     public CellSetResult CopyLook(string table, int id, string fromTable, int fromId)
@@ -107,17 +143,38 @@ public sealed partial class ItemEditorSession
 
     public IReadOnlyList<EquipSetInfo> SetsOf(int itemId)
     {
-        var found = new List<EquipSetInfo>();
-        foreach (var set in SetTables.SelectMany(AllSetRefs))
+        lock (_derivedLock)
         {
-            var members = MembersOf(set);
-            if (members.Contains(itemId))
+            var derived = Derived();
+            if (derived.Sets is null)
             {
-                found.Add(new EquipSetInfo(set.Table, set.Id, SetName(set), members, set.Table == SetTable ? SetBonuses(set.Id) : []));
-            }
-        }
+                var index = new Dictionary<int, List<EquipSetInfo>>();
+                foreach (var set in SetTables.SelectMany(AllSetRefs))
+                {
+                    var members = MembersOf(set);
+                    if (members.Count == 0)
+                    {
+                        continue;
+                    }
 
-        return found;
+                    var info = new EquipSetInfo(set.Table, set.Id, SetName(set), members, set.Table == SetTable ? SetBonuses(set.Id) : []);
+                    foreach (var member in members)
+                    {
+                        if (!index.TryGetValue(member, out var list))
+                        {
+                            list = [];
+                            index[member] = list;
+                        }
+
+                        list.Add(info);
+                    }
+                }
+
+                derived.Sets = index;
+            }
+
+            return derived.Sets.TryGetValue(itemId, out var found) ? found : [];
+        }
     }
 
     public IReadOnlyList<int> SetMembers(int setId) =>

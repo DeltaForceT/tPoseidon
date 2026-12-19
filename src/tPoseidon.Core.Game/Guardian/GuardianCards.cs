@@ -11,6 +11,7 @@ public static class GuardianCardRules
 {
     public const byte NoGroup = 0xFF;
     public const int MaxLevel = 10;
+    public const int GroupSize = 8;
     public const int ForcedLevel = 1;
 
     public static byte GroupOf(int cardType) => cardType switch

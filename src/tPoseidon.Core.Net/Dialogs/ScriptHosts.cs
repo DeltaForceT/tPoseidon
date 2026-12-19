@@ -180,6 +180,16 @@ public sealed class ScriptPlayerHost : ScriptHostBase, IScriptSessionHost
         return true;
     }
 
+    public override void GiveMyShopCash(long amount)
+    {
+        if (amount > 0) _effects.Queue(ct => _executor.AdjustMyShopCashForScript(amount, ct));
+    }
+
+    public override void TakeMyShopCash(long amount)
+    {
+        if (amount > 0) _effects.Queue(ct => _executor.AdjustMyShopCashForScript(-amount, ct));
+    }
+
     public override void GiveExperience(long amount)
     {
         if (amount > 0) _effects.Queue(ct => _executor.GrantProgressForScript(amount, 0, ct));

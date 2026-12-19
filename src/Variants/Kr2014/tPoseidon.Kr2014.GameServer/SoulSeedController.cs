@@ -6,6 +6,7 @@ using tPoseidon.Core.Game.Quests;
 using tPoseidon.Core.Game.SoulSeed;
 using tPoseidon.Core.InterServer;
 using tPoseidon.Core.LibConfig;
+using tPoseidon.Core.Net.Social;
 using tPoseidon.Core.Net.World;
 
 internal sealed class SoulSeedController
@@ -28,6 +29,7 @@ internal sealed class SoulSeedController
     public Action<InGameSessionState>? OnBuffUpdated { get; set; }
     public Action<InGameSessionState>? OnBuffRestored { get; set; }
     public Func<InGameSessionState, Task>? Hatched { get; set; }
+    public Func<InGameSessionState, ulong, ulong, Task>? GuardianChanged { get; set; }
 
     public SoulSeedController(
         MasterSoulSeeds master,
@@ -232,6 +234,91 @@ internal sealed class SoulSeedController
         _ = CompleteAwakenAsync(player, awakening);
         Console.WriteLine($"{_logTag} [awaken] 0x{player.PlayerEntityId:X4} asks for guardian {guardianType} (kind {kind}, rare {rare}, levels {string.Join(",", combined)})");
         return NpcScript.Pending;
+    }
+
+    public async Task<uint> GiftedAsync(InGameSessionState player, ulong guardianUid, bool first, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Character is not { } character) return GameMasterFrames.AckGuardianNotLoaded;
+        if (player.SeedBusy || player.GuardianBusy)
+        {
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardian {guardianUid} not shown: another guardian operation is pending");
+            return GameMasterFrames.AckGuardianBusy;
+        }
+        player.SeedBusy = true;
+        player.GuardianBusy = true;
+        try
+        {
+            if (await ReloadAsync(player, character.CharacterId, character.Level, ct).ConfigureAwait(false) is not { } login) return GameMasterFrames.AckGuardianNotLoaded;
+            if (first && !player.Skills.ContainsKey(SoulSeedRules.SummonGuardianSkill))
+            {
+                player.Skills = new Dictionary<int, int>(player.Skills) { [SoulSeedRules.SummonGuardianSkill] = 1 };
+                await SendAsync(player, Opcode.S2C_SKILL_LEARNED, SkillFrames.Record((ushort)SoulSeedRules.SummonGuardianSkill, 1, 0)).ConfigureAwait(false);
+                await _broadcast(player, Opcode.S2C_SKILL_LEARN_SEEN, SkillFrames.LearnSeen(player.PlayerEntityId)).ConfigureAwait(false);
+            }
+            await _showGuardians(player, ct).ConfigureAwait(false);
+            if (Hatched is { } afterGift) await afterGift(player).ConfigureAwait(false);
+            var rare = login.Guardians.FirstOrDefault(guardian => guardian.GuardianUid == guardianUid)?.RareType ?? 0;
+            await SendAsync(player, first ? Opcode.S2C_AWAKENED : Opcode.S2C_GUARDIAN_AWAKENED, GuardianFrames.Awakened(player.PlayerEntityId, rare)).ConfigureAwait(false);
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardian {guardianUid} shown{(first ? " (first guardian)" : string.Empty)}");
+            return GameMasterFrames.AckOk;
+        }
+        finally
+        {
+            player.GuardianBusy = false;
+            player.SeedBusy = false;
+        }
+    }
+
+    public async Task<uint> RemovedAsync(InGameSessionState player, ulong guardianUid, bool noneLeft, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Character is not { } character) return GameMasterFrames.AckGuardianNotLoaded;
+        if (player.SeedBusy || player.GuardianBusy)
+        {
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardian {guardianUid} removal not shown: another guardian operation is pending");
+            return GameMasterFrames.AckGuardianBusy;
+        }
+        player.SeedBusy = true;
+        player.GuardianBusy = true;
+        try
+        {
+            var previous = player.Guardians?.Equipped?.GuardianUid ?? 0;
+            if (await ReloadAsync(player, character.CharacterId, character.Level, ct).ConfigureAwait(false) is not { } login) return GameMasterFrames.AckGuardianNotLoaded;
+            if (noneLeft)
+            {
+                player.Seed.Clear();
+                player.Skills = player.Skills.Where(skill => skill.Key != SoulSeedRules.SummonGuardianSkill).ToDictionary(skill => skill.Key, skill => skill.Value);
+                await SendAsync(player, Opcode.S2C_OP_045A_TBD, GuardianFrames.AwakenResetDone(player.PlayerEntityId)).ConfigureAwait(false);
+            }
+            else
+            {
+                await _showGuardians(player, ct).ConfigureAwait(false);
+            }
+            if (Hatched is { } afterRemoval) await afterRemoval(player).ConfigureAwait(false);
+            var current = login.Equipped?.GuardianUid ?? 0;
+            if (previous == guardianUid && current != 0 && GuardianChanged is { } changed) await changed(player, previous, current).ConfigureAwait(false);
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardian {guardianUid} removed{(noneLeft ? " (the last one, awakening cleared)" : string.Empty)}");
+            return GameMasterFrames.AckOk;
+        }
+        finally
+        {
+            player.GuardianBusy = false;
+            player.SeedBusy = false;
+        }
+    }
+
+    private async Task<GuardianLogin?> ReloadAsync(InGameSessionState player, ulong characterId, int characterLevel, CancellationToken ct)
+    {
+        if (await _guardians.LoadAsync(characterId, ct).ConfigureAwait(false) is not { } login) return null;
+        player.Guardians = login;
+        if (login.Equipped is { } equipped)
+        {
+            var checkedEquipped = GuardianLoginCheck.Validate(equipped, _guardianTables().NextExpByLevel, _guardianTables().BasicStats, player.Stats?.Level ?? characterLevel);
+            player.Guardians = login with { Equipped = checkedEquipped };
+            await _guardians.SaveCheckedAsync(characterId, equipped, checkedEquipped, ct).ConfigureAwait(false);
+        }
+        return login;
     }
 
     public Task<int> ResetAwakeningAsync(InGameSessionState player)

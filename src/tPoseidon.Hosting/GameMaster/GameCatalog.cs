@@ -1,4 +1,5 @@
 using tPoseidon.Core.Data;
+using tPoseidon.Core.Game.Guardian;
 using tPoseidon.Core.Game.PlayerShop;
 using tPoseidon.Core.Game.Skills;
 using tPoseidon.Core.LibConfig;
@@ -22,8 +23,9 @@ public sealed record ChatCommandHelp(string Name, string Keyword, string Argumen
 
 public sealed class GameCatalog
 {
-    private GameCatalog(string? source, string? problem, ItemNames items, IReadOnlyList<CatalogMonster> monsters, IReadOnlyList<CatalogNpc> npcs, IReadOnlyList<CatalogMap> maps, IReadOnlyList<CatalogSkill> skills, IReadOnlyList<MyCampItemEntry> campItems, Func<IReadOnlyDictionary<string, string>>? words = null, Func<IReadOnlyDictionary<int, DrillParamEntry>>? drills = null, Func<CharacterTypeNames>? characterTypes = null, Func<IReadOnlyDictionary<int, int>>? timerMinutes = null, IReadOnlyDictionary<int, string>? characterFiles = null, IReadOnlyDictionary<int, string>? characterNames = null)
+    private GameCatalog(string? source, string? problem, ItemNames items, IReadOnlyList<CatalogMonster> monsters, IReadOnlyList<CatalogNpc> npcs, IReadOnlyList<CatalogMap> maps, IReadOnlyList<CatalogSkill> skills, IReadOnlyList<MyCampItemEntry> campItems, Func<IReadOnlyDictionary<string, string>>? words = null, Func<IReadOnlyDictionary<int, DrillParamEntry>>? drills = null, Func<CharacterTypeNames>? characterTypes = null, Func<IReadOnlyDictionary<int, int>>? timerMinutes = null, IReadOnlyDictionary<int, string>? characterFiles = null, IReadOnlyDictionary<int, string>? characterNames = null, Func<GuardianGiftCatalog>? guardians = null)
     {
+        _guardians = new Lazy<GuardianGiftCatalog?>(() => guardians?.Invoke());
         CharacterNames = characterNames ?? new Dictionary<int, string>();
         _characterFiles = characterFiles ?? new Dictionary<int, string>();
         _words = new Lazy<IReadOnlyDictionary<string, string>>(words ?? (() => new Dictionary<string, string>()));
@@ -50,8 +52,11 @@ public sealed class GameCatalog
     private readonly Lazy<IReadOnlyDictionary<int, DrillParamEntry>> _drills;
     private readonly Lazy<CharacterTypeNames> _characterTypes;
     private readonly Lazy<IReadOnlyDictionary<int, int>> _timerMinutes;
+    private readonly Lazy<GuardianGiftCatalog?> _guardians;
 
     public string? Source { get; }
+
+    public GuardianGiftCatalog? Guardians => _guardians.Value;
 
     public string? Problem { get; }
 
@@ -131,8 +136,16 @@ public sealed class GameCatalog
             .Select(group => group.First())
             .OrderBy(entry => entry.Id)
             .ToList();
-        return new GameCatalog(libconfigPath, null, catalog.Items.ToItemNames(), monsters, npcs, maps, skills, campItems, () => catalog.Texts.WordStrings, () => catalog.WorldSystems.DrillTables.Drills, () => catalog.Texts.CharacterTypes, () => catalog.ItemSystems.GeneralTimerItems, pictures, names);
+        return new GameCatalog(libconfigPath, null, catalog.Items.ToItemNames(), monsters, npcs, maps, skills, campItems, () => catalog.Texts.WordStrings, () => catalog.WorldSystems.DrillTables.Drills, () => catalog.Texts.CharacterTypes, () => catalog.ItemSystems.GeneralTimerItems, pictures, names, () => GuardiansOf(catalog));
     }
+
+    private static GuardianGiftCatalog GuardiansOf(tPoseidon.Core.DataCatalog.StoreCatalog catalog) =>
+        new(
+            catalog.GuardianSoul.GuardianTables,
+            catalog.GuardianSoul.SoulSeedTables.GuardianNames,
+            catalog.GuardianSoul.RareTitles,
+            catalog.Skills.SkillCards,
+            catalog.Skills.RuneSkills.GroupBy(rune => rune.Id).ToDictionary(group => group.Key, group => group.First().Name));
 
     public ItemDetails DescribeItem(ItemName item) =>
         ItemDetailBuilder.Build(item, new ItemDetailData(_words.Value, _drills.Value, _characterTypes.Value, _timerMinutes.Value));

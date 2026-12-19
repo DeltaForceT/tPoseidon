@@ -59,10 +59,27 @@ public static class LibConfigDatDecryptor
         var input = new byte[paddedLen];
         ciphertext.CopyTo(input);
 
-        var output = new byte[paddedLen];
-        for (var off = 0; off < paddedLen; off += 8)
+        var first = new uint[Rounds];
+        var second = new uint[Rounds];
+        var sum = InitialSum;
+        for (var i = 0; i < Rounds; i++)
         {
-            DecryptBlock(input.AsSpan(off, 8), output.AsSpan(off, 8), keyWords);
+            first[i] = unchecked(sum + keyWords[(sum >> 11) & 3]);
+            sum = unchecked(sum - Delta);
+            second[i] = unchecked(sum + keyWords[sum & 3]);
+        }
+
+        var output = new byte[paddedLen];
+        var blocks = paddedLen / 8;
+        const int Chunk = 1 << 16;
+        var chunks = (blocks + Chunk - 1) / Chunk;
+        if (chunks <= 1)
+        {
+            DecryptRange(input, output, 0, blocks, first, second);
+        }
+        else
+        {
+            Parallel.For(0, chunks, chunk => DecryptRange(input, output, chunk * Chunk, Math.Min(blocks, (chunk + 1) * Chunk), first, second));
         }
 
         return output;
@@ -94,18 +111,21 @@ public static class LibConfigDatDecryptor
         return trimmed;
     }
 
-    private static void DecryptBlock(ReadOnlySpan<byte> inBlock, Span<byte> outBlock, uint[] key)
+    private static void DecryptRange(byte[] input, byte[] output, int fromBlock, int toBlock, uint[] first, uint[] second)
     {
-        var v0 = BinaryPrimitives.ReadUInt32BigEndian(inBlock[..4]);
-        var v1 = BinaryPrimitives.ReadUInt32BigEndian(inBlock.Slice(4, 4));
-        var s = InitialSum;
-        for (var i = 0; i < Rounds; i++)
+        for (var block = fromBlock; block < toBlock; block++)
         {
-            v1 = unchecked(v1 - ((((v0 << 4) ^ (v0 >> 5)) + v0) ^ (s + key[(s >> 11) & 3])));
-            s = unchecked(s - Delta);
-            v0 = unchecked(v0 - ((((v1 << 4) ^ (v1 >> 5)) + v1) ^ (s + key[s & 3])));
+            var offset = block * 8;
+            var v0 = BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(offset, 4));
+            var v1 = BinaryPrimitives.ReadUInt32BigEndian(input.AsSpan(offset + 4, 4));
+            for (var i = 0; i < Rounds; i++)
+            {
+                v1 = unchecked(v1 - ((((v0 << 4) ^ (v0 >> 5)) + v0) ^ first[i]));
+                v0 = unchecked(v0 - ((((v1 << 4) ^ (v1 >> 5)) + v1) ^ second[i]));
+            }
+
+            BinaryPrimitives.WriteUInt32BigEndian(output.AsSpan(offset, 4), v0);
+            BinaryPrimitives.WriteUInt32BigEndian(output.AsSpan(offset + 4, 4), v1);
         }
-        BinaryPrimitives.WriteUInt32BigEndian(outBlock[..4], v0);
-        BinaryPrimitives.WriteUInt32BigEndian(outBlock.Slice(4, 4), v1);
     }
 }

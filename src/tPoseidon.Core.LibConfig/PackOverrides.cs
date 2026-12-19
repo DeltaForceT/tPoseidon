@@ -69,6 +69,27 @@ public sealed class PackOverrides
 
         return found;
     }
+    public IReadOnlyDictionary<int, long> LongCells(IEnumerable<string> tables, string field)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        var found = new Dictionary<int, long>();
+        if (!_pack.Enabled)
+        {
+            return found;
+        }
+
+        var wanted = tables.ToHashSet(StringComparer.Ordinal);
+        foreach (var cell in _pack.Cells)
+        {
+            if (cell.Field == field && wanted.Contains(cell.Table) && int.TryParse(cell.Row, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id) && long.TryParse(cell.Value.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            {
+                found[id] = value;
+            }
+        }
+
+        return found;
+    }
+
     public SkillFormulaSet Formulas() => SkillFormulaSet.From(_pack);
 
     public bool Sets(string table, string row, string field) => _pack.Enabled && _pack.Has(table, row, field);

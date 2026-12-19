@@ -338,6 +338,20 @@ internal sealed class GameMasterController : IDisposable
                 Console.WriteLine($"{_logTag} [gm] TM level {targetTmLevel} for 0x{tmLevelledId:X}: {(tmLevelResult == GameMasterFrames.AckOk ? "set" : $"refused ({tmLevelResult})")}");
                 await AcknowledgeAsync(order, GameMasterFrames.ReportSetTmLevel, tmLevelResult, ct).ConfigureAwait(false);
                 break;
+            case GameMasterFrames.OrderGiveGuardian when GameMasterFrames.TryReadGiveGuardianOrder(order.Data, out var giftedId, out var giftedUid, out _, out var giftedFirst):
+                var guardianGiftResult = _playerById(giftedId) is { GiveGuardian: { } giveGuardian }
+                    ? await giveGuardian(giftedUid, giftedFirst, ct).ConfigureAwait(false)
+                    : GameMasterFrames.AckGuardianNotLoaded;
+                Console.WriteLine($"{_logTag} [gm] guardian {giftedUid} for 0x{giftedId:X}: {(guardianGiftResult == GameMasterFrames.AckOk ? "shown" : $"saved, not shown ({guardianGiftResult})")}");
+                await AcknowledgeAsync(order, GameMasterFrames.ReportGiveGuardian, guardianGiftResult, ct).ConfigureAwait(false);
+                break;
+            case GameMasterFrames.OrderRemoveGuardian when GameMasterFrames.TryReadRemoveGuardianOrder(order.Data, out var strippedId, out var strippedUid, out _, out var strippedNoneLeft):
+                var guardianRemovalResult = _playerById(strippedId) is { RemoveGuardian: { } removeGuardian }
+                    ? await removeGuardian(strippedUid, strippedNoneLeft, ct).ConfigureAwait(false)
+                    : GameMasterFrames.AckGuardianNotLoaded;
+                Console.WriteLine($"{_logTag} [gm] guardian {strippedUid} removed from 0x{strippedId:X}: {(guardianRemovalResult == GameMasterFrames.AckOk ? "shown" : $"saved, not shown ({guardianRemovalResult})")}");
+                await AcknowledgeAsync(order, GameMasterFrames.ReportRemoveGuardian, guardianRemovalResult, ct).ConfigureAwait(false);
+                break;
             case GameMasterFrames.OrderSetFlight when GameMasterFrames.TryReadToggle(order.Data, out var flying):
                 if (_playerById(order.CharacterId) is not { } flyer)
                 {

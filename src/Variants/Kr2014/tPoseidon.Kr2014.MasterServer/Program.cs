@@ -64,6 +64,7 @@ IPostStore? postStore = null;
 IChargedItemStore? chargedItemStore = null;
 ITradeStore? tradeStore = null;
 IGuardianStateStore? guardianStore = null;
+IGuardianGiftStore? guardianGiftStore = null;
 IHonorTitleStore? honorTitleStore = null;
 IMemoryPortStore? memoryPortStore = null;
 IFortuneStore? fortuneStore = null;
@@ -79,6 +80,7 @@ IAwakeningStore? awakeningStore = null;
 ISoulStore? soulStore = null;
 IShadowBonusStore? shadowBonusStore = null;
 IJumpUpStore? jumpUpStore = null;
+ICashShopStore? cashShopStore = null;
 IMegaphoneQueueStore megaphoneStore = new InMemoryMegaphoneQueueStore();
 Func<string> islandName = () => string.Empty;
 try
@@ -95,7 +97,9 @@ try
     postStore = new PostgresPostStore(pg.DataSource);
     chargedItemStore = new PostgresChargedItemStore(pg.DataSource);
     tradeStore = new PostgresTradeStore(pg.DataSource);
-    guardianStore = new PostgresGuardianStateStore(pg.DataSource);
+    var postgresGuardians = new PostgresGuardianStateStore(pg.DataSource);
+    guardianStore = postgresGuardians;
+    guardianGiftStore = postgresGuardians;
     honorTitleStore = new PostgresHonorTitleStore(pg.DataSource);
     memoryPortStore = new PostgresMemoryPortStore(pg.DataSource);
     fortuneStore = new PostgresFortuneStore(pg.DataSource);
@@ -110,6 +114,7 @@ try
     awakeningStore = new PostgresAwakeningStore(pg.DataSource);
     soulStore = new PostgresSoulStore(pg.DataSource);
     jumpUpStore = new PostgresJumpUpStore(pg.DataSource);
+    cashShopStore = new PostgresCashShopStore(pg.DataSource);
     shadowBonusStore = new PostgresShadowBonusStore(pg.DataSource);
     megaphoneStore = new PostgresMegaphoneQueueStore(pg.DataSource);
     var serverRegistry = new PostgresServerRegistryStore(pg.DataSource);
@@ -160,9 +165,17 @@ if (guardianStore is not null)
 {
     dispatcher.Register(GuardianHandler.Requests, new GuardianHandler(guardianStore));
 }
+if (guardianGiftStore is not null)
+{
+    dispatcher.Register(GuardianGiveHandler.Requests, new GuardianGiveHandler(guardianGiftStore));
+}
 if (jumpUpStore is not null)
 {
     dispatcher.Register(JumpUpHandler.Requests, new JumpUpHandler(jumpUpStore));
+}
+if (cashShopStore is not null)
+{
+    dispatcher.Register(CashAdjustHandler.Requests, new CashAdjustHandler(cashShopStore, CashPolicyEnvironment.Read()));
 }
 if (honorTitleStore is not null)
 {

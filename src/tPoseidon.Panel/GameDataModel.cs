@@ -36,10 +36,17 @@ public sealed class GameDataModel
 
     public const string ShareKey = "share";
 
+    private readonly IGameDataBackend _backend;
+
     private bool _itemsRequested;
+
+    private ItemEditorSession? _setsSession;
+
+    private long _setsStamp = -1;
 
     public GameDataModel(IGameDataBackend backend, ShopsParts? shops = null)
     {
+        _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         Shops = shops;
         Flow = new PackFlow(backend) { Compose = Compose };
         Skills = new SkillEditorModel(backend, Flow);
@@ -87,7 +94,19 @@ public sealed class GameDataModel
         Sets.Changed += () => Changed?.Invoke();
         Pets.Changed += () => Changed?.Invoke();
         Growth.Changed += () => Changed?.Invoke();
-        Items.Changed += Sets.Refresh;
+        Items.Changed += () =>
+        {
+            var session = Items.Session;
+            var stamp = session?.Pack.Stamp ?? -1;
+            if (ReferenceEquals(session, _setsSession) && stamp == _setsStamp)
+            {
+                return;
+            }
+
+            _setsSession = session;
+            _setsStamp = stamp;
+            Sets.Refresh();
+        };
         Sets.ItemsChanged += Items.ExternalEdit;
         Items.SetUsage = Sets.UsageOf;
         Items.PetUsage = Pets.UsageOf;
@@ -426,7 +445,7 @@ public sealed class GameDataModel
     {
         var owners = new (OverridePack? Pack, Func<string, bool> Tables)[]
         {
-            (Skills.Session?.Pack, table => !ItemNames.EditableTables.Contains(table, StringComparer.Ordinal) && !MonsterNames.EditableTables.Contains(table, StringComparer.Ordinal) && !RecipeNames.EditableTables.Contains(table, StringComparer.Ordinal) && Recipes.Session?.OwnsTable(table) != true && Pets.Session?.OwnsTable(table) != true && Growth.Session?.OwnsTable(table) != true && !PetNames.EditableTables.Contains(table, StringComparer.Ordinal) && !GrowthNames.OwnedTables.Contains(table, StringComparer.Ordinal) && !BoxNames.EditableTables.Contains(table, StringComparer.Ordinal)),
+            (Skills.Session?.Pack, table => !ItemNames.EditableTables.Contains(table, StringComparer.Ordinal) && !MonsterNames.EditableTables.Contains(table, StringComparer.Ordinal) && !RecipeNames.EditableTables.Contains(table, StringComparer.Ordinal) && Recipes.Session?.OwnsTable(table) != true && Pets.Session?.OwnsTable(table) != true && Growth.Session?.OwnsTable(table) != true && !PetNames.EditableTables.Contains(table, StringComparer.Ordinal) && !GrowthNames.OwnedTables.Contains(table, StringComparer.Ordinal) && !BoxNames.EditableTables.Contains(table, StringComparer.Ordinal) && !MapMusicNames.Owns(table)),
             (Items.Session?.Pack, table => ItemNames.EditableTables.Contains(table, StringComparer.Ordinal)),
             (Monsters.Session?.Pack, table => MonsterNames.EditableTables.Contains(table, StringComparer.Ordinal)),
             (Recipes.Session?.Pack, table => RecipeNames.EditableTables.Contains(table, StringComparer.Ordinal) || Recipes.Session?.OwnsTable(table) == true),
@@ -439,6 +458,8 @@ public sealed class GameDataModel
         {
             return null;
         }
+
+        present.Add((_backend.LoadPack(), MapMusicNames.Owns));
 
         var pack = present[0].Pack!.Clone();
         foreach (var owner in present.Skip(1))

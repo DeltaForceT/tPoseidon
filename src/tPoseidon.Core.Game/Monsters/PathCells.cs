@@ -33,6 +33,12 @@ public sealed class PathCells
 
     public bool IsStartBlocked(int cellX, int cellY) => _mover is not { Observer: true } && _geometry.IsBlocked(cellX, cellY);
 
+    public bool IsStartReserved(int cellX, int cellY)
+    {
+        if (_mover is not { Observer: false } mover || _layer is null) return false;
+        return mover.Grid.IsReserved(mover.Layer, cellY * _geometry.CellsX + cellX);
+    }
+
     public bool IsWallAt(int cellX, int cellY)
     {
         if (_mover is null) return _geometry.IsBlocked(cellX, cellY);

@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="tPoseidon.Core.LibConfig.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Supplement\ReferencedTables.json" LogicalName="ReferencedTables.json" />
     <EmbeddedResource Include="Supplement\ReferencedRows.json" LogicalName="ReferencedRows.json" />
     <EmbeddedResource Include="Translations\fallback-english.json" LogicalName="FallbackTranslations.json" />

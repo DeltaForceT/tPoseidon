@@ -388,5 +388,7 @@
   "CliPromptYN": "Y/n",
   "CliPromptChoice": "选择",
   "CliPromptPickANumberFromTo": "请选择 1 到 {0} 之间的数字。",
-  "CliPromptIsNeededPassItOn": "需要 {0}；在没有终端的情况下运行时，请通过命令行传入。"
+  "CliPromptIsNeededPassItOn": "需要 {0}；在没有终端的情况下运行时，请通过命令行传入。",
+  "CliCashCommandGrantOrTake": "--grant 和 --take 只能使用其中一个。",
+  "CliHelpCommandAccountNameTakeAmount": "  --account <name> --take <amount>      扣除现金（余额不会低于 0）"
 }

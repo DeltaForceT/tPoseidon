@@ -125,7 +125,7 @@ public static class GmPlayersPage
                 kit.Tool(Loc.T(Str.GmPlayersPageSetLevel), "set-level", checks =>
                 {
                     var who = Who(checks);
-                    return [who, checks.Number(levelBox, Loc.T(Str.GmPickersLevel), LevelExpChart.FirstLevel, LevelExpChart.LastLevel)];
+                    return [who, checks.Number(levelBox, Loc.T(Str.GmPickersLevel), LevelExpChart.FirstLevel, ushort.MaxValue)];
                 }, arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetTheLevelOfTo, arguments[0], arguments[1]), Loc.T(Str.GmPlayersPageBonusPointsStatsGiftsAnd), Loc.T(Str.GmPlayersPageSetLevel)), primary: true)));
 
         var tmLevelBox = GmKit.Box(Loc.T(Str.GmPlayersPageTmLevel), 80, "50");
@@ -139,6 +139,25 @@ public static class GmPlayersPage
                     var who = Who(checks);
                     return [who, checks.Number(tmLevelBox, Loc.T(Str.GmPlayersPageTmLevel), 1, TmLevelChart.LastLevel)];
                 }, arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetTmLevelOfTo, arguments[0], arguments[1]), Loc.T(Str.GmPlayersPageTmPointsFollow), Loc.T(Str.GmPlayersPageSetTmLevel)), primary: true)));
+
+        model.Wire(GmGuardianWindow.Command);
+        model.Wire(GmGuardianView.RemoveCommand);
+        var chooseGuardian = GmKit.Plain(Loc.T(Str.GmPlayersPageChooseGuardian), primary: true);
+        chooseGuardian.Click += async (_, _) =>
+        {
+            var catalog = await model.CatalogAsync().ConfigureAwait(true);
+            if (catalog.Guardians is null)
+            {
+                await model.Fail(Loc.T(Str.GmPlayersPageGiveGuardian), Loc.T(Str.GmGuardianNoData)).ConfigureAwait(true);
+                return;
+            }
+
+            new GmGuardianWindow(kit, catalog.Guardians, player.CharacterName.Text?.Trim() ?? string.Empty).Show(kit.Owner);
+        };
+        var guardianSection = GmKit.Section(
+            Loc.T(Str.GmPlayersPageGiveGuardian),
+            Loc.T(Str.GmPlayersPageGiveGuardianHint),
+            GmKit.Line(chooseGuardian));
 
         var memo = GmKit.Lines(Loc.T(Str.GmPlayersPageMemoText));
         var memoSection = GmKit.Section(
@@ -194,6 +213,7 @@ public static class GmPlayersPage
             new GmTab(Loc.T(Str.GmPlayersPageTeachASkill), skillSection),
             new GmTab(Loc.T(Str.GmPlayersPageSetLevel), levelSection),
             new GmTab(Loc.T(Str.GmPlayersPageSetTmLevel), tmLevelSection),
+            new GmTab(Loc.T(Str.GmPlayersPageGiveGuardian), guardianSection),
             new GmTab(Loc.T(Str.GmPlayersPageMemo), memoSection),
             new GmTab(Loc.T(Str.GmPlayersPageMembership), membershipSection),
             new GmTab(Loc.T(Str.GmPlayersPageKick), kickSection),

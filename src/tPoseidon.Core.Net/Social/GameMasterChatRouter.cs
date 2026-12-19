@@ -130,6 +130,10 @@ public sealed class GameMasterChatRouter
                 GameMasterService.SetLevel(characterId, args.Count == 2 ? args[1] : string.Empty, targetLevel, _online),
             GameMasterChat.SetTmLevel when args.Count is 1 or 2 && ushort.TryParse(args[0], out var targetTmLevel) =>
                 GameMasterService.SetTmLevel(characterId, args.Count == 2 ? args[1] : string.Empty, targetTmLevel, _online),
+            GameMasterChat.GiveGuardian when args.Count >= GuardianGiftDesk.FixedArguments =>
+                _service.GiveGuardian(characterId, args, _online),
+            GameMasterChat.RemoveGuardian when args.Count == GuardianGiftDesk.RemoveArguments =>
+                _service.RemoveGuardian(characterId, args, _online),
             GameMasterChat.Fly when args.Count == 1 && GameMasterChat.TryParseSwitch(args[0], out var flying) =>
                 _service.Fly(characterId, flying, true),
             GameMasterChat.SuperNotice when args.Count == 1 => _service.SuperNotice(0, args[0]),

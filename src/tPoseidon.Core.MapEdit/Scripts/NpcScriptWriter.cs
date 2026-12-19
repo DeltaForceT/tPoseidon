@@ -184,6 +184,12 @@ public static class NpcScriptWriter
             case TakeMoneyBlock take:
                 Line(text, depth, $"takemoney({Number(take.Amount)});");
                 break;
+            case GiveMyShopCashBlock cash:
+                Line(text, depth, $"givemyshopcash({Number(cash.Amount)});");
+                break;
+            case TakeMyShopCashBlock cash:
+                Line(text, depth, $"takemyshopcash({Number(cash.Amount)});");
+                break;
             case GiveExpBlock exp:
                 Line(text, depth, $"giveexp({Number(exp.Amount)});");
                 break;

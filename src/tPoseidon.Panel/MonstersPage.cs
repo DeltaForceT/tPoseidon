@@ -34,7 +34,7 @@ public sealed class MonstersSectionView : StackPanel
     private readonly Button _redo = PageParts.Action(Loc.T(Str.SkillEdRedo));
     private readonly Button _revertAll = PageParts.Action(Loc.T(Str.SkillEdRevertAll));
     private readonly StackPanel _details = new() { Spacing = 8 };
-    private readonly Dictionary<string, TextBox> _textBoxes = new(StringComparer.Ordinal);
+    private Dictionary<string, TextBox> _textBoxes = new(StringComparer.Ordinal);
     private readonly StackPanel _fieldCards = new() { Spacing = 12 };
     private readonly StackPanel _preview = new() { Spacing = 8 };
     private readonly GmPictureSlot _previewSlot;
@@ -59,10 +59,14 @@ public sealed class MonstersSectionView : StackPanel
     private readonly TextBlock _sheetText = new() { Foreground = Tokens.TextMuted, FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _lookName = new() { Foreground = Tokens.TextMuted, FontSize = Tokens.FontSizeCaption };
     private readonly TextBlock _diff = new() { FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap };
-    private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (TextBlock Original, Button Reset, string Table, string Field)> _marks = new(StringComparer.Ordinal);
+    private readonly Dictionary<bool, MonsterGrid> _grids = [];
+    private Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
+    private Dictionary<string, (TextBlock Original, Button Reset, string Table, string Field)> _marks = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _typeLabels = [];
+    private readonly DeferredSync _deferred;
     private int? _builtFor;
+    private bool _builtHasLook;
+    private List<(string Table, string Field, TextBlock Cell)> _readOnly = [];
     private MonsterEditorSession? _builtSession;
     private int _usageStamp = -1;
     private bool _syncing;
@@ -70,6 +74,7 @@ public sealed class MonstersSectionView : StackPanel
     public MonstersSectionView(MonstersModel model)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
+        _deferred = new DeferredSync(Sync);
         _pack = new PackCardsView(model.Flow, () => model.IsLoaded && model.Session is not null, model.RestoreBackupAsync);
         _previewSlot = new GmPictureSlot(() => _model.Art, 96, 2);
         Spacing = 12;
@@ -120,7 +125,7 @@ public sealed class MonstersSectionView : StackPanel
         {
             if (!_syncing && _list.SelectedItem is MonsterListItem item)
             {
-                _model.Select(item.Id);
+                _deferred.Click(() => _model.Select(item.Id));
             }
         };
         _clone.Click += (_, _) => _model.CloneSelected();
@@ -351,6 +356,11 @@ public sealed class MonstersSectionView : StackPanel
 
     private void OnChanged()
     {
+        if (_deferred.Defer())
+        {
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
             Sync();
@@ -363,6 +373,7 @@ public sealed class MonstersSectionView : StackPanel
 
     private void Sync()
     {
+        _deferred.Ran();
         _syncing = true;
         var types = new List<string> { Loc.T(Str.ItemEdTypeAll) };
         types.AddRange(_model.Types.Select(MonstersModel.TypeLabel));
@@ -440,30 +451,82 @@ public sealed class MonstersSectionView : StackPanel
             return;
         }
 
-        _builtFor = key;
-        _builtSession = _model.Session;
-        _boxes.Clear();
-        _marks.Clear();
-        _textBoxes.Clear();
-        _fieldCards.Children.Clear();
-        _details.Children.Clear();
-        if (key is null)
+        var hasLook = _model.SelectedHasLook;
+        if (key is not null && _builtFor is not null && ReferenceEquals(_builtSession, _model.Session) && _builtHasLook == hasLook)
         {
+            _builtFor = key;
             return;
         }
 
-        _details.Children.Add(new TextBlock { Text = Loc.T(Str.ItemEdNameLabel), Foreground = Tokens.TextMuted });
+        if (!ReferenceEquals(_builtSession, _model.Session))
+        {
+            _grids.Clear();
+            _details.Children.Clear();
+            _fieldCards.Children.Clear();
+        }
+
+        _builtFor = key;
+        _builtSession = _model.Session;
+        _builtHasLook = hasLook;
+        foreach (var grid in _grids.Values)
+        {
+            grid.Details.IsVisible = false;
+            grid.Cards.IsVisible = false;
+        }
+
+        if (key is null)
+        {
+            _readOnly = [];
+            _boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+            _marks = new Dictionary<string, (TextBlock Original, Button Reset, string Table, string Field)>(StringComparer.Ordinal);
+            _textBoxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+            return;
+        }
+
+        if (!_grids.TryGetValue(hasLook, out var built))
+        {
+            built = CreateGrid();
+            _grids[hasLook] = built;
+            _details.Children.Add(built.Details);
+            _fieldCards.Children.Add(built.Cards);
+        }
+
+        _readOnly = built.ReadOnly;
+        _boxes = built.Boxes;
+        _marks = built.Marks;
+        _textBoxes = built.TextBoxes;
+        built.Details.IsVisible = true;
+        built.Cards.IsVisible = true;
+    }
+
+    private sealed record MonsterGrid(
+        StackPanel Details,
+        StackPanel Cards,
+        Dictionary<string, TextBox> TextBoxes,
+        Dictionary<string, TextBox> Boxes,
+        Dictionary<string, (TextBlock Original, Button Reset, string Table, string Field)> Marks,
+        List<(string Table, string Field, TextBlock Cell)> ReadOnly);
+
+    private MonsterGrid CreateGrid()
+    {
+        var readOnly = new List<(string Table, string Field, TextBlock Cell)>();
+        var boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+        var marks = new Dictionary<string, (TextBlock Original, Button Reset, string Table, string Field)>(StringComparer.Ordinal);
+        var textBoxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+        var details = new StackPanel { Spacing = 8 };
+        var cards = new StackPanel { Spacing = 12 };
+        details.Children.Add(new TextBlock { Text = Loc.T(Str.ItemEdNameLabel), Foreground = Tokens.TextMuted });
         foreach (var field in _model.TextFields)
         {
             var box = new TextBox { MinHeight = 0, Height = GameSkin.ControlHeight, Width = 420, Padding = new Thickness(5, 2) };
             Wire(box, MonsterNames.Table, field);
-            _textBoxes[field] = box;
+            textBoxes[field] = box;
             if (field != MonsterNames.NameField)
             {
-                _details.Children.Add(new TextBlock { Text = field, Foreground = Tokens.TextMuted });
+                details.Children.Add(new TextBlock { Text = field, Foreground = Tokens.TextMuted });
             }
 
-            _details.Children.Add(box);
+            details.Children.Add(box);
         }
 
         foreach (var section in _model.Sections)
@@ -485,18 +548,20 @@ public sealed class MonstersSectionView : StackPanel
                     var box = new TextBox { MinHeight = 0, Height = GameSkin.ControlHeight, Padding = new Thickness(5, 2), FontSize = Tokens.FontSizeCaption, Width = 210 };
                     Wire(box, entry.Table, entry.Name);
                     var boxKey = BoxKey(entry.Table, entry.Name);
-                    _boxes[boxKey] = box;
+                    boxes[boxKey] = box;
                     Place(grid, box, 2, row);
                     var reset = PageParts.Action(Loc.T(Str.ItemEdReset));
                     var table = entry.Table;
                     var field = entry.Name;
                     reset.Click += (_, _) => _model.RevertCell(table, field);
                     Place(grid, reset, 3, row);
-                    _marks[boxKey] = (original, reset, table, field);
+                    marks[boxKey] = (original, reset, table, field);
                 }
                 else
                 {
-                    Place(grid, new TextBlock { Text = _model.Original(entry.Table, entry.Name), Foreground = Tokens.TextPrimary, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption }, 2, row);
+                    var shown = new TextBlock { Foreground = Tokens.TextPrimary, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption };
+                    Place(grid, shown, 2, row);
+                    readOnly.Add((entry.Table, entry.Name, shown));
                 }
 
                 row++;
@@ -525,8 +590,10 @@ public sealed class MonstersSectionView : StackPanel
             }
 
             content.Children.Add(new ScrollViewer { MaxHeight = 420, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = grid });
-            _fieldCards.Children.Add(PageParts.Card(MonstersModel.SectionTitle(section.Key), section.Key == "look" ? Loc.T(Str.MonsterEdLookNote) : null, content));
+            cards.Children.Add(PageParts.Card(MonstersModel.SectionTitle(section.Key), section.Key == "look" ? Loc.T(Str.MonsterEdLookNote) : null, content));
         }
+
+        return new MonsterGrid(details, cards, textBoxes, boxes, marks, readOnly);
     }
 
     private static void Detach(Control control) => (control.Parent as Avalonia.Controls.Panel)?.Children.Remove(control);
@@ -560,6 +627,11 @@ public sealed class MonstersSectionView : StackPanel
             box.Foreground = changed ? Tokens.Accent : fromFile ? Tokens.Warning : Tokens.TextPrimary;
             mark.Original.Text = changed ? _model.Original(mark.Table, mark.Field) : fromFile ? Loc.F(Str.MonsterEdFromFile, _model.Original(mark.Table, mark.Field)) : string.Empty;
             mark.Reset.IsVisible = changed;
+        }
+
+        foreach (var (table, field, cell) in _readOnly)
+        {
+            cell.Text = _model.Original(table, field);
         }
 
         _syncing = was;

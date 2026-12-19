@@ -147,17 +147,64 @@ public sealed class ItemsModel
 
     public EquipmentPreviewModel Trial => _trial ??= new EquipmentPreviewModel(_backend, BodyPart);
 
-    public bool SelectedIsWearable => _selected is { } key && _session?.IsWearable(key.Table, key.Id) == true;
+    private SelectionFacts Facts()
+    {
+        var stamp = _session?.Pack.Stamp ?? -1;
+        if (_facts is null || _facts.Stamp != stamp || _facts.Key != _selected || !ReferenceEquals(_facts.Session, _session))
+        {
+            _facts = new SelectionFacts(stamp, _selected, _session);
+        }
 
-    public IReadOnlyList<EquipGroup> Groups => _selected is { } key && _session is not null ? _session.EquipGroups(key.Table) : [];
+        return _facts;
+    }
 
-    public EquipLook? Look => SelectedIsWearable && _selected is { } key ? _session!.LookOf(key.Table, key.Id) : null;
+    public bool SelectedIsWearable => Facts().Wearable ??= _selected is { } key && _session?.IsWearable(key.Table, key.Id) == true;
+
+    public IReadOnlyList<EquipGroup> Groups => Facts().Groups ??= _selected is { } key && _session is not null ? _session.EquipGroups(key.Table) : [];
+
+    public EquipLook? Look
+    {
+        get
+        {
+            var facts = Facts();
+            if (!facts.LookKnown)
+            {
+                facts.Look = SelectedIsWearable && _selected is { } key ? _session!.LookOf(key.Table, key.Id) : null;
+                facts.LookKnown = true;
+            }
+
+            return facts.Look;
+        }
+    }
 
     public IReadOnlyList<EquipLookChoice> LookChoices { get; private set; } = [];
 
-    public IReadOnlyList<EquipSetInfo> Sets => SelectedIsWearable && _selected is { } key && _session is not null ? _session.SetsOf(key.Id) : [];
+    public IReadOnlyList<EquipSetInfo> Sets => Facts().Sets ??= SelectedIsWearable && _selected is { } key && _session is not null ? _session.SetsOf(key.Id) : [];
 
-    public IReadOnlyDictionary<string, string> Attributes => _selected is { } key && _session is not null ? _session.Attributes(key.Id) : new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> Attributes => Facts().Attributes ??= _selected is { } key && _session is not null ? _session.Attributes(key.Id) : new Dictionary<string, string>();
+
+    private sealed class SelectionFacts(long stamp, ItemKey? key, ItemEditorSession? session)
+    {
+        public long Stamp { get; } = stamp;
+
+        public ItemKey? Key { get; } = key;
+
+        public ItemEditorSession? Session { get; } = session;
+
+        public bool? Wearable { get; set; }
+
+        public IReadOnlyList<EquipGroup>? Groups { get; set; }
+
+        public bool LookKnown { get; set; }
+
+        public EquipLook? Look { get; set; }
+
+        public IReadOnlyList<EquipSetInfo>? Sets { get; set; }
+
+        public IReadOnlyDictionary<string, string>? Attributes { get; set; }
+    }
+
+    private SelectionFacts? _facts;
 
     public string LookQuery
     {
@@ -430,7 +477,11 @@ public sealed class ItemsModel
         return assets => ItemInfoWindow.Render(input, assets);
     }
 
-    public Task ShowDescPreview(string? name = null, string? comment = null) => DescPreview.Show(DescriptionPreview(name, comment));
+    public Task ShowDescPreview(string? name = null, string? comment = null)
+    {
+        var key = _selected is { } selected && _session is not null ? (selected, _session.Pack.Stamp, name, comment, _backend.ClientFolder) : default((ItemKey, long, string?, string?, string)?);
+        return DescPreview.Show(DescriptionPreview(name, comment), key);
+    }
 
     public string Original(string field) => _selected is { } key && _session is not null ? _session.Original(key.Table, key.Id, field) : string.Empty;
 

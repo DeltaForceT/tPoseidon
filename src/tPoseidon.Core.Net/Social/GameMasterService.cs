@@ -76,6 +76,8 @@ public sealed class GameMasterService
 
     public IMegaphoneQueueStore? MegaphoneNotices { get; init; }
 
+    public GuardianGiftDesk? GuardianGifts { get; init; }
+
     public GameMasterService(IGmAuthorityStore authority, Encoding text)
     {
         _authority = authority ?? throw new ArgumentNullException(nameof(authority));
@@ -387,6 +389,80 @@ public sealed class GameMasterService
         return SetLevel(receiver, level);
     }
 
+    public GameMasterOutbox? GiveGuardian(ulong gameMaster, IReadOnlyList<string> arguments, Func<string, ulong?> online)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(online);
+        if (arguments.Count < GuardianGiftDesk.FixedArguments) return null;
+        var outbox = new GameMasterOutbox();
+        var name = arguments[GuardianGiftDesk.NameIndex];
+        var outcome = GuardianGifts is { } desk ? desk.Give(arguments) : new GuardianGiftOutcome(GuardianGiftError.NoGameData, 0, null);
+        if (outcome is not { Succeeded: true, Result: { } result })
+        {
+            outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.GiveGuardianFail, new[] { (byte)outcome.Error }));
+            outbox.Notes.Add($"give guardian to '{name}' refused: {outcome.Error}");
+            return outbox;
+        }
+        if (online(name) is { } receiver && receiver == outcome.CharacterId)
+        {
+            outbox.Orders.Add(new PartyOrder(receiver, GameMasterFrames.OrderGiveGuardian, 0, GameMasterFrames.GiveGuardianOrder(receiver, result.GuardianUid, result.SlotNum, result.First)));
+            outbox.Notes.Add($"give guardian {result.GuardianUid} (slot {result.SlotNum}) to 0x{receiver:X}");
+            return outbox;
+        }
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.GiveGuardianOk, GameMasterFrames.GuardianDone(result.GuardianUid, result.SlotNum, GameMasterFrames.GuardianSavedForLogin)));
+        outbox.Notes.Add($"give guardian {result.GuardianUid} (slot {result.SlotNum}) to 0x{outcome.CharacterId:X}: saved, shown at the next login");
+        return outbox;
+    }
+
+    public GameMasterOutbox? RemoveGuardian(ulong gameMaster, IReadOnlyList<string> arguments, Func<string, ulong?> online)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(online);
+        if (arguments.Count != GuardianGiftDesk.RemoveArguments) return null;
+        var outbox = new GameMasterOutbox();
+        var name = arguments[GuardianGiftDesk.NameIndex];
+        var outcome = GuardianGifts is { } desk ? desk.Remove(arguments) : new GuardianRemoveOutcome(GuardianGiftError.NoGameData, 0, null);
+        if (outcome is not { Succeeded: true, Removal: { } removal })
+        {
+            outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.RemoveGuardianFail, new[] { (byte)outcome.Error }));
+            outbox.Notes.Add($"remove guardian of '{name}' refused: {outcome.Error}");
+            return outbox;
+        }
+        if (online(name) is { } receiver && receiver == outcome.CharacterId)
+        {
+            outbox.Orders.Add(new PartyOrder(receiver, GameMasterFrames.OrderRemoveGuardian, 0, GameMasterFrames.RemoveGuardianOrder(receiver, removal.GuardianUid, removal.SlotNum, removal.NoneLeft)));
+            outbox.Notes.Add($"remove guardian {removal.GuardianUid} (slot {removal.SlotNum}) of 0x{receiver:X}");
+            return outbox;
+        }
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.RemoveGuardianOk, GameMasterFrames.GuardianDone(removal.GuardianUid, removal.SlotNum, GameMasterFrames.GuardianSavedForLogin)));
+        outbox.Notes.Add($"remove guardian {removal.GuardianUid} (slot {removal.SlotNum}) of 0x{outcome.CharacterId:X}: saved, right at the next login");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? RemoveGuardianAnswer(ulong gameMaster, ReadOnlySpan<byte> order, uint result)
+    {
+        if (!GameMasterFrames.TryReadRemoveGuardianOrder(order, out _, out var guardianUid, out var slot, out _)) return null;
+        var shown = result == GameMasterFrames.AckOk ? GameMasterFrames.GuardianShownNow : GameMasterFrames.GuardianSavedForLogin;
+        var outbox = new GameMasterOutbox();
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.RemoveGuardianOk, GameMasterFrames.GuardianDone(guardianUid, slot, shown)));
+        outbox.Notes.Add(shown == GameMasterFrames.GuardianShownNow
+            ? $"remove guardian {guardianUid}: gone from the player's window"
+            : $"remove guardian {guardianUid}: saved, the player's window is right at the next login (reason {result})");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? GiveGuardianAnswer(ulong gameMaster, ReadOnlySpan<byte> order, uint result)
+    {
+        if (!GameMasterFrames.TryReadGiveGuardianOrder(order, out _, out var guardianUid, out var slot, out _)) return null;
+        var shown = result == GameMasterFrames.AckOk ? GameMasterFrames.GuardianShownNow : GameMasterFrames.GuardianSavedForLogin;
+        var outbox = new GameMasterOutbox();
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.GiveGuardianOk, GameMasterFrames.GuardianDone(guardianUid, slot, shown)));
+        outbox.Notes.Add(shown == GameMasterFrames.GuardianShownNow
+            ? $"give guardian {guardianUid}: shown to the player"
+            : $"give guardian {guardianUid}: saved, the player's window updates at the next login (reason {result})");
+        return outbox;
+    }
+
     public static GameMasterOutbox? SetTmLevel(ulong gameMaster, string name, ushort level, Func<string, ulong?> online)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -429,6 +505,14 @@ public sealed class GameMasterService
         if (order.OrderType == GameMasterFrames.OrderPresentItem)
         {
             return PresentAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), GameMasterFrames.AckPresentNotOnline);
+        }
+        if (order.OrderType == GameMasterFrames.OrderGiveGuardian)
+        {
+            return GiveGuardianAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), GameMasterFrames.AckGuardianNotLoaded);
+        }
+        if (order.OrderType == GameMasterFrames.OrderRemoveGuardian)
+        {
+            return RemoveGuardianAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), GameMasterFrames.AckGuardianNotLoaded);
         }
         var (failureOpcode, reason, label) = order.OrderType switch
         {

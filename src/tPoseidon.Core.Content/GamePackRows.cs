@@ -24,7 +24,7 @@ public static class GamePackRows
         }
 
         var current = ContentBase.FromXml(xml);
-        var cells = pack.Cells.Where(cell => ContentIds.ItemTables.Contains(cell.Table, StringComparer.Ordinal) || pack.IsAdded(cell.Table, cell.Row)).GroupBy(cell => cell.Table, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.GroupBy(cell => cell.Row, StringComparer.Ordinal).ToDictionary(row => row.Key, row => row.ToDictionary(cell => cell.Field, cell => cell.Value, StringComparer.Ordinal), StringComparer.Ordinal), StringComparer.Ordinal);
+        var cells = pack.Cells.Where(cell => cell.Field != ItemCashRewards.Field && (ContentIds.ItemTables.Contains(cell.Table, StringComparer.Ordinal) || pack.IsAdded(cell.Table, cell.Row))).GroupBy(cell => cell.Table, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.GroupBy(cell => cell.Row, StringComparer.Ordinal).ToDictionary(row => row.Key, row => row.ToDictionary(cell => cell.Field, cell => cell.Value, StringComparer.Ordinal), StringComparer.Ordinal), StringComparer.Ordinal);
         var tables = new List<ClientRowTable>();
         var likes = new List<ClientRowLike>();
         foreach (var name in pack.AddedRows.Select(row => row.Table).Concat(cells.Keys).Distinct(StringComparer.Ordinal))

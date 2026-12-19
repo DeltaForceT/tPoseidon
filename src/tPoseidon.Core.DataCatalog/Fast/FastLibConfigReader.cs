@@ -762,6 +762,13 @@ public sealed class FastLibConfigReader
         return new SoulSeedTables(seeds, events, names);
     }
 
+    public IReadOnlyList<GuardianRareTitleEntry> LoadGuardianRareTitles()
+    {
+        var titles = new List<GuardianRareTitleEntry>(8);
+        LoadTable(GuardianRareTitleEntry.TableName, row => titles.Add(new GuardianRareTitleEntry(ReadInt(row, "RareType"), ReadString(row, "TitleString"))));
+        return titles;
+    }
+
     public GhostExchangeTables LoadGhostExchangeTables()
     {
         var groups = new Dictionary<int, IReadOnlyList<int>>();

@@ -60,6 +60,10 @@ public interface IScriptHost
 
     bool TakeMoney(long amount);
 
+    void GiveMyShopCash(long amount);
+
+    void TakeMyShopCash(long amount);
+
     void GiveExperience(long amount);
 
     void GiveTechniqueExperience(long amount);
@@ -132,6 +136,10 @@ public abstract class ScriptHostBase : IScriptHost
     public virtual void GiveMoney(long amount) => throw NeedsPlayer();
 
     public virtual bool TakeMoney(long amount) => throw NeedsPlayer();
+
+    public virtual void GiveMyShopCash(long amount) => throw NeedsPlayer();
+
+    public virtual void TakeMyShopCash(long amount) => throw NeedsPlayer();
 
     public virtual void GiveExperience(long amount) => throw NeedsPlayer();
 

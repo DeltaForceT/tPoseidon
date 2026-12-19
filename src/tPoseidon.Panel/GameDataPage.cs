@@ -239,6 +239,9 @@ public sealed class SkillsSectionView : StackPanel
     private readonly ContentControl _importHost = new();
     private readonly Dictionary<(string Table, int Level, string Field), TextBox> _cells = [];
     private (string Table, int Level, string Field)? _focused;
+    private readonly TableCard _useCard;
+    private readonly TableCard _effectCard;
+    private readonly DeferredSync _deferred;
     private int _builtFor = -1;
     private SkillEditorSession? _builtSession;
     private bool _syncing;
@@ -246,6 +249,11 @@ public sealed class SkillsSectionView : StackPanel
     public SkillsSectionView(SkillEditorModel model)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
+        _deferred = new DeferredSync(Sync);
+        _useCard = new TableCard(this);
+        _effectCard = new TableCard(this);
+        _tables.Children.Add(_useCard.Root);
+        _tables.Children.Add(_effectCard.Root);
         _pack = new PackCardsView(model.Flow, () => model.IsLoaded && model.Session is not null, model.RestoreBackupAsync);
         _look = new SkillLookCard(model);
         _formula = new FormulaBuilderView(model.Formula);
@@ -284,7 +292,7 @@ public sealed class SkillsSectionView : StackPanel
         {
             if (!_syncing && _list.SelectedItem is SkillListItem item)
             {
-                _model.Select(item.Id);
+                _deferred.Click(() => _model.Select(item.Id));
             }
         };
         _iconSlot = new GmPictureSlot(() => _model.Art, 56, 2);
@@ -435,6 +443,11 @@ public sealed class SkillsSectionView : StackPanel
 
     private void OnChanged()
     {
+        if (_deferred.Defer())
+        {
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
             Sync();
@@ -447,6 +460,7 @@ public sealed class SkillsSectionView : StackPanel
 
     private void Sync()
     {
+        _deferred.Ran();
         _syncing = true;
         var types = new List<string> { Loc.T(Str.SkillEdTypeAll) };
         types.AddRange(_model.Types.Select(SkillEditorModel.TypeLabel));
@@ -546,103 +560,186 @@ public sealed class SkillsSectionView : StackPanel
         _builtSession = _model.Session;
         _cells.Clear();
         _focused = null;
-        _tables.Children.Clear();
-        if (_model.Invocation is { } invocation)
+        _useCard.Show(_model.Invocation, invocation => Loc.F(Str.SkillEdUseCard, invocation.Name));
+        _effectCard.Show(_model.Action, action => Loc.F(Str.SkillEdEffectCard, action.Name));
+    }
+
+    private sealed class TableCard
+    {
+        private readonly SkillsSectionView _owner;
+        private readonly Grid _grid = new();
+        private readonly Dictionary<(int Row, int Column), TextBlock> _labels = [];
+        private readonly Dictionary<(int Row, int Column), TextBox> _boxes = [];
+        private readonly List<Control> _visible = [];
+        private readonly TextBlock _title;
+        private readonly TextBlock _usedBy = new() { Foreground = Tokens.TextMuted, FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap };
+        private readonly ComboBox _column = GmKit.Choice([], 160);
+        private readonly TextBox _scale = GmKit.Box(Loc.T(Str.SkillEdPercentHint), 90);
+        private readonly TextBox _first = GmKit.Box(Loc.T(Str.SkillEdFirstHint), 100);
+        private readonly TextBox _last = GmKit.Box(Loc.T(Str.SkillEdLastHint), 100);
+        private string _table = string.Empty;
+
+        public TableCard(SkillsSectionView owner)
         {
-            _tables.Children.Add(Card(Loc.F(Str.SkillEdUseCard, invocation.Name), invocation));
+            _owner = owner;
+            var doScale = PageParts.Action(Loc.T(Str.SkillEdScale));
+            var doFill = PageParts.Action(Loc.T(Str.SkillEdFill));
+            doScale.Click += (_, _) =>
+            {
+                if (_column.SelectedItem is string name)
+                {
+                    owner._model.Scale(_table, name, _scale.Text ?? string.Empty);
+                }
+            };
+            doFill.Click += (_, _) =>
+            {
+                if (_column.SelectedItem is string name)
+                {
+                    owner._model.Fill(_table, name, _first.Text ?? string.Empty, _last.Text ?? string.Empty);
+                }
+            };
+            var helpers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            helpers.Children.Add(_column);
+            helpers.Children.Add(_scale);
+            helpers.Children.Add(doScale);
+            helpers.Children.Add(_first);
+            helpers.Children.Add(_last);
+            helpers.Children.Add(doFill);
+            var scroll = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = _grid };
+            Root = PageParts.Card(string.Empty, Loc.T(Str.SkillEdScaleCaption) + " / " + Loc.T(Str.SkillEdFillCaption), _usedBy, scroll, helpers);
+            _title = (TextBlock)((StackPanel)Root.Child!).Children[0];
+            Root.IsVisible = false;
         }
 
-        if (_model.Action is { } action)
+        public Border Root { get; }
+
+        public void Show(SkillTableView? table, Func<SkillTableView, string> title)
         {
-            _tables.Children.Add(Card(Loc.F(Str.SkillEdEffectCard, action.Name), action));
+            foreach (var control in _visible)
+            {
+                control.IsVisible = false;
+            }
+
+            _visible.Clear();
+            if (table is null)
+            {
+                Root.IsVisible = false;
+                return;
+            }
+
+            Root.IsVisible = true;
+            _table = table.Name;
+            _title.Text = title(table);
+            _usedBy.Text = _owner._model.UsedBy(table);
+            var columns = table.Columns.Where(column => !column.IsKey).ToList();
+            var levels = table.Levels;
+            while (_grid.ColumnDefinitions.Count < columns.Count + 1)
+            {
+                _grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            }
+
+            while (_grid.RowDefinitions.Count < levels.Count + 1)
+            {
+                _grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            }
+
+            Label(0, 0, Loc.T(Str.SkillEdColumnLevel), header: true);
+            for (var c = 0; c < columns.Count; c++)
+            {
+                Label(0, c + 1, columns[c].Name, header: true);
+            }
+
+            var r = 1;
+            foreach (var level in levels)
+            {
+                Label(r, 0, level.ToString(System.Globalization.CultureInfo.InvariantCulture), level: true);
+                for (var c = 0; c < columns.Count; c++)
+                {
+                    var column = columns[c];
+                    if (column.Editable)
+                    {
+                        var key = (table.Name, level, column.Name);
+                        var box = Box(r, c + 1);
+                        box.Tag = key;
+                        box.IsVisible = true;
+                        _visible.Add(box);
+                        _owner._cells[key] = box;
+                    }
+                    else
+                    {
+                        Label(r, c + 1, _owner._model.Session?.Original(table.Name, level, column.Name) ?? string.Empty);
+                    }
+                }
+
+                r++;
+            }
+
+            var names = table.EditableColumns.Select(column => column.Name).ToList();
+            if (!_column.Items.OfType<string>().SequenceEqual(names))
+            {
+                _column.ItemsSource = names;
+            }
+
+            _column.SelectedIndex = 0;
+        }
+
+        private void Label(int row, int column, string text, bool header = false, bool level = false)
+        {
+            if (!_labels.TryGetValue((row, column), out var label))
+            {
+                label = header
+                    ? new TextBlock { FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextMuted }
+                    : level
+                        ? new TextBlock { VerticalAlignment = VerticalAlignment.Center }
+                        : new TextBlock { Foreground = Tokens.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption };
+                Place(_grid, label, column, row);
+                _labels[(row, column)] = label;
+            }
+
+            label.Text = text;
+            label.IsVisible = true;
+            _visible.Add(label);
+        }
+
+        private TextBox Box(int row, int column)
+        {
+            if (!_boxes.TryGetValue((row, column), out var box))
+            {
+                box = _owner.NewCell();
+                Place(_grid, box, column, row);
+                _boxes[(row, column)] = box;
+            }
+
+            return box;
         }
     }
 
-    private Border Card(string title, SkillTableView table)
+    private TextBox NewCell()
     {
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        foreach (var _ in table.Columns.Where(column => !column.IsKey))
+        var box = new TextBox { Width = 92, MinHeight = 0, Height = GameSkin.ControlHeight, Padding = new Thickness(5, 2), FontSize = Tokens.FontSizeCaption };
+        box.GotFocus += (_, _) =>
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        }
-
-        var columns = table.Columns.Where(column => !column.IsKey).ToList();
-        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        Place(grid, new TextBlock { Text = Loc.T(Str.SkillEdColumnLevel), FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextMuted }, 0, 0);
-        for (var c = 0; c < columns.Count; c++)
-        {
-            Place(grid, new TextBlock { Text = columns[c].Name, FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextMuted }, c + 1, 0);
-        }
-
-        var r = 1;
-        foreach (var level in table.Levels)
-        {
-            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            Place(grid, new TextBlock { Text = level.ToString(System.Globalization.CultureInfo.InvariantCulture), VerticalAlignment = VerticalAlignment.Center }, 0, r);
-            for (var c = 0; c < columns.Count; c++)
+            if (box.Tag is ValueTuple<string, int, string> key)
             {
-                var column = columns[c];
-                var key = (table.Name, level, column.Name);
-                if (column.Editable)
-                {
-                    var box = new TextBox { Width = 92, MinHeight = 0, Height = GameSkin.ControlHeight, Padding = new Thickness(5, 2), FontSize = Tokens.FontSizeCaption };
-                    box.GotFocus += (_, _) =>
-                    {
-                        _focused = key;
-                        _revertCell.IsEnabled = !_model.Busy;
-                    };
-                    box.LostFocus += (_, _) => Commit(key, box);
-                    box.KeyDown += (_, e) =>
-                    {
-                        if (e.Key == Key.Enter)
-                        {
-                            Commit(key, box);
-                        }
-                    };
-                    _cells[key] = box;
-                    Place(grid, box, c + 1, r);
-                }
-                else
-                {
-                    Place(grid, new TextBlock { Text = _model.Session?.Original(table.Name, level, column.Name) ?? string.Empty, Foreground = Tokens.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption }, c + 1, r);
-                }
-            }
-
-            r++;
-        }
-
-        var scale = GmKit.Box(Loc.T(Str.SkillEdPercentHint), 90);
-        var first = GmKit.Box(Loc.T(Str.SkillEdFirstHint), 100);
-        var last = GmKit.Box(Loc.T(Str.SkillEdLastHint), 100);
-        var column1 = GmKit.Choice(table.EditableColumns.Select(column => column.Name), 160);
-        column1.SelectedIndex = 0;
-        var doScale = PageParts.Action(Loc.T(Str.SkillEdScale));
-        var doFill = PageParts.Action(Loc.T(Str.SkillEdFill));
-        doScale.Click += (_, _) =>
-        {
-            if (column1.SelectedItem is string name)
-            {
-                _model.Scale(table.Name, name, scale.Text ?? string.Empty);
+                _focused = key;
+                _revertCell.IsEnabled = !_model.Busy;
             }
         };
-        doFill.Click += (_, _) =>
+        box.LostFocus += (_, _) =>
         {
-            if (column1.SelectedItem is string name)
+            if (box.Tag is ValueTuple<string, int, string> key)
             {
-                _model.Fill(table.Name, name, first.Text ?? string.Empty, last.Text ?? string.Empty);
+                Commit(key, box);
             }
         };
-        var helpers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        helpers.Children.Add(column1);
-        helpers.Children.Add(scale);
-        helpers.Children.Add(doScale);
-        helpers.Children.Add(first);
-        helpers.Children.Add(last);
-        helpers.Children.Add(doFill);
-        var scroll = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = grid };
-        var rows = new List<Control> { new TextBlock { Text = _model.UsedBy(table), Foreground = Tokens.TextMuted, FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap }, scroll, helpers };
-        return PageParts.Card(title, Loc.T(Str.SkillEdScaleCaption) + " / " + Loc.T(Str.SkillEdFillCaption), [.. rows]);
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && box.Tag is ValueTuple<string, int, string> key)
+            {
+                Commit(key, box);
+            }
+        };
+        return box;
     }
 
     private static void Place(Grid grid, Control control, int column, int row)

@@ -388,5 +388,7 @@
   "CliPromptYN": "Y/n",
   "CliPromptChoice": "選択",
   "CliPromptPickANumberFromTo": "1 から {0} までの数値を選んでください。",
-  "CliPromptIsNeededPassItOn": "{0} が必要です。ターミナルなしで実行する場合は、コマンドラインで指定してください。"
+  "CliPromptIsNeededPassItOn": "{0} が必要です。ターミナルなしで実行する場合は、コマンドラインで指定してください。",
+  "CliCashCommandGrantOrTake": "--grant と --take はどちらか一方だけ指定してください。",
+  "CliHelpCommandAccountNameTakeAmount": "  --account <name> --take <amount>      キャッシュを減算（残高は 0 を下回りません）"
 }

@@ -50,13 +50,13 @@ tPoseidon runs every server the game needs (login, channel, master, system, game
 - **No wipes.** Your accounts and characters live in your own database. Updates migrate it. Back up before every update.
 - **Bring your own unmodified KR 2014 client (2014.01.28).** I don't ship it. Use a clean copy straight from the original installer or archive: clients changed by other servers or tools (translations, patched exes, other data files) break tPoseidon in ways that are hard to see. Never share client or game files in this project's spaces.
 - **tPoseidon changes your game client.** When the game starts, tPoseidon changes a few bytes in your own KR 2014 client and some of its data files: server addresses, text handling and small fixes. Every change is checked against the original bytes first, nothing is written if the client is not the original KR 2014 build, the untouched program is kept as `Trickster.bin.tposeidon-original`, and **Restore originals** puts it back. The installers show the license and this notice and ask you to confirm them. [What tPoseidon changes in your game client](docs/client-changes.md) lists all of it.
-- **Put your version in every bug report**, for example `1.1.0`. `tposeidon status` prints it.
+- **Put your version in every bug report**, for example `1.2.0`. `tposeidon status` prints it.
 - **Report security problems privately.** See [SECURITY.md](SECURITY.md). Don't post them in issues or on the forum.
 - **Be respectful.** Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Where it stands
 
-**Latest release: [1.1.0](https://github.com/DeltaForceT/tPoseidon/releases/tag/v1.1.0).** Play in English, Brazilian Portuguese, Japanese or Simplified Chinese, and change almost everything the game knows in the new Game data editor. This release adds two small tables to the database, so back it up before you update. Every change is in the [CHANGELOG](CHANGELOG.md).
+**Latest release: [1.2.0](https://github.com/DeltaForceT/tPoseidon/releases/tag/v1.2.0).** Map music, a level cap you choose, guild members safe from each other in PvP, give and take back guardians, My Shop Cash as a reward, and a much faster Game data editor. No database changes this time. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 Out of beta does not mean free of bugs. Many systems are finished and tested with my own test clients but have few hours of real play behind them. [docs/beta/SYSTEMS.md](docs/beta/SYSTEMS.md) says for every system whether I have seen it work in play. When something breaks, [How to report a bug](docs/beta/how-to-report-a-bug.md) explains what I need from you.
 

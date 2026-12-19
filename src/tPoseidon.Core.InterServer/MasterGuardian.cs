@@ -39,6 +39,31 @@ public sealed class MasterGuardian
         return reply is { Ok: true } answer ? GuardianMessages.DecodeLogin(answer.Body) : null;
     }
 
+    public async Task<GuardianGiftResult> GiveAsync(GuardianGift gift, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(gift);
+        var reply = await CallAsync(gift.CharacterId, InterServerOpcode.TpGuardianGive, InterServerOpcode.TpGuardianGiveAckOk,
+            InterServerOpcode.TpGuardianGiveAckCancel, GuardianGiftMessages.EncodeGift(gift), ct).ConfigureAwait(false);
+        return reply switch
+        {
+            { Ok: true } answer => GuardianGiftMessages.DecodeResult(answer.Body),
+            { Ok: false } => GuardianGiftResult.Refused(GuardianGiftError.StoreFailed),
+            null => GuardianGiftResult.Refused(GuardianGiftError.NoMaster),
+        };
+    }
+
+    public async Task<GuardianRemoval> RemoveAsync(ulong characterId, byte slotNum, int summonSkillId, CancellationToken ct)
+    {
+        var reply = await CallAsync(characterId, InterServerOpcode.TpGuardianRemove, InterServerOpcode.TpGuardianRemoveAckOk,
+            InterServerOpcode.TpGuardianRemoveAckCancel, GuardianGiftMessages.EncodeRemove(slotNum, summonSkillId), ct).ConfigureAwait(false);
+        return reply switch
+        {
+            { Ok: true } answer => GuardianGiftMessages.DecodeRemoval(answer.Body),
+            { Ok: false } => GuardianRemoval.Refused(GuardianGiftError.StoreFailed),
+            null => GuardianRemoval.Refused(GuardianGiftError.NoMaster),
+        };
+    }
+
     public async Task<GuardianState?> EquipAsync(ulong charUid, ulong guardianUid, CancellationToken ct)
     {
         var reply = await CallAsync(charUid, InterServerOpcode.CcmdGuardianEquip, InterServerOpcode.CcmdGuardianEquipAckOk,

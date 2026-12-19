@@ -8,6 +8,7 @@ public sealed partial class GuardianSoulTables
     private readonly FastLibConfigReader _reader;
     private readonly Lazy<GuardianTables> _guardianTables;
     private readonly Lazy<SoulSeedTables> _soulSeedTables;
+    private readonly Lazy<IReadOnlyList<GuardianRareTitleEntry>> _rareTitles;
     private readonly Lazy<SoulSystemTables> _soulSystemTables;
     private readonly Lazy<GhostExchangeTables> _ghostExchangeTables;
     private readonly Lazy<IReadOnlyList<HonorTitleEntry>> _honorTitles;
@@ -23,6 +24,7 @@ public sealed partial class GuardianSoulTables
         _reader = reader;
         _guardianTables = new Lazy<GuardianTables>(reader.LoadGuardianTables);
         _soulSeedTables = new Lazy<SoulSeedTables>(reader.LoadSoulSeedTables);
+        _rareTitles = new Lazy<IReadOnlyList<GuardianRareTitleEntry>>(reader.LoadGuardianRareTitles);
         _soulSystemTables = new Lazy<SoulSystemTables>(reader.LoadSoulSystemTables);
         _ghostExchangeTables = new Lazy<GhostExchangeTables>(reader.LoadGhostExchangeTables);
         _honorTitles = new Lazy<IReadOnlyList<HonorTitleEntry>>(reader.LoadHonorTitles);
@@ -36,6 +38,8 @@ public sealed partial class GuardianSoulTables
     public GuardianTables GuardianTables => _guardianTables.Value;
 
     public SoulSeedTables SoulSeedTables => _soulSeedTables.Value;
+
+    public IReadOnlyList<GuardianRareTitleEntry> RareTitles => _rareTitles.Value;
 
     public SoulSystemTables SoulSystemTables => _soulSystemTables.Value;
 

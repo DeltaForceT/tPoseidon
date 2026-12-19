@@ -85,7 +85,48 @@ public sealed class LibConfigXmlReader
         return DecodeXmlBytes(Path.GetFullPath(xmlOrDatPath));
     }
 
+    private const int DecodedCacheLimit = 2;
+
+    private static readonly object DecodedLock = new();
+
+    private static readonly List<(string Path, long Length, long Ticks, byte[] Bytes)> Decoded = [];
+
     private static byte[] DecodeXmlBytes(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            return DecodeXmlBytesUncached(path);
+        }
+
+        var length = info.Length;
+        var ticks = info.LastWriteTimeUtc.Ticks;
+        lock (DecodedLock)
+        {
+            foreach (var entry in Decoded)
+            {
+                if (entry.Length == length && entry.Ticks == ticks && string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Bytes;
+                }
+            }
+        }
+
+        var bytes = DecodeXmlBytesUncached(path);
+        lock (DecodedLock)
+        {
+            Decoded.RemoveAll(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase));
+            Decoded.Add((path, length, ticks, bytes));
+            while (Decoded.Count > DecodedCacheLimit)
+            {
+                Decoded.RemoveAt(0);
+            }
+        }
+
+        return bytes;
+    }
+
+    private static byte[] DecodeXmlBytesUncached(string path)
     {
         if (Path.GetExtension(path).Equals(".dat", StringComparison.OrdinalIgnoreCase)
             && !IsPlaintextXmlFile(path))
@@ -142,17 +183,68 @@ public sealed class LibConfigXmlReader
     {
         using var stream = new MemoryStream(_decodedXmlBytes, table.Start, table.Length, writable: false);
         using var reader = XmlReader.Create(stream, TableSettings);
-        reader.MoveToContent();
-        var tableElement = (XElement)XNode.ReadFrom(reader);
-        foreach (var rowElement in tableElement.Elements("ROW"))
+        if (reader.MoveToContent() != XmlNodeType.Element || reader.IsEmptyElement)
         {
-            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var fieldElement in rowElement.Elements())
+            return;
+        }
+
+        var tableDepth = reader.Depth;
+        while (reader.Read() && reader.Depth > tableDepth)
+        {
+            if (reader.NodeType != XmlNodeType.Element || reader.Depth != tableDepth + 1 || reader.LocalName != "ROW")
             {
-                fields[fieldElement.Name.LocalName] = fieldElement.Value;
+                continue;
             }
+
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!reader.IsEmptyElement)
+            {
+                var rowDepth = reader.Depth;
+                while (reader.Read() && reader.Depth > rowDepth)
+                {
+                    if (reader.NodeType == XmlNodeType.Element && reader.Depth == rowDepth + 1)
+                    {
+                        fields[reader.LocalName] = ReadFieldValue(reader);
+                    }
+                }
+            }
+
             rowHandler(fields);
         }
+    }
+
+    private static string ReadFieldValue(XmlReader reader)
+    {
+        if (reader.IsEmptyElement)
+        {
+            return string.Empty;
+        }
+
+        var depth = reader.Depth;
+        string? only = null;
+        StringBuilder? joined = null;
+        while (reader.Read())
+        {
+            if (reader.Depth <= depth && reader.NodeType == XmlNodeType.EndElement)
+            {
+                break;
+            }
+
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                if (only is null)
+                {
+                    only = reader.Value;
+                }
+                else
+                {
+                    joined ??= new StringBuilder(only);
+                    joined.Append(reader.Value);
+                }
+            }
+        }
+
+        return joined?.ToString() ?? only ?? string.Empty;
     }
 
     public IReadOnlyList<QuestInfoEntry> LoadAllQuestTables()
@@ -881,6 +973,13 @@ public sealed class LibConfigXmlReader
             }
         });
         return new SoulSeedTables(seeds, events, names);
+    }
+
+    public IReadOnlyList<GuardianRareTitleEntry> LoadGuardianRareTitles()
+    {
+        var titles = new List<GuardianRareTitleEntry>(8);
+        LoadTable(GuardianRareTitleEntry.TableName, row => titles.Add(new GuardianRareTitleEntry(ReadInt(row, "RareType"), ReadString(row, "TitleString"))));
+        return titles;
     }
 
     public GhostExchangeTables LoadGhostExchangeTables()

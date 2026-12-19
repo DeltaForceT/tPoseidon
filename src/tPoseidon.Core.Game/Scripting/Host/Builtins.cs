@@ -49,6 +49,16 @@ public static class Builtins
             return ScriptValue.Zero;
         }),
         Of("takemoney", 1, 1, (host, args) => ScriptValue.FromBool(host.TakeMoney(NonNegative(args[0])))),
+        Of("givemyshopcash", 1, 1, (host, args) =>
+        {
+            host.GiveMyShopCash(NonNegative(args[0]));
+            return ScriptValue.Zero;
+        }),
+        Of("takemyshopcash", 1, 1, (host, args) =>
+        {
+            host.TakeMyShopCash(NonNegative(args[0]));
+            return ScriptValue.Zero;
+        }),
         Of("giveexp", 1, 1, (host, args) =>
         {
             host.GiveExperience(NonNegative(args[0]));

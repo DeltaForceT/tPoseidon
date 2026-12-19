@@ -250,7 +250,7 @@ public sealed class FlowGraph
                         continue;
                     }
 
-                    case GiveMoneyBlock or TakeMoneyBlock or GiveExpBlock or GiveTmBlock or GiveItemBlock or TakeItemBlock or SetQuestStateBlock or SetVariableBlock:
+                    case GiveMoneyBlock or TakeMoneyBlock or GiveMyShopCashBlock or TakeMyShopCashBlock or GiveExpBlock or GiveTmBlock or GiveItemBlock or TakeItemBlock or SetQuestStateBlock or SetVariableBlock:
                     {
                         var run = Take(blocks, index, static item => item is GiveMoneyBlock or TakeMoneyBlock or GiveExpBlock or GiveTmBlock or GiveItemBlock or TakeItemBlock or SetQuestStateBlock or SetVariableBlock);
                         var node = graph.Add(FlowNodeKind.Action, Describe(run[0]), string.Join("; ", run.Skip(1).Select(Describe)), path);
@@ -393,6 +393,8 @@ public sealed class FlowGraph
         {
             GiveMoneyBlock give => Loc.F(MapStr.FlowGiveMoney, give.Amount),
             TakeMoneyBlock take => Loc.F(MapStr.FlowTakeMoney, take.Amount),
+            GiveMyShopCashBlock cash => Loc.F(MapStr.FlowGiveMyShopCash, cash.Amount),
+            TakeMyShopCashBlock cash => Loc.F(MapStr.FlowTakeMyShopCash, cash.Amount),
             GiveExpBlock exp => Loc.F(MapStr.FlowExp, exp.Amount),
             GiveTmBlock tm => Loc.F(MapStr.FlowTm, tm.Amount),
             GiveItemBlock item => Loc.F(MapStr.FlowGiveItem, itemName(item.ItemId) ?? item.ItemId.ToString(CultureInfo.InvariantCulture), item.Count),

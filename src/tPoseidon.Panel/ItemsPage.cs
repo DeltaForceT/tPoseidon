@@ -53,20 +53,26 @@ public sealed class ItemsSectionView : StackPanel
     private readonly ContentControl _importHost = new();
     private readonly StackPanel _usage = new() { Spacing = 4 };
     private readonly TextBlock _diff = new() { FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap };
-    private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (TextBlock Original, Button Reset)> _marks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FieldGrid> _grids = new(StringComparer.Ordinal);
+    private Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
+    private Dictionary<string, (TextBlock Original, Button Reset)> _marks = new(StringComparer.Ordinal);
+    private List<(string Field, TextBlock Cell)> _readOnly = [];
     private IReadOnlyList<string> _typeLabels = [];
+    private readonly DeferredSync _deferred;
     private ItemKey? _builtFor;
     private ItemEditorSession? _builtSession;
     private string? _browseFile;
     private ItemKey? _browsedFor;
     private int _browseToken;
+    private string? _browseShown;
+    private tPoseidon.Core.ClientArt.ClientArtLibrary? _browseLibrary;
     private int _usageStamp = -1;
     private bool _syncing;
 
     public ItemsSectionView(ItemsModel model)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
+        _deferred = new DeferredSync(Sync);
         _pack = new PackCardsView(model.Flow, () => model.IsLoaded && model.Session is not null, model.RestoreBackupAsync);
         _iconSlot = new GmPictureSlot(() => _model.Art, 56, 2);
         _descPreview = new DescPreviewView(model.DescPreview);
@@ -118,7 +124,7 @@ public sealed class ItemsSectionView : StackPanel
         {
             if (!_syncing && _list.SelectedItem is ItemListItem item)
             {
-                _model.Select(item.Table, item.Id);
+                _deferred.Click(() => _model.Select(item.Table, item.Id));
             }
         };
         _clone.Click += (_, _) => _model.CloneSelected();
@@ -369,6 +375,11 @@ public sealed class ItemsSectionView : StackPanel
             return;
         }
 
+        if (_deferred.Defer())
+        {
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
             Sync();
@@ -381,6 +392,7 @@ public sealed class ItemsSectionView : StackPanel
 
     private void Sync()
     {
+        _deferred.Ran();
         _syncing = true;
         var types = new List<string> { Loc.T(Str.ItemEdTypeAll) };
         types.AddRange(_model.Types.Select(ItemsModel.TypeLabel));
@@ -437,17 +449,46 @@ public sealed class ItemsSectionView : StackPanel
             return;
         }
 
+        if (!ReferenceEquals(_builtSession, _model.Session))
+        {
+            _grids.Clear();
+            _fields.Children.Clear();
+        }
+
         _builtFor = key;
         _builtSession = _model.Session;
-        _boxes.Clear();
-        _marks.Clear();
-        _fields.Children.Clear();
         _browseFile = null;
+        foreach (var grid in _grids.Values)
+        {
+            grid.Root.IsVisible = false;
+        }
+
         if (key is null)
         {
+            _boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+            _marks = new Dictionary<string, (TextBlock Original, Button Reset)>(StringComparer.Ordinal);
+            _readOnly = [];
             return;
         }
 
+        if (!_grids.TryGetValue(key.Table, out var built))
+        {
+            built = CreateGrid();
+            _grids[key.Table] = built;
+            _fields.Children.Add(built.Root);
+        }
+
+        _boxes = built.Boxes;
+        _marks = built.Marks;
+        _readOnly = built.ReadOnly;
+        built.Root.IsVisible = true;
+    }
+
+    private FieldGrid CreateGrid()
+    {
+        var boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+        var marks = new Dictionary<string, (TextBlock Original, Button Reset)>(StringComparer.Ordinal);
+        var readOnly = new List<(string Field, TextBlock Cell)>();
         var grid = new Grid();
         grid.ColumnDefinitions = new ColumnDefinitions("220,220,220,Auto");
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -455,10 +496,18 @@ public sealed class ItemsSectionView : StackPanel
         Place(grid, new TextBlock { Text = Loc.T(Str.ItemEdColumnOriginal), FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextMuted }, 1, 0);
         Place(grid, new TextBlock { Text = Loc.T(Str.ItemEdColumnValue), FontWeight = FontWeight.SemiBold, Foreground = Tokens.TextMuted }, 2, 0);
         var row = 1;
-        foreach (var column in _model.Columns.Where(column => column.Name is not (ItemEditorSession.NameField or ItemEditorSession.CommentField)))
+        foreach (var column in _model.Columns.Where(column => column.Name is not (ItemEditorSession.NameField or ItemEditorSession.CommentField)).OrderBy(column => column.Name == ItemCashRewards.Field ? 0 : 1))
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            Place(grid, new TextBlock { Text = column.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption }, 0, row);
+            var label = new TextBlock { Text = column.Name, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption };
+            if (column.Name == ItemCashRewards.Field)
+            {
+                label.Text = Loc.T(Str.ItemEdMyShopCash);
+                label.TextWrapping = TextWrapping.Wrap;
+                Avalonia.Controls.ToolTip.SetTip(label, Loc.T(Str.ItemEdMyShopCashHint));
+            }
+
+            Place(grid, label, 0, row);
             var original = new TextBlock { Foreground = Tokens.TextMuted, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption, TextTrimming = TextTrimming.CharacterEllipsis };
             Place(grid, original, 1, row);
             if (column.Writable)
@@ -466,24 +515,27 @@ public sealed class ItemsSectionView : StackPanel
                 var field = column.Name;
                 var box = new TextBox { MinHeight = 0, Height = GameSkin.ControlHeight, Padding = new Thickness(5, 2), FontSize = Tokens.FontSizeCaption, Width = 210 };
                 Wire(box, field);
-                _boxes[field] = box;
+                boxes[field] = box;
                 Place(grid, box, 2, row);
                 var reset = PageParts.Action(Loc.T(Str.ItemEdReset));
                 reset.Click += (_, _) => _model.RevertCell(field);
                 Place(grid, reset, 3, row);
-                _marks[field] = (original, reset);
+                marks[field] = (original, reset);
             }
             else
             {
-                Place(grid, new TextBlock { Text = _model.Original(column.Name), Foreground = Tokens.TextPrimary, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption }, 2, row);
-                original.Text = string.Empty;
+                var shown = new TextBlock { Foreground = Tokens.TextPrimary, VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption };
+                Place(grid, shown, 2, row);
+                readOnly.Add((column.Name, shown));
             }
 
             row++;
         }
 
-        _fields.Children.Add(new ScrollViewer { MaxHeight = 520, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = grid });
+        return new FieldGrid(new ScrollViewer { MaxHeight = 520, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = grid }, boxes, marks, readOnly);
     }
+
+    private sealed record FieldGrid(Control Root, Dictionary<string, TextBox> Boxes, Dictionary<string, (TextBlock Original, Button Reset)> Marks, List<(string Field, TextBlock Cell)> ReadOnly);
 
     private static void Place(Grid grid, Control control, int column, int row)
     {
@@ -514,6 +566,11 @@ public sealed class ItemsSectionView : StackPanel
             mark.Reset.IsVisible = changed;
         }
 
+        foreach (var (field, cell) in _readOnly)
+        {
+            cell.Text = _model.Original(field);
+        }
+
         var icon = _model.SelectedItem;
         var canImport = has && _model.CanImport;
         _import.IsEnabled = canImport;
@@ -538,7 +595,7 @@ public sealed class ItemsSectionView : StackPanel
         {
             _browsedFor = _model.Selected;
             _browseFile ??= icon?.IconFile;
-            _ = BrowseAsync();
+            _ = BrowseAsync(force: false);
         }
     }
 
@@ -579,10 +636,17 @@ public sealed class ItemsSectionView : StackPanel
         }
     }
 
-    private Task BrowseAsync()
+    private Task BrowseAsync(bool force = true)
     {
-        var token = ++_browseToken;
         var file = _browseFile;
+        if (!force && file is { Length: > 0 } && string.Equals(file, _browseShown, StringComparison.OrdinalIgnoreCase) && ReferenceEquals(_model.Art, _browseLibrary))
+        {
+            return BrowseReady;
+        }
+
+        var token = ++_browseToken;
+        _browseShown = file;
+        _browseLibrary = _model.Art;
         _browse.Children.Clear();
         if (string.IsNullOrEmpty(file) || _model.Art is not { } library)
         {
@@ -596,22 +660,41 @@ public sealed class ItemsSectionView : StackPanel
 
     private async Task LoadPicturesAsync(tPoseidon.Core.ClientArt.ClientArtLibrary library, string file, int token)
     {
+        const int Batch = 16;
         var count = Math.Min(BrowseLimit, await Task.Run(() => library.BundleCount(file)).ConfigureAwait(true));
-        for (var frame = 0; frame < count; frame++)
+        for (var first = 0; first < count; first += Batch)
         {
-            var number = frame;
-            var picture = await Task.Run(() => library.Icon(file, number)).ConfigureAwait(true);
-            if (picture is null || token != _browseToken)
+            var from = first;
+            var pictures = await Task.Run(() =>
+            {
+                var loaded = new List<(int Number, tPoseidon.Core.ClientArt.ClientPicture? Picture)>();
+                for (var frame = from; frame < Math.Min(count, from + Batch); frame++)
+                {
+                    loaded.Add((frame, library.Icon(file, frame)));
+                }
+
+                return loaded;
+            }).ConfigureAwait(true);
+            if (token != _browseToken)
             {
                 return;
             }
 
-            var image = new Image { Source = GmBitmaps.Of(picture), Width = Math.Max(32, picture.Width), Height = Math.Max(32, picture.Height), Stretch = Stretch.None };
-            Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.None);
-            var button = new Button { Content = image, Padding = new Thickness(2), Margin = new Thickness(2), MinHeight = 0, MinWidth = 0 };
-            ToolTip.SetTip(button, number.ToString(CultureInfo.InvariantCulture));
-            button.Click += (_, _) => _model.SetIcon(file, number);
-            _browse.Children.Add(button);
+            foreach (var (number, picture) in pictures)
+            {
+                if (picture is null)
+                {
+                    return;
+                }
+
+                var image = new Image { Source = GmBitmaps.Of(picture), Width = Math.Max(32, picture.Width), Height = Math.Max(32, picture.Height), Stretch = Stretch.None };
+                Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(image, Avalonia.Media.Imaging.BitmapInterpolationMode.None);
+                var button = new Button { Content = image, Padding = new Thickness(2), Margin = new Thickness(2), MinHeight = 0, MinWidth = 0 };
+                ToolTip.SetTip(button, number.ToString(CultureInfo.InvariantCulture));
+                var chosen = number;
+                button.Click += (_, _) => _model.SetIcon(file, chosen);
+                _browse.Children.Add(button);
+            }
         }
     }
 

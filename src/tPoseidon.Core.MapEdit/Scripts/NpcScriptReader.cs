@@ -114,6 +114,10 @@ public static class NpcScriptReader
                 return new GiveMoneyBlock(Number(args[0]));
             case "takemoney" when args.Count == 1:
                 return new TakeMoneyBlock(Number(args[0]));
+            case "givemyshopcash" when args.Count == 1:
+                return new GiveMyShopCashBlock(Number(args[0]));
+            case "takemyshopcash" when args.Count == 1:
+                return new TakeMyShopCashBlock(Number(args[0]));
             case "giveexp" when args.Count == 1:
                 return new GiveExpBlock(Number(args[0]));
             case "givetm" when args.Count == 1:

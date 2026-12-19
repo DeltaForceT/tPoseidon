@@ -170,6 +170,7 @@ Items and rewards:
 | `giveitem(id [, n])` | 1 if given, 0 if the bag or weight limit does not allow it. Unknown ids stop the script with an error. |
 | `takeitem(id [, n])` | 1 if taken, 0 if the character does not hold enough |
 | `givemoney(n)`, `takemoney(n)` | `takemoney` returns 0 when there is not enough |
+| `givemyshopcash(n)`, `takemyshopcash(n)` | adds My Shop Cash to the account of the player, or takes it away (the balance never goes below 0). The player is told the new balance. Nothing happens when the server's item shop keeps no balance (free or closed mode) |
 | `giveexp(n)`, `givetm(n)` | adds experience or TM experience; the amount is exact, server rates are not applied |
 
 Items use the same bag paths as quest rewards, so the player sees the normal item frames.

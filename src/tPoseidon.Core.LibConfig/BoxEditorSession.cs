@@ -78,6 +78,10 @@ public sealed partial class BoxEditorSession
 
     private OverridePack _draft;
 
+    private readonly StampCache<Dictionary<int, int>> _owners = new();
+
+    private readonly StampCache<Dictionary<int, List<BoxUse>>> _uses = new();
+
     public BoxEditorSession(LibConfigXmlReader baseline, OverridePack? pack = null, IEnumerable<(string Table, long From, long To)>? reserved = null, LibConfigXmlReader? extended = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -306,10 +310,27 @@ public sealed partial class BoxEditorSession
 
     public IReadOnlyList<BoxUse> Using(int itemId)
     {
-        var uses = new List<BoxUse>();
         if (itemId <= 0)
         {
-            return uses;
+            return [];
+        }
+
+        var index = _uses.Get(_draft.Stamp, BuildUses);
+        return index.TryGetValue(itemId, out var found) ? found : [];
+    }
+
+    private Dictionary<int, List<BoxUse>> BuildUses()
+    {
+        var built = new Dictionary<int, List<BoxUse>>();
+        void Add(int itemId, BoxUse use)
+        {
+            if (!built.TryGetValue(itemId, out var list))
+            {
+                list = [];
+                built[itemId] = list;
+            }
+
+            list.Add(use);
         }
 
         var owners = Owners();
@@ -322,23 +343,23 @@ public sealed partial class BoxEditorSession
 
             var entries = Entries(id);
             var total = entries.Sum(entry => (long)Math.Max(0, entry.Weight));
-            foreach (var entry in entries.Where(entry => entry.ItemId == itemId))
+            foreach (var entry in entries)
             {
-                uses.Add(new BoxUse(box, BoxUseRole.Reward, total > 0 ? Math.Max(0, entry.Weight) * 100d / total : 0, Math.Max(1, entry.Count)));
+                Add(entry.ItemId, new BoxUse(box, BoxUseRole.Reward, total > 0 ? Math.Max(0, entry.Weight) * 100d / total : 0, Math.Max(1, entry.Count)));
             }
 
-            if (HasRow(BoxNames.BonusTable, id) && Number(BoxNames.BonusTable, id, BoxNames.SelectField) == itemId)
+            if (HasRow(BoxNames.BonusTable, id) && Number(BoxNames.BonusTable, id, BoxNames.SelectField) is var selector and > 0)
             {
-                uses.Add(new BoxUse(box, BoxUseRole.Selector, 0, 1));
+                Add(selector, new BoxUse(box, BoxUseRole.Selector, 0, 1));
             }
 
-            if (KeyItemsOf(id).Contains(itemId))
+            foreach (var key in KeyItemsOf(id).Distinct())
             {
-                uses.Add(new BoxUse(box, BoxUseRole.Key, 0, 1));
+                Add(key, new BoxUse(box, BoxUseRole.Key, 0, 1));
             }
         }
 
-        return uses;
+        return built;
     }
 
     public string Original(string table, int id, string field)
@@ -658,7 +679,9 @@ public sealed partial class BoxEditorSession
         return ids;
     }
 
-    private Dictionary<int, int> Owners()
+    private Dictionary<int, int> Owners() => _owners.Get(_draft.Stamp, BuildOwners);
+
+    private Dictionary<int, int> BuildOwners()
     {
         var owners = new Dictionary<int, int>();
         foreach (var table in new[] { BoxNames.BonusTable, BoxNames.KeyboxTable })

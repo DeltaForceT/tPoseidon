@@ -67,6 +67,7 @@ public sealed record NpcScriptPlayer
     public Func<byte, CancellationToken, Task<bool>>? SetJobQuestState { get; init; }
     public Func<int, int, int, CancellationToken, Task<bool>>? GrantQuestSkill { get; init; }
     public Func<CancellationToken, Task<int>>? OpenCashBox { get; init; }
+    public Func<long, CancellationToken, Task>? AdjustMyShopCash { get; init; }
     public Func<QuestClear, CancellationToken, Task>? QuestCleared { get; init; }
     public Func<CancellationToken, Task<int>>? CheckAwaken { get; init; }
     public Func<CancellationToken, Task<int>>? AwakenComplete { get; init; }

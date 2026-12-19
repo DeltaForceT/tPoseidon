@@ -32,6 +32,10 @@ Each page on the left has tabs, one per function, so nothing is below the fold.
 
 - **Levels** can also be set from the command line and in chat: `tposeidon gm set-tm-level` and `@tmlevel` set the TM level.
 
+- **Give a guardian** (Players page) opens a window where you pick the guardian, its grade, skill points, skills and rune stones for the player. It also works from the command line and in chat: `tposeidon gm give-guardian` and `@giveguardian`. A guardian takes the first free guardian slot, and a player who is in the game sees it at once.
+
+- **Remove a guardian** is in the same window: name the character and the slot (counted from 1, in the order of the guardian window) and confirm. The guardian goes with its skills and rune stones; the next guardian takes its place if it was the one out, and the character is back to before the awakening if it was the last. From the command line and in chat: `tposeidon gm remove-guardian` and `@removeguardian`.
+
 ## Guided tours
 
 The bigger tools ask the first time you open them whether you want to be shown around. The tour points at each part and waits for you. The **?** button of the window starts it again.
@@ -48,7 +52,7 @@ GM, Security, GM commands and the update countdown notice share one GM link. Con
 
 Everything that only first-time setup could change is here:
 
-- **Rules**: the EXP, TM, Galder and item drop rates (players get a change right away), guild coins per win, character slots per account, item shop cash, and the bank limit.
+- **Rules**: the EXP, TM, Galder and item drop rates (players get a change right away), guild coins per win, character slots per account, item shop cash, the bank limit, and whether guild members can hurt each other in PvP (off by default).
 - **Network**: the database connection (host, port, name, login, password; **Test connection** runs when you save), the ports of every server, and who will play with the public address. Stop the servers before saving a change here.
 - **Game client**: the client folder with the scan, the Play account and the game window.
 - **tPoseidon updates**: how and when to update, the channel, the countdown minutes, and whether the countdown notice is sent as the GM connected in the status bar.

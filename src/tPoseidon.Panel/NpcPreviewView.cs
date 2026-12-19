@@ -198,6 +198,8 @@ public sealed class NpcPreviewView : Border
     {
         PreviewEffectKind.GiveMoney => Loc.F(MapStr.EffectGiveMoney, effect.First),
         PreviewEffectKind.TakeMoney => Loc.F(MapStr.EffectTakeMoney, effect.First),
+        PreviewEffectKind.GiveMyShopCash => Loc.F(MapStr.EffectGiveMyShopCash, effect.First),
+        PreviewEffectKind.TakeMyShopCash => Loc.F(MapStr.EffectTakeMyShopCash, effect.First),
         PreviewEffectKind.GiveExp => Loc.F(MapStr.EffectGiveExp, effect.First),
         PreviewEffectKind.GiveTm => Loc.F(MapStr.EffectGiveTm, effect.First),
         PreviewEffectKind.GiveItem => Loc.F(MapStr.EffectGiveItem, effect.Second, effect.First),

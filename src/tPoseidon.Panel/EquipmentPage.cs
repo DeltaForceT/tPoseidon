@@ -97,8 +97,10 @@ public sealed class EquipmentSectionView : StackPanel
     private readonly StackPanel _elements = new() { Spacing = 4 };
     private readonly StackPanel _usage = new() { Spacing = 4 };
     private readonly TextBlock _diff = new() { FontSize = Tokens.FontSizeCaption, TextWrapping = TextWrapping.Wrap };
-    private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (TextBlock Original, Button Reset)> _marks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GroupCards> _builtGroups = new(StringComparer.Ordinal);
+    private Dictionary<string, TextBox> _boxes = new(StringComparer.Ordinal);
+    private Dictionary<string, (TextBlock Original, Button Reset)> _marks = new(StringComparer.Ordinal);
+    private List<(string Field, TextBlock Cell)> _readOnly = [];
     private readonly Dictionary<(string Table, int Id, string Field), (TextBox Box, TextBlock Original, Button Reset)> _companions = [];
     private readonly List<(string Table, int Id, TextBlock Line)> _setLines = [];
     private readonly Button _addElement = PageParts.Action(Loc.T(Str.EquipAddElement));
@@ -106,6 +108,7 @@ public sealed class EquipmentSectionView : StackPanel
     private string _companionStamp = string.Empty;
     private IReadOnlyList<string> _slotLabels = [];
     private IReadOnlyList<EquipLookChoice>? _shownChoices;
+    private readonly DeferredSync _deferred;
     private ItemKey? _builtFor;
     private ItemEditorSession? _builtSession;
     private int _usageStamp = -1;
@@ -114,6 +117,7 @@ public sealed class EquipmentSectionView : StackPanel
     public EquipmentSectionView(ItemsModel model, Action? openItems = null, Action<string, int>? openFashion = null)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
+        _deferred = new DeferredSync(Sync);
         _openItems = openItems ?? (() => { });
         _openFashion = openFashion;
         ToolTip.SetTip(_fashion, Loc.T(Str.EquipOpenFashionTip));
@@ -177,7 +181,7 @@ public sealed class EquipmentSectionView : StackPanel
         {
             if (!_syncing && _list.SelectedItem is ItemListItem item)
             {
-                _model.Select(item.Table, item.Id);
+                _deferred.Click(() => _model.Select(item.Table, item.Id));
             }
         };
         _clone.Click += (_, _) => _model.CloneSelected();
@@ -447,6 +451,11 @@ public sealed class EquipmentSectionView : StackPanel
             return;
         }
 
+        if (_deferred.Defer())
+        {
+            return;
+        }
+
         if (Dispatcher.UIThread.CheckAccess())
         {
             Sync();
@@ -471,6 +480,7 @@ public sealed class EquipmentSectionView : StackPanel
 
     private void Sync()
     {
+        _deferred.Ran();
         _syncing = true;
         var slots = new List<string> { Loc.T(Str.EquipSlotAll) };
         slots.AddRange(_model.Types.Select(SlotLabel));
@@ -741,16 +751,52 @@ public sealed class EquipmentSectionView : StackPanel
             return;
         }
 
+        if (!ReferenceEquals(_builtSession, _model.Session))
+        {
+            _builtGroups.Clear();
+            _groups.Children.Clear();
+        }
+
         _builtFor = key;
         _builtSession = _model.Session;
-        _boxes.Clear();
-        _marks.Clear();
-        _groups.Children.Clear();
+        foreach (var shown in _builtGroups.Values)
+        {
+            foreach (var card in shown.Cards)
+            {
+                card.IsVisible = false;
+            }
+        }
+
         if (key is null || !_model.SelectedIsWearable)
         {
+            _boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+            _marks = new Dictionary<string, (TextBlock Original, Button Reset)>(StringComparer.Ordinal);
+            _readOnly = [];
             return;
         }
 
+        if (!_builtGroups.TryGetValue(key.Table, out var built))
+        {
+            built = CreateGroups();
+            _builtGroups[key.Table] = built;
+            _groups.Children.AddRange(built.Cards);
+        }
+
+        _boxes = built.Boxes;
+        _marks = built.Marks;
+        _readOnly = built.ReadOnly;
+        foreach (var card in built.Cards)
+        {
+            card.IsVisible = true;
+        }
+    }
+
+    private GroupCards CreateGroups()
+    {
+        var boxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+        var marks = new Dictionary<string, (TextBlock Original, Button Reset)>(StringComparer.Ordinal);
+        var readOnly = new List<(string Field, TextBlock Cell)>();
+        var cards = new List<Control>();
         foreach (var group in _model.Groups)
         {
             var fields = group.Fields.Where(field => field != EquipmentFields.WearersField).ToList();
@@ -768,11 +814,15 @@ public sealed class EquipmentSectionView : StackPanel
                 EquipmentFields.RulesGroup => Str.EquipGroupRules,
                 _ => Str.EquipGroupOther,
             };
-            _groups.Children.Add(PageParts.Card(Loc.T(title), null, FieldGrid(fields)));
+            cards.Add(PageParts.Card(Loc.T(title), null, FieldGrid(fields, boxes, marks, readOnly)));
         }
+
+        return new GroupCards(cards, boxes, marks, readOnly);
     }
 
-    private Grid FieldGrid(IReadOnlyList<string> fields)
+    private sealed record GroupCards(List<Control> Cards, Dictionary<string, TextBox> Boxes, Dictionary<string, (TextBlock Original, Button Reset)> Marks, List<(string Field, TextBlock Cell)> ReadOnly);
+
+    private Grid FieldGrid(IReadOnlyList<string> fields, Dictionary<string, TextBox> boxes, Dictionary<string, (TextBlock Original, Button Reset)> marks, List<(string Field, TextBlock Cell)> readOnly)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("300,200,220,Auto") };
         grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -791,16 +841,18 @@ public sealed class EquipmentSectionView : StackPanel
                 var field = column.Name;
                 var box = new TextBox { MinHeight = 0, Height = GameSkin.ControlHeight, Padding = new Thickness(5, 2), FontSize = Tokens.FontSizeCaption, Width = 210 };
                 Wire(box, field);
-                _boxes[field] = box;
+                boxes[field] = box;
                 Place(grid, box, 2, row);
                 var reset = PageParts.Action(Loc.T(Str.ItemEdReset));
                 reset.Click += (_, _) => _model.RevertCell(field);
                 Place(grid, reset, 3, row);
-                _marks[field] = (original, reset);
+                marks[field] = (original, reset);
             }
             else
             {
-                Place(grid, new TextBlock { Text = _model.Original(column.Name), VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption }, 2, row);
+                var shown = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = Tokens.FontSizeCaption };
+                Place(grid, shown, 2, row);
+                readOnly.Add((column.Name, shown));
             }
 
             row++;
@@ -829,6 +881,11 @@ public sealed class EquipmentSectionView : StackPanel
             var mark = _marks[field];
             mark.Original.Text = changed ? _model.Original(field) : string.Empty;
             mark.Reset.IsVisible = changed;
+        }
+
+        foreach (var (field, cell) in _readOnly)
+        {
+            cell.Text = _model.Original(field);
         }
 
         _syncing = was;

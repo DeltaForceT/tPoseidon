@@ -127,7 +127,7 @@ public sealed class NpcBlockEditor : StackPanel
     {
         SayBlock or TellBlock => Tokens.Accent,
         MenuBlock or IfBlock or NextBlock => Tokens.Frame,
-        GiveMoneyBlock or GiveExpBlock or GiveTmBlock or GiveItemBlock or TakeMoneyBlock or TakeItemBlock or SetQuestStateBlock or SetVariableBlock or QuestBlock => Tokens.Success,
+        GiveMoneyBlock or GiveMyShopCashBlock or TakeMyShopCashBlock or GiveExpBlock or GiveTmBlock or GiveItemBlock or TakeMoneyBlock or TakeItemBlock or SetQuestStateBlock or SetVariableBlock or QuestBlock => Tokens.Success,
         OpenFunctionBlock or OpenShopBlock or WarpBlock => Tokens.Orange,
         _ => Tokens.TextMuted,
     };
@@ -201,6 +201,8 @@ public sealed class NpcBlockEditor : StackPanel
         BlockKind.Condition => MapStr.BlockCondition,
         BlockKind.GiveMoney => MapStr.BlockGiveMoney,
         BlockKind.TakeMoney => MapStr.BlockTakeMoney,
+        BlockKind.GiveMyShopCash => MapStr.BlockGiveMyShopCash,
+        BlockKind.TakeMyShopCash => MapStr.BlockTakeMyShopCash,
         BlockKind.GiveExp => MapStr.BlockGiveExp,
         BlockKind.GiveTm => MapStr.BlockGiveTm,
         BlockKind.GiveItem => MapStr.BlockGiveItem,
@@ -270,6 +272,12 @@ public sealed class NpcBlockEditor : StackPanel
                 break;
             case TakeMoneyBlock take:
                 body.Children.Add(Labelled(MapStr.FieldAmount, Number(take.Amount, value => Put(new TakeMoneyBlock(value)))));
+                break;
+            case GiveMyShopCashBlock cash:
+                body.Children.Add(Labelled(MapStr.FieldAmount, Number(cash.Amount, value => Put(new GiveMyShopCashBlock(value)))));
+                break;
+            case TakeMyShopCashBlock cash:
+                body.Children.Add(Labelled(MapStr.FieldAmount, Number(cash.Amount, value => Put(new TakeMyShopCashBlock(value)))));
                 break;
             case GiveExpBlock exp:
                 body.Children.Add(Labelled(MapStr.FieldAmount, Number(exp.Amount, value => Put(new GiveExpBlock(value)))));

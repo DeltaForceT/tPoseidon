@@ -15,6 +15,7 @@ public sealed class DescPreviewModel
 {
     private readonly IGameDataBackend _backend;
     private int _ticket;
+    private object? _key;
 
     public DescPreviewModel(IGameDataBackend backend) => _backend = backend ?? throw new ArgumentNullException(nameof(backend));
 
@@ -31,13 +32,14 @@ public sealed class DescPreviewModel
     public void Clear()
     {
         _ticket++;
+        _key = null;
         State = DescPreviewState.Idle;
         Result = null;
         Failure = string.Empty;
         Changed?.Invoke();
     }
 
-    public Task Show(Func<PreviewAssets, WindowPreview>? render)
+    public Task Show(Func<PreviewAssets, WindowPreview>? render, object? key = null)
     {
         if (render is null)
         {
@@ -45,6 +47,12 @@ public sealed class DescPreviewModel
             return Task.CompletedTask;
         }
 
+        if (key is not null && Equals(key, _key) && State is DescPreviewState.Loading or DescPreviewState.Ready)
+        {
+            return Pending;
+        }
+
+        _key = key;
         var ticket = ++_ticket;
         State = DescPreviewState.Loading;
         Failure = string.Empty;
@@ -69,7 +77,7 @@ public sealed class DescPreviewModel
                 return;
             }
 
-            var drawn = await Task.Run(() => render(assets)).ConfigureAwait(false);
+            var drawn = await Task.Run(() => ticket == _ticket ? render(assets) : null).ConfigureAwait(false);
             Finish(ticket, DescPreviewState.Ready, drawn, string.Empty);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)

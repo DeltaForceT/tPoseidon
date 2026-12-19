@@ -5,14 +5,24 @@ namespace tPoseidon.Core.Game.Progression;
 public sealed class LevelExpChart
 {
     public const int FirstLevel = 1;
-    public const int LastLevel = 400;
 
     private readonly int[] _nextExp;
 
-    private LevelExpChart(int[] nextExp) => _nextExp = nextExp;
+    private LevelExpChart(int[] nextExp)
+    {
+        _nextExp = nextExp;
+        LastLevel = nextExp.Length - 1;
+    }
+
+    public int LastLevel { get; }
 
     public int NextExp(int level) =>
         level >= FirstLevel && level <= LastLevel ? _nextExp[level] : 0;
+
+    public int HighestReachable => Math.Min(LastLevel, ushort.MaxValue);
+
+    public int CapFor(int maxLevelSetting) =>
+        maxLevelSetting <= 0 ? HighestReachable : Math.Clamp(maxLevelSetting, FirstLevel, HighestReachable);
 
     public static LevelExpChart Load(string path) => Parse(File.ReadAllText(path));
 
@@ -20,15 +30,13 @@ public sealed class LevelExpChart
     {
         ArgumentNullException.ThrowIfNull(text);
         var fields = new FieldReader(text);
-        var nextExp = new int[LastLevel + 1];
-        for (var level = FirstLevel; level <= LastLevel; level++)
+        var rows = new List<int> { 0 };
+        while (fields.TryReadInt(out _) && fields.TryReadInt(out _) && fields.TryReadInt(out var next))
         {
-            if (!fields.TryReadInt(out _) || !fields.TryReadInt(out _)) break;
-            if (!fields.TryReadInt(out var next)) break;
-            nextExp[level] = next;
+            rows.Add(next);
             if (!fields.TryReadLong(out _)) break;
         }
-        return new LevelExpChart(nextExp);
+        return new LevelExpChart([.. rows]);
     }
 }
 

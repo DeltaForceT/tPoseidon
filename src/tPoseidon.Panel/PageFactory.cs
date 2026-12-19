@@ -206,11 +206,15 @@ internal sealed class PageFactory
         var rates = new ServerRatesPanel(file, Host.AnyServerRunning);
         var stack = new StackPanel { Spacing = 12 };
         stack.Children.Add(PageParts.Card(Loc.T(Str.RatesTitle), Loc.T(Str.RatesSubtitle), rates));
+        var levelCap = new LevelCapPanel(file, Host.AnyServerRunning, () => Host.Settings?.ClientFolder ?? string.Empty);
+        stack.Children.Add(PageParts.Card(Loc.T(Str.LevelCapTitle), null, levelCap));
         stack.Children.Add(form);
         stack.Children.Add(PageParts.Card(Loc.T(Str.PageFactoryBankLimit), null, new ServerOptionsPanel(file, Host.AnyServerRunning, ServerOptionsPart.BankCap)));
+        stack.Children.Add(PageParts.Card(Loc.T(Str.PageFactoryPvp), null, new ServerOptionsPanel(file, Host.AnyServerRunning, ServerOptionsPart.GuildPvp)));
         return Wrap(stack, async () =>
         {
             rates.Reload();
+            levelCap.Reload();
             await form.ShownAsync().ConfigureAwait(true);
         });
     }

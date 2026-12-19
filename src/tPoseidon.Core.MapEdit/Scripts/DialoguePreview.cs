@@ -23,6 +23,8 @@ public enum PreviewEffectKind
 {
     GiveMoney,
     TakeMoney,
+    GiveMyShopCash,
+    TakeMyShopCash,
     GiveExp,
     GiveTm,
     GiveItem,
@@ -50,6 +52,8 @@ public sealed class PreviewWorld
 
     public long Money { get; set; } = 100000;
 
+    public long MyShopCash { get; set; } = 1000;
+
     public bool AllItems { get; set; }
 
     public Dictionary<long, long> Items { get; } = [];
@@ -66,7 +70,7 @@ public sealed class PreviewWorld
 
     public PreviewWorld Clone()
     {
-        var copy = new PreviewWorld { Level = Level, Money = Money, AllItems = AllItems };
+        var copy = new PreviewWorld { Level = Level, Money = Money, MyShopCash = MyShopCash, AllItems = AllItems };
         foreach (var (key, value) in Items) copy.Items[key] = value;
         copy.BlockedGrants.UnionWith(BlockedGrants);
         foreach (var (key, value) in Variables) copy.Variables[key] = value;
@@ -311,6 +315,19 @@ public sealed class DialoguePreviewSession
             world.Money -= amount;
             _effects.Add(new PreviewEffect(PreviewEffectKind.TakeMoney, amount, 0, 0, string.Empty));
             return true;
+        }
+
+        public override void GiveMyShopCash(long amount)
+        {
+            world.MyShopCash += amount;
+            _effects.Add(new PreviewEffect(PreviewEffectKind.GiveMyShopCash, amount, 0, 0, string.Empty));
+        }
+
+        public override void TakeMyShopCash(long amount)
+        {
+            var taken = Math.Min(amount, world.MyShopCash);
+            world.MyShopCash -= taken;
+            _effects.Add(new PreviewEffect(PreviewEffectKind.TakeMyShopCash, taken, 0, 0, string.Empty));
         }
 
         public override void GiveExperience(long amount) => _effects.Add(new PreviewEffect(PreviewEffectKind.GiveExp, amount, 0, 0, string.Empty));

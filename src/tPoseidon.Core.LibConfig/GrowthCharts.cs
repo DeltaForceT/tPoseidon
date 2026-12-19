@@ -52,6 +52,13 @@ public static class GrowthCharts
         return rows;
     }
 
+    public static int HighestLevel(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var rows = ParseLevelExp(text);
+        return rows.Count == 0 ? 0 : rows.Max(row => row.Level);
+    }
+
     public static string RenderLevelExp(string source, IReadOnlyDictionary<int, int> exp)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -87,7 +94,7 @@ public static class GrowthCharts
         var changes = new Dictionary<int, int>();
         foreach (var cell in pack.Cells.Where(cell => cell.Table == LevelExpTable && cell.Field == ExpField))
         {
-            if (int.TryParse(cell.Row, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) && int.TryParse(cell.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && level is >= FirstLevel and <= LastLevel && value is >= 1 and <= ExpLimit)
+            if (int.TryParse(cell.Row, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level) && int.TryParse(cell.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && level >= FirstLevel && value is >= 1 and <= ExpLimit)
             {
                 changes[level] = value;
             }

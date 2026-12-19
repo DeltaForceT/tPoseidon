@@ -89,6 +89,12 @@ public static class GameMasterFrames
     public const ushort SetTmLevel = 0x153C;
     public const ushort SetTmLevelOk = 0x153D;
     public const ushort SetTmLevelFail = 0x153E;
+    public const ushort GiveGuardian = 0x153F;
+    public const ushort GiveGuardianOk = 0x1540;
+    public const ushort GiveGuardianFail = 0x1541;
+    public const ushort RemoveGuardian = 0x1542;
+    public const ushort RemoveGuardianOk = 0x1543;
+    public const ushort RemoveGuardianFail = 0x1544;
     public const byte NoticeRefusedEmpty = 1;
     public const byte NoticeRefusedTooLong = 2;
     public const byte NoticeRefusedNotSaved = 3;
@@ -190,6 +196,8 @@ public static class GameMasterFrames
     public const ushort ReportLearnSkill = 0x6C;
     public const ushort ReportSetLevel = 0x6D;
     public const ushort ReportSetTmLevel = 0x6E;
+    public const ushort ReportGiveGuardian = 0x6F;
+    public const ushort ReportRemoveGuardian = 0x70;
     public const int NpcOnOffAckLength = 15;
     public const uint AckOk = 0;
     public const byte TeleportToChrRelay = 0;
@@ -231,6 +239,10 @@ public static class GameMasterFrames
     public const uint AckLevelLower = 3;
     public const uint AckLevelSame = 4;
     public const uint AckLevelNoChart = 5;
+    public const uint AckGuardianBusy = 1;
+    public const uint AckGuardianNotLoaded = 2;
+    public const byte GuardianShownNow = 1;
+    public const byte GuardianSavedForLogin = 0;
     public const ushort OrderPresentItem = 0x61;
     public const ushort OrderRemoveMyCamp = 0x63;
     public const ushort OrderRemovePersonalShop = 0x65;
@@ -256,6 +268,8 @@ public static class GameMasterFrames
     public const ushort OrderSetLevel = 0x74;
     public const ushort OrderColorChat = 0x75;
     public const ushort OrderSetTmLevel = 0x76;
+    public const ushort OrderGiveGuardian = 0x77;
+    public const ushort OrderRemoveGuardian = 0x78;
 
     public const int MemoLength = 35;
     public const ushort FirstIndex = 1;
@@ -320,6 +334,8 @@ public static class GameMasterFrames
         OrderLearnSkill,
         OrderSetLevel,
         OrderSetTmLevel,
+        OrderGiveGuardian,
+        OrderRemoveGuardian,
         OrderColorChat,
     };
 
@@ -346,6 +362,8 @@ public static class GameMasterFrames
         OrderLearnSkill => ReportLearnSkill,
         OrderSetLevel => ReportSetLevel,
         OrderSetTmLevel => ReportSetTmLevel,
+        OrderGiveGuardian => ReportGiveGuardian,
+        OrderRemoveGuardian => ReportRemoveGuardian,
         _ => null,
     };
 
@@ -950,6 +968,114 @@ public static class GameMasterFrames
         var r = new PacketReader(data);
         characterId = r.ReadUInt64();
         level = r.ReadUInt16();
+        return true;
+    }
+
+    public static byte[] GuardianArguments(IReadOnlyList<string> arguments, System.Text.Encoding text)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(text);
+        var w = new PacketWriter(64);
+        w.WriteByte((byte)arguments.Count);
+        foreach (var argument in arguments) w.WriteNulTerminated(argument, text);
+        return w.ToArray();
+    }
+
+    public static bool TryReadGuardianArguments(ReadOnlySpan<byte> data, System.Text.Encoding text, out IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        arguments = Array.Empty<string>();
+        if (data.Length < 1) return false;
+        var count = data[0];
+        var rest = data[1..];
+        var read = new List<string>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var end = rest.IndexOf((byte)0);
+            if (end < 0) return false;
+            read.Add(text.GetString(rest[..end]));
+            rest = rest[(end + 1)..];
+        }
+        if (rest.Length != 0) return false;
+        arguments = read;
+        return true;
+    }
+
+    public const int GiveGuardianOrderLength = sizeof(ulong) + sizeof(ulong) + sizeof(byte) + sizeof(byte);
+
+    public static byte[] GiveGuardianOrder(ulong characterId, ulong guardianUid, byte slot, bool first)
+    {
+        var w = new PacketWriter(GiveGuardianOrderLength);
+        w.WriteUInt64(characterId);
+        w.WriteUInt64(guardianUid);
+        w.WriteByte(slot);
+        w.WriteByte(first ? (byte)1 : (byte)0);
+        return w.ToArray();
+    }
+
+    public static bool TryReadGiveGuardianOrder(ReadOnlySpan<byte> data, out ulong characterId, out ulong guardianUid, out byte slot, out bool first)
+    {
+        characterId = 0;
+        guardianUid = 0;
+        slot = 0;
+        first = false;
+        if (data.Length < GiveGuardianOrderLength) return false;
+        var r = new PacketReader(data);
+        characterId = r.ReadUInt64();
+        guardianUid = r.ReadUInt64();
+        slot = r.ReadByte();
+        first = r.ReadByte() != 0;
+        return true;
+    }
+
+    public const int RemoveGuardianOrderLength = sizeof(ulong) + sizeof(ulong) + sizeof(byte) + sizeof(byte);
+
+    public static byte[] RemoveGuardianOrder(ulong characterId, ulong guardianUid, byte slot, bool noneLeft)
+    {
+        var w = new PacketWriter(RemoveGuardianOrderLength);
+        w.WriteUInt64(characterId);
+        w.WriteUInt64(guardianUid);
+        w.WriteByte(slot);
+        w.WriteByte(noneLeft ? (byte)1 : (byte)0);
+        return w.ToArray();
+    }
+
+    public static bool TryReadRemoveGuardianOrder(ReadOnlySpan<byte> data, out ulong characterId, out ulong guardianUid, out byte slot, out bool noneLeft)
+    {
+        characterId = 0;
+        guardianUid = 0;
+        slot = 0;
+        noneLeft = false;
+        if (data.Length < RemoveGuardianOrderLength) return false;
+        var r = new PacketReader(data);
+        characterId = r.ReadUInt64();
+        guardianUid = r.ReadUInt64();
+        slot = r.ReadByte();
+        noneLeft = r.ReadByte() != 0;
+        return true;
+    }
+
+    public const int GuardianDoneLength = sizeof(ulong) + sizeof(byte) + sizeof(byte);
+
+    public static byte[] GuardianDone(ulong guardianUid, byte slot, byte shown)
+    {
+        var w = new PacketWriter(GuardianDoneLength);
+        w.WriteUInt64(guardianUid);
+        w.WriteByte(slot);
+        w.WriteByte(shown);
+        return w.ToArray();
+    }
+
+    public static bool TryReadGuardianDone(ReadOnlySpan<byte> data, out ulong guardianUid, out byte slot, out byte shown)
+    {
+        guardianUid = 0;
+        slot = 0;
+        shown = 0;
+        if (data.Length < GuardianDoneLength) return false;
+        var r = new PacketReader(data);
+        guardianUid = r.ReadUInt64();
+        slot = r.ReadByte();
+        shown = r.ReadByte();
         return true;
     }
 

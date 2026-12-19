@@ -136,6 +136,14 @@ public sealed class GameMasterServer
             gm.Tool && GameMasterFrames.TryReadSetLevelRequest(p, _text, out var tmLevelled, out var targetTmLevel)
                 ? GameMasterService.SetTmLevel(gm.CharacterId, tmLevelled, targetTmLevel, Online)
                 : null);
+        Command(dispatcher, ctx, GameMasterFrames.GiveGuardian, (gm, p) =>
+            gm.Tool && GameMasterFrames.TryReadGuardianArguments(p, _text, out var giftArguments)
+                ? _gameMasters.GiveGuardian(gm.CharacterId, giftArguments, Online)
+                : null);
+        Command(dispatcher, ctx, GameMasterFrames.RemoveGuardian, (gm, p) =>
+            gm.Tool && GameMasterFrames.TryReadGuardianArguments(p, _text, out var removeArguments)
+                ? _gameMasters.RemoveGuardian(gm.CharacterId, removeArguments, Online)
+                : null);
         Command(dispatcher, ctx, GameMasterFrames.Fly, (gm, p) =>
             gm.Tool && GameMasterFrames.TryReadToggle(p, out var flying) ? _gameMasters.Fly(gm.CharacterId, flying, IsOnline(gm.CharacterId)) : null);
         Command(dispatcher, ctx, GameMasterFrames.Block, (gm, p) =>
@@ -384,6 +392,10 @@ public sealed class GameMasterServer
             GameMasterFrames.ReportNpcRefresh => GameMasterService.NpcRefreshReported(request.GameMaster, request.Zone, report.Data),
             GameMasterFrames.ReportSetFlight when GameMasterFrames.TryReadAckResult(report.Data, out var flightResult) =>
                 GameMasterService.FlyAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), flightResult),
+            GameMasterFrames.ReportGiveGuardian when GameMasterFrames.TryReadAckResult(report.Data, out var giveResult) =>
+                GameMasterService.GiveGuardianAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), giveResult),
+            GameMasterFrames.ReportRemoveGuardian when GameMasterFrames.TryReadAckResult(report.Data, out var removeResult) =>
+                GameMasterService.RemoveGuardianAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), removeResult),
             GameMasterFrames.ReportPresentItem when GameMasterFrames.TryReadAckResult(report.Data, out var presentResult) =>
                 _gameMasters.PresentAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), presentResult),
             _ => GameMasterService.Acknowledged(request.GameMaster, report.OrderType, report.Data),
@@ -600,6 +612,10 @@ public sealed class GameMasterServer
         GameMasterFrames.TeleportToZoneFail or GameMasterFrames.TeleportToChrFail => _chat.Result(GameMasterChat.NotOnlineText, subject),
         GameMasterFrames.LearnSkillOk => GameMasterChat.LearnSkillDoneLine,
         GameMasterFrames.SetLevelOk => GameMasterChat.SetLevelDoneLine,
+        GameMasterFrames.GiveGuardianOk => GuardianGiftTexts.Done(GameMasterFrames.TryReadGuardianDone(message.Payload, out _, out _, out var shown) ? shown : GameMasterFrames.GuardianSavedForLogin),
+        GameMasterFrames.GiveGuardianFail => GuardianGiftTexts.Refusal(message.Payload.Length > 0 ? (GuardianGiftError)message.Payload[0] : GuardianGiftError.StoreFailed),
+        GameMasterFrames.RemoveGuardianOk => GuardianGiftTexts.Removed(GameMasterFrames.TryReadGuardianDone(message.Payload, out _, out _, out var removedShown) ? removedShown : GameMasterFrames.GuardianSavedForLogin),
+        GameMasterFrames.RemoveGuardianFail => GuardianGiftTexts.RemovalRefusal(message.Payload.Length > 0 ? (GuardianGiftError)message.Payload[0] : GuardianGiftError.StoreFailed),
         GameMasterFrames.SetTmLevelOk => GameMasterChat.SetTmLevelDoneLine,
         GameMasterFrames.SetTmLevelFail => GameMasterChat.SetTmLevelRefusedLine(message.Payload.Length > 0 ? message.Payload[0] : (byte)0),
         GameMasterFrames.SetLevelFail => GameMasterChat.SetLevelRefusedLine(message.Payload.Length > 0 ? message.Payload[0] : (byte)0),

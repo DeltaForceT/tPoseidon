@@ -157,6 +157,15 @@ public sealed record WanderRoute(int DestinationX, int DestinationY, double Leng
     private static RoutePlan? Plan(PathCells map, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
     {
         ArgumentNullException.ThrowIfNull(map);
+        if (PlanDirect(map, fromX, fromY, toX, toY, keepsPoint, nearestFree) is { } direct) return direct;
+        var startX = ZoneGeometry.CellOf(fromX);
+        var startY = ZoneGeometry.CellOf(fromY);
+        if (!map.ContainsCell(startX, startY) || (startX == ZoneGeometry.CellOf(toX) && startY == ZoneGeometry.CellOf(toY))) return null;
+        return map.IsStartReserved(startX, startY) ? PlanFromBlockedStart(map, startX, startY, toX, toY, keepsPoint, nearestFree) : null;
+    }
+
+    private static RoutePlan? PlanDirect(PathCells map, int fromX, int fromY, int toX, int toY, bool keepsPoint, bool nearestFree)
+    {
 
         var startX = ZoneGeometry.CellOf(fromX);
         var startY = ZoneGeometry.CellOf(fromY);

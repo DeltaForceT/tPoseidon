@@ -287,7 +287,22 @@ public sealed class MonstersModel
         LookSheetText = string.Empty;
         RefreshDiff();
         RefreshUsage();
-        SyncDropRules();
+        if (DeferredSync.Active)
+        {
+            var chosen = id;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (_selected == chosen)
+                {
+                    SyncDropRules();
+                }
+            }, Avalonia.Threading.DispatcherPriority.Background);
+        }
+        else
+        {
+            SyncDropRules();
+        }
+
         Raise();
         if (_selected is not null)
         {
@@ -339,29 +354,23 @@ public sealed class MonstersModel
                 return LookSheetStatus.NoImport;
             }
 
-            if (OpenSprite() is not { } file)
+            if (SheetFactsOfSelected() is not { } facts || facts.Used == 0)
             {
                 return LookSheetStatus.NoPictures;
             }
 
-            var used = file.Animations.SelectMany(animation => animation.Frames).SelectMany(frame => frame.Layers).Select(layer => layer.Image).Distinct().Count();
-            if (used == 0)
-            {
-                return LookSheetStatus.NoPictures;
-            }
-
-            if (used > FashionSheet.MaxPictures)
+            if (facts.Used > FashionSheet.MaxPictures)
             {
                 return LookSheetStatus.TooManyPictures;
             }
 
-            return FashionSheet.CanExport(file) ? LookSheetStatus.Ready : LookSheetStatus.TooLarge;
+            return facts.CanExport ? LookSheetStatus.Ready : LookSheetStatus.TooLarge;
         }
     }
 
     public ClientPicture? ExportLookSheet() => LookSheetStatus == LookSheetStatus.Ready && OpenSprite() is { } file ? FashionSheet.Export(file) : null;
 
-    public int LookPictureCount => OpenSprite() is { } file ? file.Animations.SelectMany(animation => animation.Frames).SelectMany(frame => frame.Layers).Select(layer => layer.Image).Distinct().Count() : 0;
+    public int LookPictureCount => SheetFactsOfSelected()?.Used ?? 0;
 
     public void SayLookSheet(string text)
     {
@@ -421,6 +430,41 @@ public sealed class MonstersModel
 
         return result.Stored;
     }
+
+    private readonly Dictionary<string, (long Length, DateTime Written, SheetFacts Facts)> _sheetFacts = new(StringComparer.OrdinalIgnoreCase);
+
+    private SheetFacts? SheetFactsOfSelected()
+    {
+        if (_selected is not { } id || _session?.Find(id)?.SpriteFile is not { Length: > 0 } sprite || _backend.ClientFolder.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (PatchedClient.Locate(ClientFiles.Combine(_backend.ClientFolder, sprite)) is not { } path)
+            {
+                return null;
+            }
+
+            var info = new FileInfo(path);
+            if (_sheetFacts.TryGetValue(path, out var known) && known.Length == info.Length && known.Written == info.LastWriteTimeUtc)
+            {
+                return known.Facts;
+            }
+
+            var file = NriFile.Parse(File.ReadAllBytes(path));
+            var facts = new SheetFacts(file.Animations.SelectMany(animation => animation.Frames).SelectMany(frame => frame.Layers).Select(layer => layer.Image).Distinct().Count(), FashionSheet.CanExport(file));
+            _sheetFacts[path] = (info.Length, info.LastWriteTimeUtc, facts);
+            return facts;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record SheetFacts(int Used, bool CanExport);
 
     private NriFile? OpenSprite()
     {

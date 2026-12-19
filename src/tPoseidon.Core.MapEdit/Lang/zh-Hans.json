@@ -540,5 +540,11 @@
   "HelpPointMission": "任务的怪物会出现在这里。",
   "HelpPointEscort": "护送任务的 NPC 会沿着这些点行走。",
   "HelpRegionPortal": "踏入此处的玩家会前往另一张地图。",
-  "HelpRegionMovement": "该区域的怪物在此框内活动。"
+  "HelpRegionMovement": "该区域的怪物在此框内活动。",
+  "BlockGiveMyShopCash": "给予我的商店现金",
+  "BlockTakeMyShopCash": "扣除我的商店现金",
+  "EffectGiveMyShopCash": "给予 {0} 我的商店现金",
+  "EffectTakeMyShopCash": "扣除 {0} 我的商店现金",
+  "FlowGiveMyShopCash": "给予 {0} 我的商店现金",
+  "FlowTakeMyShopCash": "扣除 {0} 我的商店现金"
 }

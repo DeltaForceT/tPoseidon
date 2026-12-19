@@ -30,7 +30,7 @@ public sealed class ServerRates
 
     public sealed class CapsSection
     {
-        public ushort MaxLevel { get; init; } = 395;
+        public ushort MaxLevel { get; init; }
         public ushort MaxTmLevel { get; init; } = 600;
         public ushort StatPtsPerLevel { get; init; } = 4;
         public ushort MaxStatPtsPerStat { get; init; } = 65535;
@@ -39,6 +39,12 @@ public sealed class ServerRates
         public ulong MaxMpPool { get; init; }
         public ulong MaxGalder { get; init; }
         public ulong MaxBankGalder { get; init; }
+
+        public int LevelCapFor(int highestLevelWithData)
+        {
+            var top = Math.Min(highestLevelWithData, ushort.MaxValue);
+            return MaxLevel == 0 ? top : Math.Min(MaxLevel, top);
+        }
 
         public const long KrWalletCap = 2_100_000_000;
         public const long KrBankCap = 99_999_999;
@@ -77,6 +83,7 @@ public sealed class ServerRates
         public bool AbyssDungeon { get; init; }
         public bool ShadowSanctuary { get; init; } = true;
         public bool RosemaryExchange { get; init; } = true;
+        public bool GuildMembersSafeInPvp { get; init; }
     }
 
     public sealed class ChancesSection

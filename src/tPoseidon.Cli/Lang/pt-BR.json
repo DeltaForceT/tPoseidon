@@ -388,5 +388,7 @@
   "CliPromptYN": "Y/n",
   "CliPromptChoice": "Opção",
   "CliPromptPickANumberFromTo": "Escolha um número de 1 a {0}.",
-  "CliPromptIsNeededPassItOn": "{0} é necessário; passe-o na linha de comando ao executar sem terminal."
+  "CliPromptIsNeededPassItOn": "{0} é necessário; passe-o na linha de comando ao executar sem terminal.",
+  "CliCashCommandGrantOrTake": "Use --grant ou --take, não os dois.",
+  "CliHelpCommandAccountNameTakeAmount": "  --account <name> --take <amount>      retira cash (o saldo nunca fica abaixo de 0)"
 }

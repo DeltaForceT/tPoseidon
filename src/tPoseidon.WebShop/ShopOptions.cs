@@ -10,7 +10,7 @@ public sealed record ShopOptions(string Urls, string LibConfigPath, CashShopPoli
     public const string LibConfigVariable = "MT_LIBCONFIG_PATH";
     public const string CashModeVariable = "MT_CASH_MODE";
     public const string CashStartVariable = "MT_CASH_START";
-    public const int WorldCode = 1;
+    public const int WorldCode = CashPolicyEnvironment.WorldCode;
     public const string DefaultUrls = "http://127.0.0.1:9990";
 
     public static ShopOptions FromEnvironment()
@@ -29,18 +29,7 @@ public sealed record ShopOptions(string Urls, string LibConfigPath, CashShopPoli
             string.IsNullOrWhiteSpace(service) ? null : service.Trim());
     }
 
-    public static CashShopPolicy CashFromEnvironment()
-    {
-        var mode = Environment.GetEnvironmentVariable(CashModeVariable)?.Trim().ToUpperInvariant() switch
-        {
-            null or "" or "FREE" => CashMode.Free,
-            "BALANCE" => CashMode.Balance,
-            "DISABLED" => CashMode.Disabled,
-            var other => throw new InvalidOperationException($"{CashModeVariable} must be free, balance or disabled (got '{other}')."),
-        };
-        var start = long.TryParse(Environment.GetEnvironmentVariable(CashStartVariable), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount >= 0 ? amount : 0;
-        return new CashShopPolicy(mode, WorldCode, start);
-    }
+    public static CashShopPolicy CashFromEnvironment() => CashPolicyEnvironment.Read();
 
     private static string FirstExisting(params string[] paths) => paths.FirstOrDefault(File.Exists) ?? paths[^1];
 }

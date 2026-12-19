@@ -55,6 +55,7 @@ public sealed class GameDataTransferModel
         PackSections.Items => Str.ShareSectionItems,
         PackSections.Monsters => Str.ShareSectionMonsters,
         PackSections.Recipes => Str.ShareSectionRecipes,
+        PackSections.Music => Str.ShareSectionMusic,
         _ => Str.ShareSectionOther,
     };
 

@@ -72,6 +72,7 @@ public sealed class MapEditorWindow : GameWindow
         {
             Canvas?.Detach();
             DropsWindow?.Close();
+            MusicWindow?.Close();
             CatalogHub.Changed -= OnCatalogChanged;
         };
     }
@@ -123,6 +124,7 @@ public sealed class MapEditorWindow : GameWindow
         set
         {
             _saveSettings = value;
+            if (Model is { } current) current.SavedEditsFolder = value?.ContentFolder;
             Hub?.Configure(value?.ScriptsFolder is { Length: > 0 } scripts ? new NpcScriptStore(scripts) : null, value?.ReloadScripts);
         }
     }
@@ -146,6 +148,57 @@ public sealed class MapEditorWindow : GameWindow
     }
 
     private IDropsBackend? _dropsBackend;
+
+    public MapMusicModel? Music
+    {
+        get => _music;
+        set
+        {
+            _music = value;
+            if (value is not null) value.MapName = id => Model?.Source.Maps.FirstOrDefault(map => map.Id == id)?.Name ?? string.Empty;
+            if (NewMapPanel is { } panel) panel.Music = value;
+            ShowMusicMap();
+            RefreshEditButtons();
+        }
+    }
+
+    private MapMusicModel? _music;
+
+    public MapMusicWindow? MusicWindow { get; private set; }
+
+    public MapMusicWindow? OpenMusic()
+    {
+        if (Music is not { } music)
+        {
+            return null;
+        }
+
+        if (MusicWindow is { } open)
+        {
+            ShowMusicMap();
+            open.Activate();
+            return open;
+        }
+
+        var window = new MapMusicWindow(music);
+        MusicWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(MusicWindow, window)) MusicWindow = null;
+            RefreshEditButtons();
+        };
+        ShowMusicMap();
+        window.Show(this);
+        RefreshEditButtons();
+        return window;
+    }
+
+    private void ShowMusicMap()
+    {
+        if (Music is not { } music) return;
+        if (Model?.CurrentMap is { } map) music.ShowMap(map.Id, map.Name.Length > 0 ? map.Name : map.Md3Name);
+        else music.ShowMap(0, string.Empty);
+    }
 
     public MapDropsWindow? DropsWindow { get; private set; }
 
@@ -205,15 +258,17 @@ public sealed class MapEditorWindow : GameWindow
     private void Attach(MapEditorModel model)
     {
         Model = model;
+        model.SavedEditsFolder = SaveSettings?.ContentFolder;
         Canvas = new MapCanvas(model);
         Library = new MapLibraryPanel(model);
         Properties = new MapPropertiesPanel(model);
         _propertiesHost.Content = Properties;
         Hub = new NpcEditorHub(model.Source, SaveSettings?.ScriptsFolder is { Length: > 0 } scripts ? new NpcScriptStore(scripts) : null, SaveSettings?.ReloadScripts);
         NpcPanel = new NpcPanel(model, Hub, Properties);
-        NewMapPanel = new MapNewMapPanel(model);
+        NewMapPanel = new MapNewMapPanel(model) { Music = Music };
         NewMapPanel.Cancelled += CloseNewMap;
         NewMapPanel.Created += _ => CloseNewMap();
+        NewMapPanel.MusicReported += text => _status.Text = text;
         model.MapsChanged += RefreshMapList;
         Hub.Changed += () => _status.Text = StatusText(model);
         model.SelectionChanged += ShowSelection;
@@ -254,6 +309,7 @@ public sealed class MapEditorWindow : GameWindow
         };
         model.MapOpened += RefreshEditButtons;
         model.MapOpened += ShowDropsMap;
+        model.MapOpened += ShowMusicMap;
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _host.Content = BuildLayout(model);
         RefreshEditButtons();
@@ -383,6 +439,7 @@ public sealed class MapEditorWindow : GameWindow
         if (_editButtons.TryGetValue("apply", out var apply)) apply.IsEnabled = !_saving && SaveSettings?.Reload is not null && model.CurrentMap is not null;
         if (_editButtons.TryGetValue("publish", out var publish)) publish.IsEnabled = !_saving && SaveSettings?.Publish is not null;
         if (_editButtons.TryGetValue("drops", out var drops)) drops.IsEnabled = DropsBackend is not null && model.CurrentMap is not null;
+        if (_editButtons.TryGetValue("music", out var music)) music.IsEnabled = Music is not null && model.CurrentMap is not null;
         foreach (var (tool, button) in _toolButtons) button.IsChecked = model.Tool == tool;
     }
 
@@ -623,6 +680,12 @@ public sealed class MapEditorWindow : GameWindow
         ToolTip.SetTip(drops, Loc.T(Str.DropsMapButtonTip));
         _editButtons["drops"] = drops;
         bar.Children.Add(drops);
+        var musicButton = GmKit.Plain(Loc.T(Str.MapMusicButton));
+        musicButton.Margin = new Thickness(0, 2, 4, 2);
+        musicButton.Click += (_, _) => OpenMusic();
+        ToolTip.SetTip(musicButton, Loc.T(Str.MapMusicButtonTip));
+        _editButtons["music"] = musicButton;
+        bar.Children.Add(musicButton);
         return bar;
     }
 

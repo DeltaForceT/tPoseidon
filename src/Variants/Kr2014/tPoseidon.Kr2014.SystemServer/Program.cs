@@ -297,8 +297,28 @@ async Task MasterFrameAsync(InterServerFrame frame, CancellationToken ct)
         }, ct).ConfigureAwait(false);
     }
 }
+tPoseidon.Core.Net.Social.GuardianGiftDesk? guardianGiftDesk = null;
+if (libConfigData is not null)
+{
+    var giftSoul = libConfigData.GuardianSoul;
+    var giftCatalog = new tPoseidon.Core.Game.Guardian.GuardianGiftCatalog(
+        giftSoul.GuardianTables,
+        giftSoul.SoulSeedTables.GuardianNames,
+        giftSoul.RareTitles,
+        libConfigData.Skills.SkillCards,
+        libConfigData.Skills.RuneSkills.GroupBy(rune => rune.Id).ToDictionary(group => group.Key, group => group.First().Name));
+    var giftGuardians = new MasterGuardian(() => masterClient, ServerIdentity.System1.ServerIndex, Log);
+    var giftCharacters = new tPoseidon.Core.Data.Postgres.PostgresCharacterDirectory(postgres.DataSource);
+    guardianGiftDesk = new tPoseidon.Core.Net.Social.GuardianGiftDesk(
+        giftCatalog,
+        giftCharacters.FindCharacterId,
+        gift => giftGuardians.GiveAsync(gift, CancellationToken.None).GetAwaiter().GetResult(),
+        (characterId, slotNum) => giftGuardians.RemoveAsync(characterId, slotNum, tPoseidon.Core.Game.SoulSeed.SoulSeedRules.SummonGuardianSkill, CancellationToken.None).GetAwaiter().GetResult(),
+        tPoseidon.Core.Game.SoulSeed.SoulSeedRules.SummonGuardianSkill);
+}
 var gameMasterService = new GameMasterService(postgres.GmAuthority, tPoseidon.Core.Common.ClientText.Encoding)
     {
+        GuardianGifts = guardianGiftDesk,
         Friends = new tPoseidon.Core.Data.Postgres.PostgresFriendStore(postgres.DataSource),
         Guilds = new tPoseidon.Core.Data.Postgres.PostgresGuildStore(postgres.DataSource),
         MegaphoneNotices = new tPoseidon.Core.Data.Postgres.PostgresMegaphoneQueueStore(postgres.DataSource),

@@ -71,7 +71,7 @@ public sealed record PackClientState(
 
 public sealed class OverridePackClient(string folderName, string keyField, IReadOnlyDictionary<string, string>? tableKeys = null)
 {
-    public static OverridePackClient Game { get; } = new(".tposeidon-game", "Level", ItemNames.EditableTables.Concat(MonsterNames.EditableTables).ToDictionary(table => table, _ => "ID", StringComparer.Ordinal).Concat(ItemNames.GearTables.ToDictionary(table => table, _ => ItemNames.GearKeyField, StringComparer.Ordinal)).Concat(new[] { KeyValuePair.Create(SkillEditorSession.SkillTable, SkillEditorSession.SkillKeyField) }).Concat(RecipeNames.KeyFields).Concat(BoxNames.KeyFields).Append(new KeyValuePair<string, string>(SkillMasterNames.Table, SkillMasterNames.KeyField)).Concat(PetNames.KeyFields).Concat(GrowthNames.KeyFields).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
+    public static OverridePackClient Game { get; } = new(".tposeidon-game", "Level", ItemNames.EditableTables.Concat(MonsterNames.EditableTables).ToDictionary(table => table, _ => "ID", StringComparer.Ordinal).Concat(ItemNames.GearTables.ToDictionary(table => table, _ => ItemNames.GearKeyField, StringComparer.Ordinal)).Concat(new[] { KeyValuePair.Create(SkillEditorSession.SkillTable, SkillEditorSession.SkillKeyField) }).Concat(RecipeNames.KeyFields).Concat(BoxNames.KeyFields).Append(new KeyValuePair<string, string>(SkillMasterNames.Table, SkillMasterNames.KeyField)).Concat(PetNames.KeyFields).Concat(GrowthNames.KeyFields).Append(new KeyValuePair<string, string>(MapMusicNames.MapTable, MapMusicNames.MapKey)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
 
     public const string AddedRowsPack = "game-pack";
     public const string StateName = "state.json";
@@ -278,7 +278,7 @@ public sealed class OverridePackClient(string folderName, string keyField, IRead
                 PackPatchResult result;
                 using (var stream = new FileStream(datTemp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
                 {
-                    result = OverridePackPatcher.Patch(xml, pack, stream, keyField, tableKeys);
+                    result = OverridePackPatcher.Patch(xml, pack, stream, keyField, KeysFor(pack));
                 }
 
                 staged.Add(idxTemp);
@@ -348,6 +348,11 @@ public sealed class OverridePackClient(string folderName, string keyField, IRead
             return "CompoundID";
         }
 
+        if (MapMusicNames.IsAreaTable(table))
+        {
+            return MapMusicNames.AreaKey;
+        }
+
         return table.StartsWith("Exchange_", StringComparison.Ordinal) ? "ExchangeID" : keyField;
     }
 
@@ -395,14 +400,16 @@ public sealed class OverridePackClient(string folderName, string keyField, IRead
 
     private byte[] WithAddedRows(byte[] xml, OverridePack pack)
     {
-        if (pack.AddedCount == 0)
+        xml = WithAddedTables(xml, pack);
+        var existing = pack.AddedRows.Where(row => !pack.IsAddedTable(row.Table)).ToList();
+        if (existing.Count == 0)
         {
             return xml;
         }
 
         var tables = new List<ClientRowTable>();
         var likes = new List<ClientRowLike>();
-        foreach (var group in pack.AddedRows.GroupBy(row => row.Table, StringComparer.Ordinal))
+        foreach (var group in existing.GroupBy(row => row.Table, StringComparer.Ordinal))
         {
             var key = KeyOf(group.Key);
             tables.Add(new ClientRowTable(AddedRowsPack, group.Key, null, [.. group.Select(row => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(StringComparer.Ordinal) { [key] = row.Key })]));
@@ -411,6 +418,81 @@ public sealed class OverridePackClient(string folderName, string keyField, IRead
 
         var file = new ClientRowsFile(ContentRelease.CurrentSchema, [new ContentPackEntry(AddedRowsPack, 1)], tables, likes);
         return ClientRowsMerger.Merge(xml, file).Xml;
+    }
+
+    private static byte[] WithAddedTables(byte[] xml, OverridePack pack)
+    {
+        var wanted = pack.AddedTables.ToList();
+        if (wanted.Count == 0)
+        {
+            return xml;
+        }
+
+        var current = ContentBase.FromXml(xml);
+        var definitions = new List<LibConfigTableDefinition>();
+        foreach (var table in wanted)
+        {
+            if (current.HasTable(table.Name) || current.Table(table.Like) is not { KeyFields.Count: > 0 } info)
+            {
+                continue;
+            }
+
+            var key = info.KeyFields[0].Name;
+            var rows = new List<IReadOnlyList<string>>();
+            foreach (var row in pack.AddedIn(table.Name))
+            {
+                var reference = MapMusicNames.SplitReference(row.Like) ?? (table.Like, row.Like);
+                var (sourceName, occurrence) = MapMusicNames.SplitRowKey(reference.Key);
+                if (NthRow(current, reference.Table, sourceName, occurrence) is not { } source)
+                {
+                    continue;
+                }
+
+                var name = MapMusicNames.SplitRowKey(row.Key).Name;
+                rows.Add([.. info.Fields.Select(field => string.Equals(field.Name, key, StringComparison.Ordinal) ? name : source.TryGetValue(field.Name, out var value) ? value : field.IsFree ? string.Empty : "0")]);
+            }
+
+            definitions.Add(new LibConfigTableDefinition(table.Name, AddedRowsPack, info.InfoId, [.. info.Fields.Select(field => new LibConfigFieldDefinition(field.Name, field.IsKey, field.DataType))], rows));
+        }
+
+        return definitions.Count == 0 ? xml : LibConfigXmlTableAdder.AddMissingTables(xml, definitions).Xml;
+    }
+
+    private static Dictionary<string, string>? NthRow(ContentBase current, string table, string name, int occurrence)
+    {
+        if (current.Table(table) is not { KeyFields.Count: > 0 } info || !current.Store.TryFind(table, out var found))
+        {
+            return null;
+        }
+
+        var key = info.KeyFields[0].Name;
+        var seen = 0;
+        Dictionary<string, string>? match = null;
+        current.Store.ForEachRow(found, row =>
+        {
+            if (match is null && row.TryGetValue(key, out var value) && string.Equals(value.Trim(), name, StringComparison.Ordinal) && ++seen == occurrence)
+            {
+                match = row.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            }
+        });
+        return match;
+    }
+
+    private IReadOnlyDictionary<string, string>? KeysFor(OverridePack pack)
+    {
+        var areas = pack.Cells.Select(cell => cell.Table).Concat(pack.AddedTables.Select(table => table.Name)).Where(MapMusicNames.IsAreaTable).Distinct(StringComparer.Ordinal).Where(table => tableKeys?.ContainsKey(table) != true).ToList();
+        if (areas.Count == 0)
+        {
+            return tableKeys;
+        }
+
+        var keys = tableKeys is null ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(tableKeys, StringComparer.Ordinal);
+        foreach (var table in areas)
+        {
+            keys[table] = MapMusicNames.AreaKey;
+        }
+
+        return keys;
     }
 
     public PackClientResult Restore(string clientFolder, PackClientSettings? settings = null)

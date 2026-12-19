@@ -42,6 +42,12 @@ public static class MapPackBuilder
     public const string MapTable = "MapInfoEx";
     public const string RecipeVersion = "1";
 
+    public static string PackIdOf(MapListEntry map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        return "map-edit-" + map.MapFile.ToLowerInvariant().Replace('_', '-');
+    }
+
     public static PackSaveResult Save(MapEditSession session, IMapDataSource source, PackBuildOptions options)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -298,7 +304,7 @@ public static class MapPackBuilder
             if (!tables.ContainsKey(map.MonsterTable)) newMapRow["MonsterTable"] = string.Empty;
         }
 
-        var summary = tables.Values.Sum(rows => rows.Count) + geometryPoints.Count + geometryRegions.Count + arrivals.Count + cells.Count + gates.Count;
+        var summary = tables.Values.Sum(rows => rows.Count) + geometryPoints.Count + geometryRegions.Count + removed.Count + arrivals.Count + cells.Count + gates.Count;
         if (summary == 0 && state.Art.Count == 0 && tileCount == 0 && !isNew)
         {
             problems.Add(new PackProblem(null, false, Loc.T(MapStr.SaveNothing)));

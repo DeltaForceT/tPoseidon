@@ -90,6 +90,10 @@ public sealed class RecipeEditorSession
 
     private OverridePack _draft;
 
+    private readonly StampCache<IReadOnlyList<RecipeListItem>> _all = new();
+
+    private readonly StampCache<Dictionary<int, List<RecipeUse>>> _uses = new();
+
     public RecipeEditorSession(LibConfigXmlReader baseline, OverridePack? pack = null, IEnumerable<(string Table, long From, long To)>? reserved = null, LibConfigXmlReader? extended = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -311,26 +315,41 @@ public sealed class RecipeEditorSession
 
     public IReadOnlyList<RecipeUse> Using(int itemId)
     {
-        var uses = new List<RecipeUse>();
         if (itemId <= 0)
         {
-            return uses;
+            return [];
         }
 
-        foreach (var item in All())
+        var index = _uses.Get(_draft.Stamp, () =>
         {
-            if (item.Results.Contains(itemId))
+            var built = new Dictionary<int, List<RecipeUse>>();
+            void Add(int id, RecipeUse use)
             {
-                uses.Add(new RecipeUse(item, RecipeItemRole.Result, 1));
+                if (!built.TryGetValue(id, out var list))
+                {
+                    list = [];
+                    built[id] = list;
+                }
+
+                list.Add(use);
             }
 
-            foreach (var slot in item.Ingredients.Where(slot => slot.ItemId == itemId))
+            foreach (var item in All())
             {
-                uses.Add(new RecipeUse(item, RecipeItemRole.Ingredient, slot.Count));
-            }
-        }
+                foreach (var result in item.Results.Distinct())
+                {
+                    Add(result, new RecipeUse(item, RecipeItemRole.Result, 1));
+                }
 
-        return uses;
+                foreach (var slot in item.Ingredients)
+                {
+                    Add(slot.ItemId, new RecipeUse(item, RecipeItemRole.Ingredient, slot.Count));
+                }
+            }
+
+            return built;
+        });
+        return index.TryGetValue(itemId, out var found) ? found : [];
     }
 
     public string Original(string table, int id, string field)
@@ -649,7 +668,9 @@ public sealed class RecipeEditorSession
         return item.Results.Any(id => ItemName(id).Contains(term, StringComparison.OrdinalIgnoreCase)) || item.Ingredients.Any(slot => ItemName(slot.ItemId).Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
-    private IEnumerable<RecipeListItem> All()
+    private IReadOnlyList<RecipeListItem> All() => _all.Get(_draft.Stamp, () => [.. Enumerate()]);
+
+    private IEnumerable<RecipeListItem> Enumerate()
     {
         foreach (var kind in RecipeNames.Kinds)
         {

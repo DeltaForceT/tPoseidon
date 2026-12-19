@@ -65,11 +65,11 @@ public static class StatGrowth
         var scaledLevels = levels * GrowthScale;
         for (var group = 0; group < GroupCount; group++)
         {
-            var step = (short)(weights[group] * scaledLevels / GrowthScale);
+            var step = Math.Clamp(weights[group] * scaledLevels / GrowthScale, short.MinValue, short.MaxValue);
             for (var stat = 0; stat < StatsPerGroup; stat++)
             {
                 var at = group * StatsPerGroup + stat;
-                statPoints[at] = (short)(statPoints[at] + step);
+                statPoints[at] = (short)Math.Clamp(statPoints[at] + step, short.MinValue, short.MaxValue);
             }
         }
     }

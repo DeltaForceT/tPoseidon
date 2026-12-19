@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace tPoseidon.Core.Data.Postgres;
 
-public sealed class PostgresGuardianStateStore : IGuardianStateStore
+public sealed class PostgresGuardianStateStore : IGuardianStateStore, IGuardianGiftStore
 {
     private const string StatColumns = "pts_ap, pts_ac, pts_dx, pts_maxmp, pts_ma, pts_md, pts_maxwt, pts_da, pts_lk, pts_maxhp, pts_dp, pts_hv";
 
@@ -11,6 +11,8 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore
         "g.pts_p, g.pts_m, g.pts_s, g.pts_c, " +
         "s.pts_ap, s.pts_ac, s.pts_dx, s.pts_maxmp, s.pts_ma, s.pts_md, s.pts_maxwt, s.pts_da, s.pts_lk, s.pts_maxhp, s.pts_dp, s.pts_hv, " +
         "s.guardian_exp, s.guardian_gauge, g.skill_point";
+
+    private const short DefaultSlotMax = 2;
 
     private readonly NpgsqlDataSource _dataSource;
 
@@ -84,6 +86,142 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore
         }
         tx.Commit();
         return new GuardianAwakenResult(GuardianAwakenError.None, (ulong)uid, slot);
+    }
+
+    public GuardianGiftResult Give(GuardianGift gift)
+    {
+        ArgumentNullException.ThrowIfNull(gift);
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        using (var exists = new NpgsqlCommand("SELECT 1 FROM characters WHERE character_id = @c", conn, tx))
+        {
+            exists.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            if (exists.ExecuteScalar() is null) return GuardianGiftResult.Refused(GuardianGiftError.NoCharacter);
+        }
+        using (var ensure = new NpgsqlCommand(
+            "INSERT INTO char_awakening (char_uid, soulseed_flag, awakening_flag, slot_max_count, created_at) VALUES (@c, 0, 0, @m, NOW()) ON CONFLICT (char_uid) DO NOTHING", conn, tx))
+        {
+            ensure.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            ensure.Parameters.AddWithValue("m", DefaultSlotMax);
+            ensure.ExecuteNonQuery();
+        }
+        short slotMax;
+        using (var lockRow = new NpgsqlCommand("SELECT slot_max_count FROM char_awakening WHERE char_uid = @c FOR UPDATE", conn, tx))
+        {
+            lockRow.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            slotMax = (short)lockRow.ExecuteScalar()!;
+        }
+        var taken = new HashSet<int>();
+        using (var owned = new NpgsqlCommand("SELECT slot_num FROM char_soulguardian WHERE char_uid = @c", conn, tx))
+        {
+            owned.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            using var reader = owned.ExecuteReader();
+            while (reader.Read()) taken.Add(reader.GetInt16(0));
+        }
+        var first = taken.Count == 0;
+        var free = Enumerable.Range(0, slotMax).Where(slot => !taken.Contains(slot)).Select(slot => (int?)slot).FirstOrDefault();
+        if (taken.Count >= slotMax || free is not { } slot) return GuardianGiftResult.Refused(GuardianGiftError.SlotsFull);
+        long uid;
+        using (var insert = new NpgsqlCommand("""
+            INSERT INTO char_soulguardian (char_uid, guardian_type, slot_num, equip_flag, guardian_name, f_type, pts_p, pts_m, pts_s, pts_c, skill_point, rare_type, title_index)
+            VALUES (@c, @t, @slot, @eq, @n, @f, @p, @m, @s, @ch, @sp, @r, 0) RETURNING guardian_uid
+            """, conn, tx))
+        {
+            insert.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            insert.Parameters.AddWithValue("t", gift.GuardianType);
+            insert.Parameters.AddWithValue("slot", (short)slot);
+            insert.Parameters.AddWithValue("eq", (short)(first ? 1 : 0));
+            insert.Parameters.AddWithValue("n", gift.Name);
+            insert.Parameters.AddWithValue("f", (short)gift.FType);
+            insert.Parameters.AddWithValue("p", (short)gift.PtsP);
+            insert.Parameters.AddWithValue("m", (short)gift.PtsM);
+            insert.Parameters.AddWithValue("s", (short)gift.PtsS);
+            insert.Parameters.AddWithValue("ch", (short)gift.PtsC);
+            insert.Parameters.AddWithValue("sp", gift.SkillPoint);
+            insert.Parameters.AddWithValue("r", (short)gift.RareType);
+            uid = (long)insert.ExecuteScalar()!;
+        }
+        using (var status = new NpgsqlCommand("INSERT INTO char_soulguardian_status (guardian_uid) VALUES (@u)", conn, tx))
+        {
+            status.Parameters.AddWithValue("u", uid);
+            status.ExecuteNonQuery();
+        }
+        foreach (var skill in gift.Skills) Insert(conn, tx, (ulong)uid, skill);
+        using (var awaken = new NpgsqlCommand("UPDATE char_awakening SET awakening_flag = 1 WHERE char_uid = @c", conn, tx))
+        {
+            awaken.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            awaken.ExecuteNonQuery();
+        }
+        using (var learn = new NpgsqlCommand(
+            "INSERT INTO skills (char_uid, skill_id, skill_level) VALUES (@c, @s, 1) ON CONFLICT (char_uid, skill_id) DO NOTHING", conn, tx))
+        {
+            learn.Parameters.AddWithValue("c", (long)gift.CharacterId);
+            learn.Parameters.AddWithValue("s", gift.SummonSkillId);
+            learn.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return new GuardianGiftResult(GuardianGiftError.None, (ulong)uid, (byte)slot, first);
+    }
+
+    public GuardianRemoval Remove(ulong characterId, byte slotNum, int summonSkillId)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        using (var lockRow = new NpgsqlCommand("SELECT 1 FROM char_awakening WHERE char_uid = @c FOR UPDATE", conn, tx))
+        {
+            lockRow.Parameters.AddWithValue("c", (long)characterId);
+            if (lockRow.ExecuteScalar() is null) return GuardianRemoval.Refused(GuardianGiftError.NoGuardianInSlot);
+        }
+        long uid;
+        bool equipped;
+        using (var find = new NpgsqlCommand("SELECT guardian_uid, equip_flag FROM char_soulguardian WHERE char_uid = @c AND slot_num = @s FOR UPDATE", conn, tx))
+        {
+            find.Parameters.AddWithValue("c", (long)characterId);
+            find.Parameters.AddWithValue("s", (short)slotNum);
+            using var row = find.ExecuteReader();
+            if (!row.Read()) return GuardianRemoval.Refused(GuardianGiftError.NoGuardianInSlot);
+            uid = row.GetInt64(0);
+            equipped = row.GetInt16(1) != 0;
+        }
+        foreach (var sql in new[]
+        {
+            "DELETE FROM char_soulguardian_skill WHERE guardian_uid = @g",
+            "DELETE FROM char_soulguardian_status WHERE guardian_uid = @g",
+            "DELETE FROM char_soulguardian WHERE guardian_uid = @g",
+        })
+        {
+            using var cmd = new NpgsqlCommand(sql, conn, tx);
+            cmd.Parameters.AddWithValue("g", uid);
+            cmd.ExecuteNonQuery();
+        }
+        long next = 0;
+        using (var remaining = new NpgsqlCommand("SELECT guardian_uid FROM char_soulguardian WHERE char_uid = @c ORDER BY slot_num LIMIT 1", conn, tx))
+        {
+            remaining.Parameters.AddWithValue("c", (long)characterId);
+            if (remaining.ExecuteScalar() is long found) next = found;
+        }
+        if (next == 0)
+        {
+            foreach (var sql in new[]
+            {
+                "UPDATE char_awakening SET soulseed_flag = 0, awakening_flag = 0 WHERE char_uid = @c",
+                "DELETE FROM skills WHERE char_uid = @c AND skill_id = @s",
+            })
+            {
+                using var cmd = new NpgsqlCommand(sql, conn, tx);
+                cmd.Parameters.AddWithValue("c", (long)characterId);
+                cmd.Parameters.AddWithValue("s", summonSkillId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+        else if (equipped)
+        {
+            using var equip = new NpgsqlCommand("UPDATE char_soulguardian SET equip_flag = 1 WHERE guardian_uid = @g", conn, tx);
+            equip.Parameters.AddWithValue("g", next);
+            equip.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return new GuardianRemoval(GuardianGiftError.None, (ulong)uid, slotNum, next == 0, equipped && next != 0 ? (ulong)next : 0);
     }
 
     public void ResetAwakening(ulong characterId, int summonSkillId)

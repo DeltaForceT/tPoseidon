@@ -847,8 +847,9 @@ public sealed class MapEditorModel
         var snapshot = Session.Snapshot();
         var gate = FindGate();
         var packName = Loc.F(MapStr.PackName, map.Display);
-        var packId = "map-edit-" + map.MapFile.ToLowerInvariant().Replace('_', '-');
+        var packId = MapPackBuilder.PackIdOf(map);
         var result = await Task.Run(() => MapPackBuilder.Save(snapshot, _source, new PackBuildOptions(packId, packName, author, contentFolder, gate, contentBase(), mapFileExists) { Layer = MainLayer() })).ConfigureAwait(true);
+        Remember(result, contentFolder, packId, snapshot);
         Apply(result);
         return result;
     }
@@ -856,10 +857,19 @@ public sealed class MapEditorModel
     public PackSaveResult Save(string contentFolder, string author, ContentBase? contentBase, Func<string, bool>? mapFileExists)
     {
         if (Session is null || CurrentMap is not { } map) return new PackSaveResult(null, [], 0, 0, 0, 0, 0);
-        var options = new PackBuildOptions("map-edit-" + map.MapFile.ToLowerInvariant().Replace('_', '-'), Loc.F(MapStr.PackName, map.Display), author, contentFolder, FindGate(), contentBase, mapFileExists) { Layer = MainLayer() };
-        var result = MapPackBuilder.Save(Session.Snapshot(), _source, options);
+        var options = new PackBuildOptions(MapPackBuilder.PackIdOf(map), Loc.F(MapStr.PackName, map.Display), author, contentFolder, FindGate(), contentBase, mapFileExists) { Layer = MainLayer() };
+        var snapshot = Session.Snapshot();
+        var result = MapPackBuilder.Save(snapshot, _source, options);
+        Remember(result, contentFolder, options.PackId, snapshot);
         Apply(result);
         return result;
+    }
+
+    public string? SavedEditsFolder { get; set; }
+
+    private static void Remember(PackSaveResult result, string contentFolder, string packId, MapEditSession snapshot)
+    {
+        if (result.PackFile is { } packFile) MapEditStateFile.Write(contentFolder, packId, packFile, snapshot.Baseline, snapshot.State);
     }
 
     private void Apply(PackSaveResult result)
@@ -922,6 +932,13 @@ public sealed class MapEditorModel
         Scene = BuildScene();
         Art = art;
         Overview = overview;
+        if (SavedEditsFolder is { Length: > 0 } folder && MapEditStateFile.Read(folder, MapPackBuilder.PackIdOf(document.Map), Session.Baseline) is { } saved)
+        {
+            Session.Resume(saved);
+            SyncTiles();
+            Scene = BuildScene();
+        }
+
         Selected = null;
         Hovered = null;
         Ghost = null;

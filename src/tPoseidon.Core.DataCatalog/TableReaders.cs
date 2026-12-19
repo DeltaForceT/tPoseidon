@@ -43,6 +43,7 @@ public static class TableReaders
         ("GhostExchange_RefineLevel", "LoadGhostExchangeTables"),
         ("GiveMCItem", "LoadGiveMyCampItems"),
         ("GuardianBasicStat", "LoadGuardianTables"),
+        ("GuardianRareTitle", "LoadGuardianRareTitles"),
         ("Guardian_GrowthTable", "LoadGuardianTables"),
         ("GuildGameRewardInfo", "LoadGuildGameRewardTables"),
         ("GuildGameTypeInfo", "LoadGuildGameTypeTables"),

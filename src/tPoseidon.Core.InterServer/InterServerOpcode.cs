@@ -272,4 +272,15 @@ public enum InterServerOpcode : ushort
     TpJumpUpRecord = 0xF0C3,
     TpJumpUpRecordAckOk = 0xF0C4,
     TpJumpUpRecordAckCancel = 0xF0C5,
+
+    TpGuardianGive = 0xF0D0,
+    TpGuardianGiveAckOk = 0xF0D1,
+    TpGuardianGiveAckCancel = 0xF0D2,
+    TpGuardianRemove = 0xF0D3,
+    TpGuardianRemoveAckOk = 0xF0D4,
+    TpGuardianRemoveAckCancel = 0xF0D5,
+
+    TpCashAdjust = 0xF0E0,
+    TpCashAdjustAckOk = 0xF0E1,
+    TpCashAdjustAckCancel = 0xF0E2,
 }

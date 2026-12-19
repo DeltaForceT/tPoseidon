@@ -25,12 +25,18 @@ public sealed class StatusValueChart
 
     private readonly int[] _values;
 
-    private StatusValueChart(int[] values) => _values = values;
+    private StatusValueChart(int[] values)
+    {
+        _values = values;
+        HighestStatLevel = values.Length / StatCount - 1;
+    }
+
+    public int HighestStatLevel { get; }
 
     public static int StatLevel(int points) => points / PointsPerStatLevel + 1;
 
     public int Value(int statLevel, int stat) =>
-        statLevel >= FirstStatLevel && statLevel <= LastStatLevel && stat >= 0 && stat < StatCount
+        statLevel >= FirstStatLevel && statLevel <= HighestStatLevel && stat >= 0 && stat < StatCount
             ? _values[statLevel * StatCount + stat]
             : 0;
 
@@ -68,18 +74,22 @@ public sealed class StatusValueChart
     {
         ArgumentNullException.ThrowIfNull(text);
         var fields = new FieldReader(text);
-        var values = new int[(LastStatLevel + 1) * StatCount];
-        for (var statLevel = FirstStatLevel; statLevel <= LastStatLevel; statLevel++)
+        var values = new List<int>(new int[StatCount]);
+        while (true)
         {
+            var row = new int[StatCount];
             for (var stat = 0; stat < StatCount; stat++)
             {
                 if (!fields.TryReadInt(out _) || !fields.TryReadInt(out _) || !fields.TryReadFloat(out var value))
                 {
-                    return new StatusValueChart(values);
+                    var rows = Math.Max(values.Count / StatCount, LastStatLevel + 1);
+                    var padded = new int[rows * StatCount];
+                    values.CopyTo(padded);
+                    return new StatusValueChart(padded);
                 }
-                values[statLevel * StatCount + stat] = (int)value;
+                row[stat] = (int)value;
             }
+            values.AddRange(row);
         }
-        return new StatusValueChart(values);
     }
 }

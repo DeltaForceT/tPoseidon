@@ -540,5 +540,11 @@
   "HelpPointMission": "미션 몬스터가 여기에 나타납니다.",
   "HelpPointEscort": "호위 미션의 NPC가 이 지점들을 따라 걷습니다.",
   "HelpRegionPortal": "여기에 들어온 플레이어는 다른 맵으로 이동합니다.",
-  "HelpRegionMovement": "이 구역의 몬스터는 이 틀 안에서 돌아다닙니다."
+  "HelpRegionMovement": "이 구역의 몬스터는 이 틀 안에서 돌아다닙니다.",
+  "BlockGiveMyShopCash": "마이샵 캐시 주기",
+  "BlockTakeMyShopCash": "마이샵 캐시 받기",
+  "EffectGiveMyShopCash": "마이샵 캐시 {0} 지급",
+  "EffectTakeMyShopCash": "마이샵 캐시 {0} 차감",
+  "FlowGiveMyShopCash": "마이샵 캐시 {0} 주기",
+  "FlowTakeMyShopCash": "마이샵 캐시 {0} 받기"
 }

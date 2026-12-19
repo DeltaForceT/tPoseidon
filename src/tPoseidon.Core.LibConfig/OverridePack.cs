@@ -8,6 +8,8 @@ public sealed record OverrideCell(string Table, string Row, string Field, string
 
 public sealed record AddedRow(string Table, string Key, string Like);
 
+public sealed record AddedTable(string Name, string Like);
+
 public sealed record PackExportHeader(string Format, int Version, DateTime? Created, IReadOnlyList<string> Sections);
 
 public sealed class OverridePack
@@ -30,6 +32,14 @@ public sealed class OverridePack
 
     private readonly SortedDictionary<string, SortedDictionary<string, string>> _added = new(StringComparer.Ordinal);
 
+    private readonly SortedDictionary<string, string> _addedTables = new(StringComparer.Ordinal);
+
+    private static long _stampSource;
+
+    private long _stamp = Interlocked.Increment(ref _stampSource);
+
+    public long Stamp => _stamp;
+
     public string Name { get; set; } = DefaultName;
 
     public bool Enabled { get; set; } = true;
@@ -42,7 +52,9 @@ public sealed class OverridePack
 
     public IEnumerable<AddedRow> AddedRows => _added.SelectMany(table => table.Value.Select(row => new AddedRow(table.Key, row.Key, row.Value)));
 
-    public int Count => _cells.Values.Sum(rows => rows.Values.Sum(fields => fields.Count)) + AddedCount;
+    public IEnumerable<AddedTable> AddedTables => _addedTables.Select(table => new AddedTable(table.Key, table.Value));
+
+    public int Count => _cells.Values.Sum(rows => rows.Values.Sum(fields => fields.Count)) + AddedCount + _addedTables.Count;
 
     public IEnumerable<OverrideCell> Cells => _cells.SelectMany(table => table.Value.SelectMany(row => row.Value.Select(field => new OverrideCell(table.Key, row.Key, field.Key, field.Value))));
 
@@ -90,6 +102,14 @@ public sealed class OverridePack
                         pack.SetOriginal(table, row, field, value);
                     }
                 }
+            }
+        }
+
+        foreach (var (name, like) in file.AddedTables ?? [])
+        {
+            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(like))
+            {
+                pack.AddTable(name, like);
             }
         }
 
@@ -162,6 +182,7 @@ public sealed class OverridePack
             Cells = Plain(_cells),
             Originals = Plain(_originals),
             Added = _added.Count == 0 ? null : _added.ToDictionary(table => table.Key, table => table.Value.ToDictionary(row => row.Key, row => row.Value, StringComparer.Ordinal), StringComparer.Ordinal),
+            AddedTables = _addedTables.Count == 0 ? null : new Dictionary<string, string>(_addedTables, StringComparer.Ordinal),
             Format = header?.Format,
             Version = header?.Version,
             Created = header?.Created,
@@ -185,6 +206,11 @@ public sealed class OverridePack
             copy.SetOriginal(cell.Table, cell.Row, cell.Field, cell.Value);
         }
 
+        foreach (var table in AddedTables)
+        {
+            copy.AddTable(table.Name, table.Like);
+        }
+
         foreach (var added in AddedRows)
         {
             copy.AddRow(added.Table, added.Key, added.Like);
@@ -197,11 +223,18 @@ public sealed class OverridePack
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(tables);
-        foreach (var table in _cells.Keys.Concat(_originals.Keys).Concat(_added.Keys).Where(tables).Distinct(StringComparer.Ordinal).ToList())
+        Touch();
+        foreach (var table in _cells.Keys.Concat(_originals.Keys).Concat(_added.Keys).Concat(_addedTables.Keys).Where(tables).Distinct(StringComparer.Ordinal).ToList())
         {
             _cells.Remove(table);
             _originals.Remove(table);
             _added.Remove(table);
+            _addedTables.Remove(table);
+        }
+
+        foreach (var table in source.AddedTables.Where(table => tables(table.Name)))
+        {
+            AddTable(table.Name, table.Like);
         }
 
         foreach (var cell in source.Cells.Where(cell => tables(cell.Table)))
@@ -235,6 +268,11 @@ public sealed class OverridePack
             text.Append('\n').Append(cell.Table).Append('/').Append(cell.Row).Append('/').Append(cell.Field).Append('=').Append(cell.Value);
         }
 
+        foreach (var table in AddedTables)
+        {
+            text.Append('\n').Append('#').Append(table.Name).Append('=').Append(table.Like);
+        }
+
         foreach (var added in AddedRows)
         {
             text.Append('\n').Append('+').Append(added.Table).Append('/').Append(added.Key).Append('=').Append(added.Like);
@@ -249,7 +287,29 @@ public sealed class OverridePack
         ArgumentException.ThrowIfNullOrEmpty(row);
         ArgumentException.ThrowIfNullOrEmpty(field);
         ArgumentNullException.ThrowIfNull(value);
+        Touch();
         Put(_originals, table, row, field, value, replace: false);
+    }
+
+    public bool RemoveOriginal(string table, string row, string field)
+    {
+        if (!_originals.TryGetValue(table, out var rows) || !rows.TryGetValue(row, out var fields) || !fields.Remove(field))
+        {
+            return false;
+        }
+
+        if (fields.Count == 0)
+        {
+            rows.Remove(row);
+        }
+
+        if (rows.Count == 0)
+        {
+            _originals.Remove(table);
+        }
+
+        Touch();
+        return true;
     }
 
     public bool TryGetOriginal(string table, string row, string field, out string value)
@@ -260,11 +320,42 @@ public sealed class OverridePack
 
     public bool HasTable(string table) => _cells.ContainsKey(table);
 
+    public void AddTable(string table, string like)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(table);
+        ArgumentException.ThrowIfNullOrEmpty(like);
+        Touch();
+        _addedTables[table] = like;
+    }
+
+    public bool IsAddedTable(string table) => _addedTables.ContainsKey(table);
+
+    public bool TryGetAddedTable(string table, out string like)
+    {
+        like = string.Empty;
+        return _addedTables.TryGetValue(table, out like!);
+    }
+
+    public bool RemoveTable(string table)
+    {
+        if (!_addedTables.Remove(table))
+        {
+            return false;
+        }
+
+        Touch();
+        _added.Remove(table);
+        _cells.Remove(table);
+        _originals.Remove(table);
+        return true;
+    }
+
     public void AddRow(string table, string key, string like)
     {
         ArgumentException.ThrowIfNullOrEmpty(table);
         ArgumentException.ThrowIfNullOrEmpty(key);
         ArgumentException.ThrowIfNullOrEmpty(like);
+        Touch();
         if (!_added.TryGetValue(table, out var rows))
         {
             rows = new SortedDictionary<string, string>(RowOrder.Instance);
@@ -287,6 +378,7 @@ public sealed class OverridePack
 
     public bool RemoveRow(string table, string key)
     {
+        Touch();
         if (!_added.TryGetValue(table, out var rows) || !rows.Remove(key))
         {
             return false;
@@ -330,8 +422,11 @@ public sealed class OverridePack
         ArgumentException.ThrowIfNullOrEmpty(row);
         ArgumentException.ThrowIfNullOrEmpty(field);
         ArgumentNullException.ThrowIfNull(value);
+        Touch();
         Put(_cells, table, row, field, value, replace: true);
     }
+
+    private void Touch() => _stamp = Interlocked.Increment(ref _stampSource);
 
     private static void Put(SortedDictionary<string, SortedDictionary<string, SortedDictionary<string, string>>> store, string table, string row, string field, string value, bool replace)
     {
@@ -361,6 +456,7 @@ public sealed class OverridePack
 
     public bool Remove(string table, string row, string field)
     {
+        Touch();
         if (!_cells.TryGetValue(table, out var rows) || !rows.TryGetValue(row, out var fields) || !fields.Remove(field))
         {
             return false;
@@ -381,8 +477,10 @@ public sealed class OverridePack
 
     public void Clear()
     {
+        Touch();
         _cells.Clear();
         _added.Clear();
+        _addedTables.Clear();
     }
 
     public bool SameAs(OverridePack other)
@@ -394,7 +492,7 @@ public sealed class OverridePack
     public bool SameCells(OverridePack other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return Cells.SequenceEqual(other.Cells) && AddedRows.SequenceEqual(other.AddedRows);
+        return Cells.SequenceEqual(other.Cells) && AddedRows.SequenceEqual(other.AddedRows) && AddedTables.SequenceEqual(other.AddedTables);
     }
 
     private sealed class RowOrder : IComparer<string>
@@ -422,6 +520,10 @@ public sealed class OverridePack
         [JsonPropertyName("added")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, Dictionary<string, string>>? Added { get; set; }
+
+        [JsonPropertyName("addedTables")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, string>? AddedTables { get; set; }
 
         [JsonPropertyName("format")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

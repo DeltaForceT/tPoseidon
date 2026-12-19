@@ -99,6 +99,9 @@ public sealed partial class NpcScriptExecutor
         return true;
     }
 
+    public Task AdjustMyShopCashForScript(long delta, CancellationToken ct) =>
+        _player.AdjustMyShopCash is { } adjust ? adjust(delta, ct) : Task.CompletedTask;
+
     public Task SendMoneyAsync(CancellationToken ct) =>
         _player.Stats() is { } stats ? SendAsync(Opcode.S2C_MONEY, GroundItemFrames.Money(stats.Money), ct) : Task.CompletedTask;
 

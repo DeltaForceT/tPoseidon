@@ -545,4 +545,10 @@ public enum MapStr
     HelpPointEscort,
     HelpRegionPortal,
     HelpRegionMovement,
+    BlockGiveMyShopCash,
+    BlockTakeMyShopCash,
+    EffectGiveMyShopCash,
+    EffectTakeMyShopCash,
+    FlowGiveMyShopCash,
+    FlowTakeMyShopCash,
 }

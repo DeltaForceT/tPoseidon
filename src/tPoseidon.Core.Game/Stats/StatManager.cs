@@ -94,7 +94,8 @@ public sealed class StatManager
 
             if (_expTable is not null)
             {
-                while (_level < LevelExpChart.LastLevel)
+                var levelCap = _capsProvider().LevelCapFor(_expTable.MaxLevelWithData);
+                while (_level < levelCap)
                 {
                     var threshold = _expTable.ExpToNextLevel(_level);
                     if (threshold is null || threshold == 0) break;
@@ -102,7 +103,7 @@ public sealed class StatManager
                     _exp -= threshold.Value;
                     _level = (ushort)(_level + 1);
                 }
-                if (_level >= LevelExpChart.LastLevel) _exp = 0;
+                if (_level >= levelCap) _exp = 0;
                 newTotal = _exp;
             }
             newLevel = _level;
@@ -249,7 +250,8 @@ public sealed class StatManager
         ArgumentNullException.ThrowIfNull(chart);
         lock (_lock)
         {
-            if (_level >= LevelExpChart.LastLevel) return new ExpGain(ExpGainKind.Withheld, 0, _level, _exp);
+            var levelCap = chart.CapFor(_capsProvider().MaxLevel);
+            if (_level >= levelCap) return new ExpGain(ExpGainKind.Withheld, 0, _level, _exp);
 
             var exp = SaturatingSum(WireLimits.Saturate(_exp), gain);
             var nextExp = chart.NextExp(_level);
@@ -271,14 +273,15 @@ public sealed class StatManager
                 }
                 if (exp < nextExp) break;
                 level++;
-                if (level >= LevelExpChart.LastLevel)
+                if (level >= levelCap)
                 {
-                    level = LevelExpChart.LastLevel;
+                    level = levelCap;
                     exp = 0;
                     break;
                 }
             }
 
+            if (level >= levelCap && levelCap < chart.HighestReachable) exp = 0;
             var gained = level - _level;
             _level = (ushort)level;
             _exp = (ulong)Math.Max(0L, exp);

@@ -150,6 +150,8 @@ public sealed class QuestPlaytestView : Border
     private static string Describe(PreviewEffect effect, Func<long, string?> itemName) => effect.Kind switch
     {
         PreviewEffectKind.GiveMoney => Loc.F(MapStr.FlowGiveMoney, effect.First),
+        PreviewEffectKind.GiveMyShopCash => Loc.F(MapStr.FlowGiveMyShopCash, effect.First),
+        PreviewEffectKind.TakeMyShopCash => Loc.F(MapStr.FlowTakeMyShopCash, effect.First),
         PreviewEffectKind.GiveExp => Loc.F(MapStr.FlowExp, effect.First),
         PreviewEffectKind.GiveTm => Loc.F(MapStr.FlowTm, effect.First),
         PreviewEffectKind.GiveItem => Loc.F(MapStr.FlowGiveItem, itemName(effect.First) ?? effect.First.ToString(CultureInfo.InvariantCulture), effect.Second),

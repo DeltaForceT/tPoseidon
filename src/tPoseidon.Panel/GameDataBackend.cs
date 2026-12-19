@@ -55,6 +55,8 @@ public interface IGameDataBackend
 
     Task<BoxEditorSession?> LoadBoxesAsync(OverridePack pack) => Task.FromResult<BoxEditorSession?>(null);
 
+    Task<MapMusicSession?> LoadMusicAsync(OverridePack pack) => Task.FromResult<MapMusicSession?>(null);
+
     int? Measure(string text);
 
     PackClientResult Save(OverridePack pack);
@@ -193,6 +195,8 @@ public sealed class GameDataBackend(PanelHost host) : IGameDataBackend
     });
 
     public Task<BoxEditorSession?> LoadBoxesAsync(OverridePack pack) => Task.Run(() => BaselinePath() is { } path ? new BoxEditorSession(new LibConfigXmlReader(path), pack, ReservedClaims(BoxNames.RowTables), Extended(path)) : null);
+
+    public Task<MapMusicSession?> LoadMusicAsync(OverridePack pack) => Task.Run(() => BaselinePath() is { } path ? MapMusicSession.Open(new LibConfigXmlReader(path), pack) : null);
 
     public Task<MonsterUsageIndex> MonsterUsageAsync() => Task.Run(() =>
     {

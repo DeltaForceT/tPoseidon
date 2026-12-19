@@ -73,6 +73,7 @@ internal static class HelpCommand
         Console.WriteLine();
         Console.WriteLine(Loc.T(CliStr.CliHelpCommandCashOptions));
         Console.WriteLine(Loc.T(CliStr.CliHelpCommandAccountNameGrantAmountAdd));
+        Console.WriteLine(Loc.T(CliStr.CliHelpCommandAccountNameTakeAmount));
         Console.WriteLine();
         Console.WriteLine(Loc.T(CliStr.CliHelpCommandShopOptions));
         Console.WriteLine(Loc.T(CliStr.CliHelpCommandNoneListTheGoods));

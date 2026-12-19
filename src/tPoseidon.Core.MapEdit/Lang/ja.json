@@ -540,5 +540,11 @@
   "HelpPointMission": "ミッションのモンスターがここに現れます。",
   "HelpPointEscort": "護衛ミッションの NPC がこの地点に沿って歩きます。",
   "HelpRegionPortal": "ここに入ったプレイヤーは別のマップへ移動します。",
-  "HelpRegionMovement": "このエリアのモンスターは枠の中を歩き回ります。"
+  "HelpRegionMovement": "このエリアのモンスターは枠の中を歩き回ります。",
+  "BlockGiveMyShopCash": "マイショップキャッシュを与える",
+  "BlockTakeMyShopCash": "マイショップキャッシュを受け取る",
+  "EffectGiveMyShopCash": "マイショップキャッシュ {0} を付与",
+  "EffectTakeMyShopCash": "マイショップキャッシュ {0} を回収",
+  "FlowGiveMyShopCash": "マイショップキャッシュ {0} を与える",
+  "FlowTakeMyShopCash": "マイショップキャッシュ {0} を受け取る"
 }

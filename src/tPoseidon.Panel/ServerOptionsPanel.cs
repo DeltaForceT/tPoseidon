@@ -12,6 +12,7 @@ public enum ServerOptionsPart
     Both,
     JumpUp,
     BankCap,
+    GuildPvp,
 }
 
 public sealed class ServerOptionsPanel : StackPanel
@@ -21,6 +22,7 @@ public sealed class ServerOptionsPanel : StackPanel
     private readonly ServerOptionsPart _part;
     private readonly CheckBox _jumpUp = new() { Content = Loc.T(Str.ServerOptionsPanelJumpUpGmAdlerStands) };
     private readonly CheckBox _abyssDungeon = new() { Content = Loc.T(Str.ServerOptionsPanelAbyssDungeonTheShipwreckDungeon) };
+    private readonly CheckBox _guildSafe = new() { Content = Loc.T(Str.ServerOptionsPanelGuildMembersCantHurtEachOtherInPvp) };
     private readonly TextBox _bankCap = GmKit.Box(Loc.T(Str.ServerOptionsPanelForTheOriginalLimit), 220);
     private readonly TextBlock _problem = new() { Foreground = Tokens.Danger, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly TextBlock _result = new() { Foreground = Tokens.TextSecondary, TextWrapping = TextWrapping.Wrap, IsVisible = false };
@@ -39,7 +41,13 @@ public sealed class ServerOptionsPanel : StackPanel
         _save.Classes.Add("primary");
         _save.Click += (_, _) => Save();
         Spacing = 8;
-        if (part != ServerOptionsPart.BankCap)
+        if (part == ServerOptionsPart.GuildPvp)
+        {
+            Children.Add(_guildSafe);
+            Children.Add(Describe(Loc.T(Str.ServerOptionsPanelWhenThisIsOnAttacksAndHarmful)));
+        }
+
+        if (part is ServerOptionsPart.Both or ServerOptionsPart.JumpUp)
         {
             Children.Add(_jumpUp);
             Children.Add(Describe(Loc.T(Str.ServerOptionsPanelGmAdlerRaisesACharacter)));
@@ -47,7 +55,7 @@ public sealed class ServerOptionsPanel : StackPanel
             Children.Add(Describe(Loc.T(Str.ServerOptionsPanelAddsTheShipwreckDungeonFloors)));
         }
 
-        if (part != ServerOptionsPart.JumpUp)
+        if (part is ServerOptionsPart.Both or ServerOptionsPart.BankCap)
         {
             Children.Add(new TextBlock { Text = Loc.T(Str.ServerOptionsPanelMostGalderABankCan), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
             Children.Add(_bankCap);
@@ -65,6 +73,8 @@ public sealed class ServerOptionsPanel : StackPanel
 
     public CheckBox AbyssDungeonBox => _abyssDungeon;
 
+    public CheckBox GuildSafeBox => _guildSafe;
+
     public TextBox BankCapBox => _bankCap;
 
     public Button SaveButton => _save;
@@ -76,7 +86,7 @@ public sealed class ServerOptionsPanel : StackPanel
     public void Save()
     {
         var cap = _file.BankCap;
-        if (_part != ServerOptionsPart.JumpUp && (!ulong.TryParse(_bankCap.Text?.Trim() ?? string.Empty, NumberStyles.None, CultureInfo.InvariantCulture, out cap) || cap > ServerRatesFile.BankCapMaximum))
+        if (_part is ServerOptionsPart.Both or ServerOptionsPart.BankCap && (!ulong.TryParse(_bankCap.Text?.Trim() ?? string.Empty, NumberStyles.None, CultureInfo.InvariantCulture, out cap) || cap > ServerRatesFile.BankCapMaximum))
         {
             ShowProblem(Loc.F(Str.ServerOptionsPanelCannotBeSavedUseA, _bankCap.Text, ServerRatesFile.BankCapMaximum.ToString("N0", CultureInfo.InvariantCulture)));
             return;
@@ -84,13 +94,18 @@ public sealed class ServerOptionsPanel : StackPanel
 
         try
         {
-            if (_part != ServerOptionsPart.BankCap)
+            if (_part is ServerOptionsPart.Both or ServerOptionsPart.JumpUp)
             {
                 _file.JumpUp = _jumpUp.IsChecked == true;
                 _file.AbyssDungeon = _abyssDungeon.IsChecked == true;
             }
 
-            if (_part != ServerOptionsPart.JumpUp)
+            if (_part == ServerOptionsPart.GuildPvp)
+            {
+                _file.GuildMembersSafeInPvp = _guildSafe.IsChecked == true;
+            }
+
+            if (_part is ServerOptionsPart.Both or ServerOptionsPart.BankCap)
             {
                 _file.BankCap = cap;
             }
@@ -139,11 +154,21 @@ public sealed class ServerOptionsPanel : StackPanel
 
         _jumpUp.IsChecked = _file.JumpUp;
         _abyssDungeon.IsChecked = _file.AbyssDungeon;
+        _guildSafe.IsChecked = _file.GuildMembersSafeInPvp;
         _bankCap.Text = _file.BankCap.ToString(CultureInfo.InvariantCulture);
     }
 
     private string Applied(bool created)
     {
+        if (_part == ServerOptionsPart.GuildPvp)
+        {
+            return !_serversRunning()
+                ? Loc.T(Str.ServerOptionsPanelSavedTheServersReadThisOption)
+                : created
+                    ? Loc.T(Str.ServerOptionsPanelSavedTheOptionsFileIsNew)
+                    : Loc.T(Str.ServerOptionsPanelSavedTheRunningServersApplyThis);
+        }
+
         if (!_serversRunning())
         {
             return Loc.T(Str.ServerOptionsPanelSavedTheServersReadBoth);

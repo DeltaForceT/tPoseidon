@@ -13,9 +13,11 @@ public static class PackSections
 
     public const string Recipes = "recipes";
 
+    public const string Music = "music";
+
     public const string Other = "other";
 
-    public static IReadOnlyList<string> All { get; } = [Skills, Items, Monsters, Recipes, Other];
+    public static IReadOnlyList<string> All { get; } = [Skills, Items, Monsters, Recipes, Music, Other];
 
     public static string Of(string table)
     {
@@ -23,13 +25,14 @@ public static class PackSections
         if (ItemNames.EditableTables.Contains(table, StringComparer.Ordinal) || ItemNames.GearTables.Contains(table, StringComparer.Ordinal)) return Items;
         if (MonsterNames.EditableTables.Contains(table, StringComparer.Ordinal)) return Monsters;
         if (RecipeNames.EditableTables.Contains(table, StringComparer.Ordinal)) return Recipes;
+        if (MapMusicNames.Owns(table)) return Music;
         return table.StartsWith("ESA", StringComparison.Ordinal) || string.Equals(table, "SkillParam2", StringComparison.Ordinal) ? Skills : Other;
     }
 
     public static IReadOnlyList<string> SectionsIn(OverridePack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        var present = pack.Cells.Select(cell => cell.Table).Concat(pack.AddedRows.Select(row => row.Table)).Select(Of).ToHashSet(StringComparer.Ordinal);
+        var present = pack.Cells.Select(cell => cell.Table).Concat(pack.AddedRows.Select(row => row.Table)).Concat(pack.AddedTables.Select(table => table.Name)).Select(Of).ToHashSet(StringComparer.Ordinal);
         return [.. All.Where(present.Contains)];
     }
 
@@ -47,6 +50,11 @@ public static class PackSections
         foreach (var cell in pack.Originals.Where(cell => chosen.Contains(Of(cell.Table))))
         {
             copy.SetOriginal(cell.Table, cell.Row, cell.Field, cell.Value);
+        }
+
+        foreach (var table in pack.AddedTables.Where(table => chosen.Contains(Of(table.Name))))
+        {
+            copy.AddTable(table.Name, table.Like);
         }
 
         foreach (var row in pack.AddedRows.Where(row => chosen.Contains(Of(row.Table))))
@@ -152,6 +160,14 @@ public static class GamePackExchange
         var merged = current.Clone();
         var changes = new List<ImportChange>();
         var skipped = new List<ImportSkip>();
+        foreach (var table in mapped.AddedTables)
+        {
+            if (!merged.IsAddedTable(table.Name))
+            {
+                merged.AddTable(table.Name, table.Like);
+            }
+        }
+
         foreach (var added in mapped.AddedRows)
         {
             if (merged.IsAdded(added.Table, added.Key))
@@ -193,6 +209,7 @@ public static class GamePackExchange
 
     private static string? SpaceOf(string table)
     {
+        if (MapMusicNames.Owns(table)) return null;
         if (IsItemSpace(table)) return "items";
         if (ClaimFinder.Group(table) is { Count: > 1 } group) return group[0];
         if (RecipeNames.SpaceOf(table) is { Count: > 1 } recipes) return recipes[0].Table;
@@ -281,6 +298,11 @@ public static class GamePackExchange
         var itemRef = assigned.Where(pair => pair.Key.Space == "items").ToDictionary(pair => pair.Key.Id, pair => pair.Value, StringComparer.Ordinal);
         string Value(string table, string field, string value) => itemRef.Count > 0 && ReferencesItems(table, field) && itemRef.TryGetValue(value.Trim(), out var fresh) ? fresh : value;
         var result = new OverridePack { Name = pack.Name, Enabled = pack.Enabled };
+        foreach (var table in pack.AddedTables)
+        {
+            result.AddTable(table.Name, table.Like);
+        }
+
         foreach (var cell in pack.Cells)
         {
             result.Set(cell.Table, Row(cell.Table, cell.Row), cell.Field, Value(cell.Table, cell.Field, cell.Value));

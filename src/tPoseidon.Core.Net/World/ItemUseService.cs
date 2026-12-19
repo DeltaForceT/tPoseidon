@@ -49,6 +49,9 @@ public sealed record ItemUsePlayer
     public Func<int, RuneSkillInfoEntry?>? RuneInfo { get; init; }
     public Func<DateTimeOffset>? Clock { get; init; }
     public Func<RuneEquipRequest, CancellationToken, Task<RuneEquipOutcome>>? EquipRune { get; init; }
+    public Func<int, long>? MyShopCashOf { get; init; }
+    public Func<long, string, CancellationToken, Task<MyShopCashOutcome>>? AdjustMyShopCash { get; init; }
+    public Func<long, MyShopCashOutcome, CancellationToken, Task>? MyShopCashNotice { get; init; }
 }
 
 public sealed partial class ItemUseService
@@ -261,6 +264,12 @@ public sealed partial class ItemUseService
             return;
         }
 
+        if (_player.MyShopCashOf?.Invoke(item.ItemIndex) is > 0 and var cash && _player.AdjustMyShopCash is { } adjust)
+        {
+            await UseCashItemAsync(item, wireUid, cash, adjust, ct).ConfigureAwait(false);
+            return;
+        }
+
         switch (ItemUseRules.HelperOf(definition.Type))
         {
             case ItemUseHelper.NoHelper:
@@ -401,6 +410,29 @@ public sealed partial class ItemUseService
                 await RefuseAsync($"item {item.ItemIndex}: type {definition.Type} ({ItemUseRules.HelperOf(definition.Type)}) is not implemented", ct).ConfigureAwait(false);
                 break;
         }
+    }
+
+    private async Task UseCashItemAsync(Item item, ulong wireUid, long cash, Func<long, string, CancellationToken, Task<MyShopCashOutcome>> adjust, CancellationToken ct)
+    {
+        var outcome = await adjust(cash, $"item {item.ItemIndex}", ct).ConfigureAwait(false);
+        if (!outcome.Done)
+        {
+            await RefuseAsync($"item {item.ItemIndex}: {cash} My Shop Cash was not given ({outcome.Refusal})", ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await SendAsync(Opcode.S2C_ITEM_USED, ItemUseFrames.Consumed(wireUid), ct).ConfigureAwait(false);
+            var left = item.Stack > 1 ? _items.AdjustStack(item.ItemUid, -1) : DeleteHeld(item);
+            Console.WriteLine($"{_logTag} {_remote()}   item {item.ItemIndex} gave {outcome.Applied} My Shop Cash, balance {outcome.Balance}, {left} left");
+        }
+
+        if (_player.MyShopCashNotice is { } notice) await notice(cash, outcome, ct).ConfigureAwait(false);
+    }
+
+    private int DeleteHeld(Item item)
+    {
+        _items.Delete(item.ItemUid);
+        return 0;
     }
 
     private async Task UseMoneyAsync(Item item, ItemParamEntry definition, StatManager stats, ulong wireUid, CancellationToken ct)

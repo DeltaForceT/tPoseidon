@@ -28,6 +28,8 @@ public sealed class GameMasterChat
     public const string LearnSkill = "LearnSkill";
     public const string SetLevel = "Level";
     public const string SetTmLevel = "TmLevel";
+    public const string GiveGuardian = "GiveGuardian";
+    public const string RemoveGuardian = "RemoveGuardian";
     public const string Memo = "Memo";
     public const string RemovePlayerShop = "RmvPlayerShop";
     public const string RemoveMyCamp = "RmvMyCamp";
@@ -82,7 +84,7 @@ public sealed class GameMasterChat
     public const string SetLevelNotOnlineLine = "The level was not changed: the character is not in the game.";
     public const string SetLevelInvalidLine = "The level was not changed: a level starts at 1.";
     public const string SetLevelLowerLine = "The level was not changed: the original has no way to lower a level, so only a higher level can be set.";
-    public const string SetLevelSameLine = "The level was not changed: the character is already at that level (the highest level is 400).";
+    public const string SetLevelSameLine = "The level was not changed: the character is already at that level (the highest level the server allows).";
     public const string SetLevelFailedLine = "The level was not changed.";
     public const string SetTmLevelDoneLine = "The TM level was set.";
     public const string SetTmLevelNotOnlineLine = "The TM level was not changed: the character is not in the game.";
@@ -156,8 +158,10 @@ public sealed class GameMasterChat
         new GameMasterChatUsage(Invisible, "on|off", "Turn your invisible mode on or off."),
         new GameMasterChatUsage(Color, "on|off", "GM talking (on: your chat lines show in the Admin colour to everyone near you) or normal talking (off), for this GM session."),
         new GameMasterChatUsage(LearnSkill, "<skillId> <level> [name]", "Teach yourself, or the named online character, a skill at a level (1 up to the skill's maximum); no TM points are spent. A skill already held at that level or higher is left as it is."),
-        new GameMasterChatUsage(SetLevel, "<level> [name]", "Raise yourself, or the named online character, to a level (up to 400). It does what that many natural level-ups do: bonus points, stat growth, full HP and MP, the level-up gifts and the client frames, and the exp starts at the beginning of the new level. A lower level is refused; the original has no way to lower a level."),
+        new GameMasterChatUsage(SetLevel, "<level> [name]", "Raise yourself, or the named online character, to a level (up to the server level cap). It does what that many natural level-ups do: bonus points, stat growth, full HP and MP, the level-up gifts and the client frames, and the exp starts at the beginning of the new level. A lower level is refused; the original has no way to lower a level."),
         new GameMasterChatUsage(SetTmLevel, "<level> [name]", "Raise yourself, or the named online character, to a TM level. The TM points of every TM level on the way are given, and the TM exp starts at the beginning of the new TM level. A lower TM level is refused."),
+        new GameMasterChatUsage(GiveGuardian, "<name> <guardian> <grade> <skillPoints> [skill=<skill>:<level>] [rune=<slot 1-5>:<rune>|none]", "Give a character a new guardian made like a hatched one: guardian by type id or name, grade 0 or plain or a title (Legendary, Mighty, Superior, Accomplished), skill points 0 to 255, skill= puts a skill card skill on it at level 1 to 10 (at most 8), rune= puts a rune in rune slot 1 to 5 (none empties the slot, a slot left out keeps the default rune). An online character sees it at once, an offline one at the next login."),
+        new GameMasterChatUsage(RemoveGuardian, "<name> <slot>", "Remove the guardian in a guardian slot of a character (slots count from 1), with its skills and rune stones. If it was the one out, the next one takes its place; if it was the last one, the character is back to before the awakening. An online character sees it at once, an offline one at the next login."),
         new GameMasterChatUsage(Fly, "on|off", "Give your GM eagle its flying form (on) or its walking form with sword and shield (off)."),
         new GameMasterChatUsage(Memo, "<name> \"text\"", "Send a memo to a character."),
         new GameMasterChatUsage(RemovePlayerShop, "<name>", "Close the personal shop of an online character."),

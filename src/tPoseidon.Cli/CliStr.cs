@@ -393,4 +393,6 @@ public enum CliStr
     CliPromptPickANumberFromTo,
     CliPromptIsNeededPassItOn,
     CliHelpCommandLanguageOption,
+    CliCashCommandGrantOrTake,
+    CliHelpCommandAccountNameTakeAmount,
 }

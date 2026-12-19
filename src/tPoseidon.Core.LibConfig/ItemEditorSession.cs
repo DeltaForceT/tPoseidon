@@ -71,6 +71,10 @@ public sealed partial class ItemEditorSession
 
     private OverridePack _draft;
 
+    private readonly object _derivedLock = new();
+
+    private ItemDerived? _derived;
+
     public ItemEditorSession(LibConfigXmlReader baseline, OverridePack? pack = null, IEnumerable<(long From, long To)>? reserved = null, LibConfigXmlReader? extended = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -90,10 +94,16 @@ public sealed partial class ItemEditorSession
                 continue;
             }
 
+            if (ItemNames.Tables.Contains(table, StringComparer.Ordinal))
+            {
+                columns.Add(new CellColumn(ItemCashRewards.Field, "INT", false));
+            }
+
             _columns[table] = columns;
             var rows = new SortedDictionary<int, IReadOnlyDictionary<string, string>>();
-            foreach (var row in raw.LoadRawRows(table))
+            foreach (var loaded in raw.LoadRawRows(table))
             {
+                var row = ItemNames.Tables.Contains(table, StringComparer.Ordinal) ? new Dictionary<string, string>(loaded, StringComparer.Ordinal) { [ItemCashRewards.Field] = "0" } : loaded;
                 if (row.TryGetValue(KeyField, out var key) && int.TryParse(key.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
                 {
                     rows[id] = row;
@@ -162,6 +172,12 @@ public sealed partial class ItemEditorSession
 
         foreach (var name in _columns.Values.SelectMany(list => list).Select(column => column.Name).Distinct(StringComparer.Ordinal))
         {
+            if (name == ItemCashRewards.Field)
+            {
+                _observed[name] = new ColumnObservation(new CellRange(0, ItemCashRewards.MaxAmount), 0, new HashSet<string>());
+                continue;
+            }
+
             _observed[name] = new ColumnObservation(
                 numbers.TryGetValue(name, out var range) ? new CellRange(range.Min, range.Max) : null,
                 lengths.GetValueOrDefault(name),
@@ -196,7 +212,7 @@ public sealed partial class ItemEditorSession
 
     public int Count => ItemNames.Tables.Where(_rows.ContainsKey).Sum(table => _rows[table].Count) + _draft.AddedRows.Count(row => ItemNames.Tables.Contains(row.Table, StringComparer.Ordinal));
 
-    public IReadOnlyList<int> Types => [.. All().Select(item => item.Type).Distinct().Order()];
+    public IReadOnlyList<int> Types => Derived().Types ??= [.. All().Select(item => item.Type).Distinct().Order()];
 
     public IReadOnlyList<ItemListItem> Search(ItemFilter? filter = null)
     {
@@ -568,7 +584,23 @@ public sealed partial class ItemEditorSession
 
     private static string Key(int id) => id.ToString(CultureInfo.InvariantCulture);
 
-    private IEnumerable<ItemListItem> All()
+    private IReadOnlyList<ItemListItem> All() => Derived().All;
+
+    private ItemDerived Derived()
+    {
+        lock (_derivedLock)
+        {
+            var stamp = _draft.Stamp;
+            if (_derived is null || _derived.Stamp != stamp)
+            {
+                _derived = new ItemDerived(stamp, [.. Enumerate()]);
+            }
+
+            return _derived;
+        }
+    }
+
+    private IEnumerable<ItemListItem> Enumerate()
     {
         foreach (var table in ItemNames.Tables)
         {
@@ -648,7 +680,13 @@ public sealed partial class ItemEditorSession
             return new CellSetResult(false, string.Empty, [new CellIssue(CellIssueCode.NoSuchCell, true, table + "/" + Key(id) + "/" + field)]);
         }
 
-        return CellValidator.EvaluateField(column, text, _observed.GetValueOrDefault(field));
+        var result = CellValidator.EvaluateField(column, text, _observed.GetValueOrDefault(field));
+        if (field == ItemCashRewards.Field && result.Errors.Count == 0 && (!long.TryParse(result.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var cash) || cash is < 0 or > ItemCashRewards.MaxAmount))
+        {
+            return new CellSetResult(false, string.Empty, [.. result.Issues, new CellIssue(CellIssueCode.OutOfRange, true, field)]);
+        }
+
+        return result;
     }
 
     private void Write(string table, int id, string field, string value)
@@ -698,3 +736,21 @@ public sealed partial class ItemEditorSession
         _redo.Clear();
     }
 }
+
+internal sealed class ItemDerived(long stamp, IReadOnlyList<ItemListItem> all)
+{
+    public long Stamp { get; } = stamp;
+
+    public IReadOnlyList<ItemListItem> All { get; } = all;
+
+    public IReadOnlyList<int>? Types { get; set; }
+
+    public IReadOnlyList<int>? EquipTypes { get; set; }
+
+    public Dictionary<int, List<ItemLookCandidate>>? Looks { get; set; }
+
+    public Dictionary<int, List<EquipSetInfo>>? Sets { get; set; }
+}
+
+internal sealed record ItemLookCandidate(ItemListItem Item, string File, int Pivot, string Part, int Palette, string Hide);
+

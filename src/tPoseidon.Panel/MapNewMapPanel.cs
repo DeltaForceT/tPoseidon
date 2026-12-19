@@ -15,6 +15,10 @@ public sealed class MapNewMapPanel : Border
     private readonly TextBox _id = GmKit.Box(string.Empty, 90);
     private readonly TextBox _name = GmKit.Box(string.Empty);
     private readonly TextBox _stem = GmKit.Box(string.Empty);
+    private readonly ComboBox _musicChoice = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly Control _musicField;
+    private readonly List<string> _musicFiles = [];
+    private MapMusicModel? _music;
     private readonly TextBlock _problems = new() { Foreground = Tokens.Warning, TextWrapping = TextWrapping.Wrap, FontSize = Tokens.FontSizeCaption };
     private readonly Button _create = GmKit.Plain(Loc.T(MapStr.NewMapCreate), primary: true);
     private readonly Button _cancel = GmKit.Plain(Loc.T(MapStr.NewMapCancel));
@@ -36,6 +40,9 @@ public sealed class MapNewMapPanel : Border
         stack.Children.Add(GmKit.Field(Loc.T(MapStr.NewMapIdLabel), _id));
         stack.Children.Add(GmKit.Field(Loc.T(MapStr.NewMapNameLabel), _name));
         stack.Children.Add(GmKit.Field(Loc.T(MapStr.NewMapFileLabel), _stem));
+        _musicField = GmKit.Field(Loc.T(Str.MapMusicNewMap), _musicChoice);
+        _musicField.IsVisible = false;
+        stack.Children.Add(_musicField);
         stack.Children.Add(_problems);
         stack.Children.Add(GmKit.Line(_create, _cancel));
         stack.Children.Add(GmKit.Hint(Loc.T(MapStr.NewMapNote)));
@@ -55,6 +62,37 @@ public sealed class MapNewMapPanel : Border
     public event Action? Cancelled;
 
     public event Action<MapListEntry>? Created;
+
+    public event Action<string>? MusicReported;
+
+    public MapMusicModel? Music
+    {
+        get => _music;
+        set
+        {
+            _music = value;
+            _musicField.IsVisible = value is not null;
+            FillMusic();
+        }
+    }
+
+    public ComboBox MusicBox => _musicChoice;
+
+    public string? ChosenMusic => _musicChoice.SelectedIndex > 0 && _musicChoice.SelectedIndex <= _musicFiles.Count ? _musicFiles[_musicChoice.SelectedIndex - 1] : null;
+
+    public async Task LoadMusicAsync()
+    {
+        if (_music is { Loaded: false } music) await music.LoadAsync().ConfigureAwait(true);
+        FillMusic();
+    }
+
+    private void FillMusic()
+    {
+        _musicFiles.Clear();
+        if (_music is { } music) _musicFiles.AddRange(music.Files);
+        _musicChoice.ItemsSource = new[] { Loc.T(Str.MapMusicNewMapNone) }.Concat(_musicFiles).ToList();
+        _musicChoice.SelectedIndex = 0;
+    }
 
     public TextBox IdBox => _id;
 
@@ -81,6 +119,7 @@ public sealed class MapNewMapPanel : Border
         _id.Text = NewMapRules.NextFreeId(_model.Source)?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         _name.Text = string.Empty;
         OnBaseChanged();
+        if (_music is not null) _ = LoadMusicAsync();
     }
 
     private MapListEntry? SelectedBase => _base.SelectedIndex >= 0 && _base.SelectedIndex < _bases.Count ? _bases[_base.SelectedIndex] : null;
@@ -121,7 +160,14 @@ public sealed class MapNewMapPanel : Border
     public async Task<MapListEntry?> CreateAsync()
     {
         if (!TryRequest(out var baseMap, out var id) || !_create.IsEnabled) return null;
+        var music = ChosenMusic;
         var entry = await _model.CreateNewMapAsync(baseMap, id, _name.Text ?? string.Empty, (_stem.Text ?? string.Empty).Trim()).ConfigureAwait(true);
+        if (entry is not null && music is not null && _music is { } model)
+        {
+            var done = await model.ApplyAsync(entry.Id, music).ConfigureAwait(true);
+            MusicReported?.Invoke(done ? Loc.F(Str.MapMusicNewMapDone, music) : model.ErrorText);
+        }
+
         if (entry is not null) Created?.Invoke(entry);
         return entry;
     }
