@@ -25,6 +25,8 @@ public sealed class MapMusicView : StackPanel
     private readonly Button _previewButton = GmKit.Plain(Loc.T(Str.MapMusicPreview));
     private readonly Button _stop = GmKit.Plain(Loc.T(Str.MapMusicStop));
     private readonly Button _reset = GmKit.Plain(Loc.T(Str.MapMusicReset));
+    private readonly ComboBox _mode = new() { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = new[] { Loc.T(Str.MapMusicModeAll), Loc.T(Str.MapMusicModeDayNight), Loc.T(Str.MapMusicModePerTime) } };
+    private readonly ListBox _slots = new() { Background = Tokens.Surface0 };
     private readonly StackPanel _changes = new() { Spacing = 2 };
     private bool _filling;
 
@@ -37,6 +39,7 @@ public sealed class MapMusicView : StackPanel
         Children.Add(_current);
         Children.Add(_original);
         Children.Add(_changed);
+        Children.Add(GmKit.Section(Loc.T(Str.MapMusicModeHeading), null, _mode, _slots, GmKit.Hint(Loc.T(Str.MapMusicModeHint))));
         Children.Add(GmKit.Section(Loc.T(Str.MapMusicFilesHeading), null, _filter, _list, _noFiles, GmKit.Line(_use, _silence, _previewButton, _stop, _reset), _preview));
         Children.Add(_status);
         Children.Add(_error);
@@ -50,6 +53,14 @@ public sealed class MapMusicView : StackPanel
         _list.SelectionChanged += (_, _) =>
         {
             if (!_filling) _model.Select(_list.SelectedItem as string);
+        };
+        _mode.SelectionChanged += (_, _) =>
+        {
+            if (!_filling && _mode.SelectedIndex >= 0) _model.SetMode((MapMusicMode)_mode.SelectedIndex);
+        };
+        _slots.SelectionChanged += (_, _) =>
+        {
+            if (!_filling && _slots.SelectedIndex >= 0) _model.SelectSlot(_slots.SelectedIndex);
         };
         _use.Click += async (_, _) => await _model.UseAsync().ConfigureAwait(true);
         _silence.Click += async (_, _) => await _model.SilenceAsync().ConfigureAwait(true);
@@ -66,6 +77,10 @@ public sealed class MapMusicView : StackPanel
     public ListBox FileList => _list;
 
     public TextBox FilterBox => _filter;
+
+    public ComboBox ModeBox => _mode;
+
+    public ListBox SlotList => _slots;
 
     public Button UseButton => _use;
 
@@ -133,6 +148,18 @@ public sealed class MapMusicView : StackPanel
             _packOff.Text = Loc.T(Str.MapMusicPackOff);
             _packOff.IsVisible = _model.PackOff;
             _noFiles.IsVisible = _model.FolderMissing;
+            _mode.SelectedIndex = (int)_model.Mode;
+            _mode.IsEnabled = _model.HasMap && _model.Loaded;
+            _slots.IsVisible = _model.Mode != MapMusicMode.AllDay;
+            var lines = _model.SlotLines;
+            if (!lines.SequenceEqual(_slots.ItemsSource as IEnumerable<string> ?? []))
+            {
+                _slots.ItemsSource = lines.ToList();
+            }
+
+            _slots.SelectedIndex = _model.Mode == MapMusicMode.AllDay || lines.Count == 0 ? -1 : _model.ActiveSlot;
+            _use.Content = Loc.T(_model.Mode == MapMusicMode.AllDay ? Str.MapMusicUse : Str.MapMusicUseTime);
+            _silence.Content = Loc.T(_model.Mode == MapMusicMode.AllDay ? Str.MapMusicSilence : Str.MapMusicSilenceTime);
             _use.IsEnabled = _model.CanUse;
             _silence.IsEnabled = !_model.Busy && _model.HasMap && _model.Loaded && _model.CanSilence;
             _previewButton.IsEnabled = _model.CanPreview;

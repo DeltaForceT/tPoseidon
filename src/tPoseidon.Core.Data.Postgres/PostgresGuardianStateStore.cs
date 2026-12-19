@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace tPoseidon.Core.Data.Postgres;
 
-public sealed class PostgresGuardianStateStore : IGuardianStateStore, IGuardianGiftStore
+public sealed class PostgresGuardianStateStore : IGuardianStateStore, IGuardianGiftStore, IGuardianEditStore
 {
     private const string StatColumns = "pts_ap, pts_ac, pts_dx, pts_maxmp, pts_ma, pts_md, pts_maxwt, pts_da, pts_lk, pts_maxhp, pts_dp, pts_hv";
 
@@ -425,6 +425,23 @@ public sealed class PostgresGuardianStateStore : IGuardianStateStore, IGuardianG
         }
         if (card is null || Occupied(conn, tx, guardianUid, GuardianSkillType.Order, slot)) return false;
         Insert(conn, tx, guardianUid, card);
+        tx.Commit();
+        return true;
+    }
+
+    public bool SetRune(ulong guardianUid, byte slot, int skillId, byte fType, short level)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var tx = conn.BeginTransaction();
+        using (var clear = new NpgsqlCommand("DELETE FROM char_soulguardian_skill WHERE guardian_uid = @u AND skill_type = @t AND skill_slot = @slot", conn, tx))
+        {
+            clear.Parameters.AddWithValue("u", (long)guardianUid);
+            clear.Parameters.AddWithValue("t", (short)GuardianSkillType.Special);
+            clear.Parameters.AddWithValue("slot", (short)slot);
+            clear.ExecuteNonQuery();
+        }
+
+        if (skillId != 0) Insert(conn, tx, guardianUid, new GuardianSkill(skillId, GuardianSkillType.Special, fType, level, slot));
         tx.Commit();
         return true;
     }

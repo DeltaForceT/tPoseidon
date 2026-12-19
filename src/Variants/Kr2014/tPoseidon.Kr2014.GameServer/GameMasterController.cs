@@ -56,7 +56,11 @@ internal sealed class GameMasterController : IDisposable
 
     public Func<ulong, (float Exp, float Tm)>? PartySlots { get; init; }
 
+    public Func<InGameSessionState, tPoseidon.Core.Data.InspectRequest, Task<uint>>? Inspect { get; init; }
+
     public Func<InGameSessionState, IReadOnlyList<ExpBoostFactors?>>? WornExpBoosts { get; init; }
+
+    public Func<InGameSessionState, tPoseidon.Core.Data.ProfileRequest, Task<uint>>? Profile { get; init; }
 
     public GameMasterController(
         SystemServerLink link,
@@ -324,6 +328,32 @@ internal sealed class GameMasterController : IDisposable
                 Console.WriteLine($"{_logTag} [gm] skill {learnedSkill} level {learnedLevel} for 0x{learnerId:X}: {(learnResult == GameMasterFrames.AckOk ? "granted" : $"refused ({learnResult})")}");
                 await AcknowledgeAsync(order, GameMasterFrames.ReportLearnSkill, learnResult, ct).ConfigureAwait(false);
                 break;
+            case GameMasterProfileFrames.OrderProfile when GameMasterProfileFrames.TryReadProfileOrder(order.Data, out var profiledId, out var profileRequest):
+                uint profileResult;
+                if (_playerById(profiledId) is not { } profiled || Profile is not { } profileOnline)
+                {
+                    Console.WriteLine($"{_logTag} [gm] profile {profileRequest.Op} for 0x{profiledId:X}: not on this server");
+                    profileResult = (uint)tPoseidon.Core.Data.ProfileError.NotHere;
+                }
+                else
+                {
+                    try
+                    {
+                        profileResult = await profileOnline(profiled, profileRequest).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        Console.Error.WriteLine($"{_logTag} [gm] profile {profileRequest.Op} for 0x{profiledId:X} failed: {ex.GetType().Name}: {ex.Message}");
+                        profileResult = (uint)tPoseidon.Core.Data.ProfileError.StoreFailed;
+                    }
+                }
+                Console.WriteLine($"{_logTag} [gm] profile {profileRequest.Op} for 0x{profiledId:X}: {(profileResult == GameMasterFrames.AckOk ? "done" : $"refused ({profileResult})")}");
+                await AcknowledgeAsync(order, GameMasterProfileFrames.ReportProfile, profileResult, ct).ConfigureAwait(false);
+                if (profileResult == GameMasterFrames.AckOk && profileRequest.Op is tPoseidon.Core.Data.ProfileOp.LowerLevel or tPoseidon.Core.Data.ProfileOp.LowerTmLevel && _playerById(profiledId) is { } relogged)
+                {
+                    await _disconnect(relogged).ConfigureAwait(false);
+                }
+                break;
             case GameMasterFrames.OrderSetLevel when GameMasterFrames.TryReadSetLevelOrder(order.Data, out var levelledId, out var targetLevel):
                 var levelResult = _playerById(levelledId) is { SetLevel: { } setLevel }
                     ? await setLevel(targetLevel, ct).ConfigureAwait(false)
@@ -351,6 +381,28 @@ internal sealed class GameMasterController : IDisposable
                     : GameMasterFrames.AckGuardianNotLoaded;
                 Console.WriteLine($"{_logTag} [gm] guardian {strippedUid} removed from 0x{strippedId:X}: {(guardianRemovalResult == GameMasterFrames.AckOk ? "shown" : $"saved, not shown ({guardianRemovalResult})")}");
                 await AcknowledgeAsync(order, GameMasterFrames.ReportRemoveGuardian, guardianRemovalResult, ct).ConfigureAwait(false);
+                break;
+            case GameMasterFrames.OrderInspect when GameMasterFrames.TryReadInspectOrder(order.Data, out var inspectedId, out var inspectRequest):
+                uint inspectResult;
+                if (_playerById(inspectedId) is not { } inspected || Inspect is not { } inspectOnline)
+                {
+                    Console.WriteLine($"{_logTag} [gm] inspect {inspectRequest.Op} for 0x{inspectedId:X}: not on this server");
+                    inspectResult = (uint)tPoseidon.Core.Data.InspectError.NotHere;
+                }
+                else
+                {
+                    try
+                    {
+                        inspectResult = await inspectOnline(inspected, inspectRequest).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        Console.Error.WriteLine($"{_logTag} [gm] inspect {inspectRequest.Op} for 0x{inspectedId:X} failed: {ex.GetType().Name}: {ex.Message}");
+                        inspectResult = (uint)tPoseidon.Core.Data.InspectError.StoreFailed;
+                    }
+                }
+                Console.WriteLine($"{_logTag} [gm] inspect {inspectRequest.Op} {inspectRequest.Place} for 0x{inspectedId:X}: {(inspectResult == GameMasterFrames.AckOk ? "done" : $"refused ({inspectResult})")}");
+                await AcknowledgeAsync(order, GameMasterFrames.ReportInspect, inspectResult, ct).ConfigureAwait(false);
                 break;
             case GameMasterFrames.OrderSetFlight when GameMasterFrames.TryReadToggle(order.Data, out var flying):
                 if (_playerById(order.CharacterId) is not { } flyer)

@@ -6,8 +6,17 @@ public sealed record MyCampStock(MyCampOwner Owner, int NewItems, int StoredItem
 
 public sealed record MyCampBulkGift(int Given, int Skipped);
 
+public sealed record MyCampHeld(int ItemIndex, int NewItems, int StoredItems)
+{
+    public int Total => NewItems + StoredItems;
+}
+
 public interface IMyCampGifts
 {
+    IReadOnlyList<MyCampHeld> Held(MyCampOwner owner);
+
+    int Take(MyCampOwner owner, int itemIndex, int count);
+
     MyCampOwner? Find(string characterName);
 
     MyCampStock Stock(MyCampOwner owner);
@@ -55,6 +64,35 @@ public sealed class MyCampGifts : IMyCampGifts
             owner,
             items.Count(item => item.ItemWhere == MyCampItemWhere.New),
             items.Count(item => item.ItemWhere == MyCampItemWhere.Inventory));
+    }
+
+    public IReadOnlyList<MyCampHeld> Held(MyCampOwner owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        return _camp.GetItemsForAccount(owner.AccountId)
+            .Where(item => item.ItemWhere != MyCampItemWhere.Deleted)
+            .GroupBy(item => item.ItemIndex)
+            .Select(group => new MyCampHeld(group.Key, group.Count(item => item.ItemWhere == MyCampItemWhere.New), group.Count(item => item.ItemWhere == MyCampItemWhere.Inventory)))
+            .OrderBy(held => held.ItemIndex)
+            .ToList();
+    }
+
+    public int Take(MyCampOwner owner, int itemIndex, int count)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentOutOfRangeException.ThrowIfLessThan(itemIndex, MinItemIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(itemIndex, MaxItemIndex);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, MinCount);
+        var placed = _camp.GetPlacedItemUidsForAccount(owner.AccountId);
+        var doomed = _camp.GetItemsForAccount(owner.AccountId)
+            .Where(item => item.ItemIndex == itemIndex && item.ItemWhere != MyCampItemWhere.Deleted)
+            .OrderBy(item => item.ItemWhere)
+            .ThenBy(item => placed.Contains(item.ItemUid) ? 1 : 0)
+            .ThenByDescending(item => item.ItemUid)
+            .Take(count)
+            .Select(item => item.ItemUid)
+            .ToList();
+        return doomed.Count == 0 ? 0 : _camp.BulkDeleteItems(doomed);
     }
 
     public void Give(MyCampOwner owner, int itemIndex, int count)

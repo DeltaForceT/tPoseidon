@@ -97,6 +97,18 @@ public sealed class PostgresBankStore : IBankStore
         return cmd.ExecuteNonQuery() == 1;
     }
 
+    public bool Move(uint accountId, ulong itemUid, byte slotPosition)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            "UPDATE item_user SET item_pos = @item_pos WHERE account_id = @account_id AND item_uid = @item_uid",
+            conn);
+        cmd.Parameters.AddWithValue("account_id", (long)accountId);
+        cmd.Parameters.AddWithValue("item_uid", unchecked((long)itemUid));
+        cmd.Parameters.AddWithValue("item_pos", (short)slotPosition);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
     public Item? FindItem(uint accountId, ulong itemUid)
     {
         using var conn = _dataSource.OpenConnectionForActiveSchema();

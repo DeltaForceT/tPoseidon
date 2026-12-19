@@ -28,6 +28,16 @@ public static class MapMusicNames
 
     public const string FolderName = "music";
 
+    public const string DailyField = "DailyValue";
+
+    public const string FlagField = "DailyValueFlag";
+
+    public const int TimeCount = 4;
+
+    public const string QuietVolume = "0.000000";
+
+    public const string SoftVolume = "0.500000";
+
     public const char OccurrenceMark = '#';
 
     private const char Separator = ':';
@@ -42,6 +52,41 @@ public static class MapMusicNames
     {
         ArgumentNullException.ThrowIfNull(table);
         return string.Equals(table, MapTable, StringComparison.Ordinal) || IsAreaTable(table);
+    }
+
+    private static readonly string[] VolumeFields = ["VolNoon", "VolEvening", "VolNight", "VolDawn"];
+
+    private static readonly string[] RowNames = [TemplateRow, "BGM_evening", "BGM_night", "BGM_dawn"];
+
+    public static string VolumeField(int time) => VolumeFields[time];
+
+    public static string RowName(int time) => RowNames[time];
+
+    public static int Mask(string cell)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        var mask = 0;
+        foreach (var part in cell.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            {
+                mask |= value;
+            }
+        }
+
+        return mask;
+    }
+
+    public static string TimeIndexes(IEnumerable<int> times)
+    {
+        ArgumentNullException.ThrowIfNull(times);
+        return string.Join('/', times.Order().Select(time => time.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    public static string TimeFlags(IEnumerable<int> times)
+    {
+        ArgumentNullException.ThrowIfNull(times);
+        return string.Join('/', times.Order().Select(time => (1 << time).ToString(CultureInfo.InvariantCulture)));
     }
 
     public static string CustomTable(int map) => CustomPrefix + map.ToString(CultureInfo.InvariantCulture);

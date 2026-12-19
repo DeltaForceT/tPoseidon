@@ -602,5 +602,14 @@
   "HostClientIntegrityMissing": "{0} がクライアントフォルダーに見つかりません。",
   "HostClientIntegrityAllOriginal": "クライアントフォルダーには、手を加えていない KR 2014 クライアントが入っています。",
   "HostClientIntegrityNotUnmodified": "クライアントフォルダー {0} は、手を加えていない KR 2014 クライアントではありません: {1}。",
-  "HostClientIntegrityAdvice": "tPoseidon には、手を加えていない KR 2014 クライアント (バージョン 2014.01.28) が必要です。他のツールで翻訳・パッチ適用・編集されたものではなく、元のクライアントの新しいコピーを使ってください。"
+  "HostClientIntegrityAdvice": "tPoseidon には、手を加えていない KR 2014 クライアント (バージョン 2014.01.28) が必要です。他のツールで翻訳・パッチ適用・編集されたものではなく、元のクライアントの新しいコピーを使ってください。",
+  "HostGmInspectNotAnAmount": "数量は0以外で、{0}以下にしてください。",
+  "HostGmInspectNoBalance": "このサーバーのアイテムショップは残高を保持しない設定のため、マイショップのキャッシュは変更できません。",
+  "HostGmInspectCashNow": "{0}: マイショップキャッシュは現在 {1} です",
+  "HostGmInspectNotACouponCount": "クーポンの数は1～{0}にしてください。",
+  "HostGmInspectCouponsNow": "{0}: 未使用の{1}クーポンは現在 {2} 枚です",
+  "HostGmInspectTimeCapsule": "タイムカプセル",
+  "HostGmInspectSlot": "スロット",
+  "HostGmCampHasNoMyCampItem": "{0} は マイキャンプアイテム {1} を持っていません。",
+  "HostGmCampTookMyCampItem": "{0} からマイキャンプアイテム {2} を {1} 個取り除きました。"
 }

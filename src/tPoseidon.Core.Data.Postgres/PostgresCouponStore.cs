@@ -33,6 +33,18 @@ public sealed class PostgresCouponStore : ICouponStore
         tx.Commit();
     }
 
+    public int Take(uint accountId, CouponKind kind, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            $"DELETE FROM {TableOf(kind)} WHERE ctid IN (SELECT ctid FROM {TableOf(kind)} WHERE account_code = @account AND NOT coupon_used LIMIT @count)",
+            conn);
+        cmd.Parameters.AddWithValue("account", (long)accountId);
+        cmd.Parameters.AddWithValue("count", count);
+        return cmd.ExecuteNonQuery();
+    }
+
     internal static CouponKind? KindOf(NpgsqlConnection conn, NpgsqlTransaction? tx, int itemIndex)
     {
         using var cmd = new NpgsqlCommand("SELECT item_type FROM coupon_item_index WHERE item_index = @item", conn, tx);

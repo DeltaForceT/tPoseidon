@@ -65,6 +65,7 @@ IChargedItemStore? chargedItemStore = null;
 ITradeStore? tradeStore = null;
 IGuardianStateStore? guardianStore = null;
 IGuardianGiftStore? guardianGiftStore = null;
+IGuardianEditStore? guardianEditStore = null;
 IHonorTitleStore? honorTitleStore = null;
 IMemoryPortStore? memoryPortStore = null;
 IFortuneStore? fortuneStore = null;
@@ -81,6 +82,7 @@ ISoulStore? soulStore = null;
 IShadowBonusStore? shadowBonusStore = null;
 IJumpUpStore? jumpUpStore = null;
 ICashShopStore? cashShopStore = null;
+IBankStore? bankStore = null;
 IMegaphoneQueueStore megaphoneStore = new InMemoryMegaphoneQueueStore();
 Func<string> islandName = () => string.Empty;
 try
@@ -100,6 +102,7 @@ try
     var postgresGuardians = new PostgresGuardianStateStore(pg.DataSource);
     guardianStore = postgresGuardians;
     guardianGiftStore = postgresGuardians;
+    guardianEditStore = postgresGuardians;
     honorTitleStore = new PostgresHonorTitleStore(pg.DataSource);
     memoryPortStore = new PostgresMemoryPortStore(pg.DataSource);
     fortuneStore = new PostgresFortuneStore(pg.DataSource);
@@ -115,6 +118,7 @@ try
     soulStore = new PostgresSoulStore(pg.DataSource);
     jumpUpStore = new PostgresJumpUpStore(pg.DataSource);
     cashShopStore = new PostgresCashShopStore(pg.DataSource);
+    bankStore = new PostgresBankStore(pg.DataSource);
     shadowBonusStore = new PostgresShadowBonusStore(pg.DataSource);
     megaphoneStore = new PostgresMegaphoneQueueStore(pg.DataSource);
     var serverRegistry = new PostgresServerRegistryStore(pg.DataSource);
@@ -165,6 +169,7 @@ if (guardianStore is not null)
 {
     dispatcher.Register(GuardianHandler.Requests, new GuardianHandler(guardianStore));
 }
+dispatcher.Register(PlayerProfileHandler.Requests, new PlayerProfileHandler(new PlayerProfiler(itemStore, skillStore, charStore, guardianStore, guardianEditStore)));
 if (guardianGiftStore is not null)
 {
     dispatcher.Register(GuardianGiveHandler.Requests, new GuardianGiveHandler(guardianGiftStore));
@@ -176,6 +181,10 @@ if (jumpUpStore is not null)
 if (cashShopStore is not null)
 {
     dispatcher.Register(CashAdjustHandler.Requests, new CashAdjustHandler(cashShopStore, CashPolicyEnvironment.Read()));
+}
+if (bankStore is not null && charStore is ICharacterMoneyStore moneyStore)
+{
+    dispatcher.Register(PlayerInspectHandler.Requests, new PlayerInspectHandler(new PlayerInspector(itemStore, bankStore, charStore, moneyStore, tPoseidon.Core.Common.ServerRates.CapsSection.WalletLimit(0))));
 }
 if (honorTitleStore is not null)
 {

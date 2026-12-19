@@ -2,7 +2,7 @@ using Npgsql;
 
 namespace tPoseidon.Core.Data.Postgres;
 
-public sealed class PostgresCharStore : ICharStore
+public sealed class PostgresCharStore : ICharStore, ICharacterMoneyStore
 {
     public const string NameIndex = "characters_name_lower_key";
 
@@ -207,6 +207,18 @@ public sealed class PostgresCharStore : ICharStore
         cmd.Parameters.AddWithValue("pos_y", (int)positionY);
         cmd.Parameters.AddWithValue("character_id", unchecked((long)characterId));
         return cmd.ExecuteNonQuery() == 1;
+    }
+
+    public long? AdjustMoney(ulong characterId, long delta, long limit)
+    {
+        using var conn = _dataSource.OpenConnectionForActiveSchema();
+        using var cmd = new NpgsqlCommand(
+            "UPDATE characters SET money = LEAST(GREATEST(money, @limit), GREATEST(0, money + @delta)) WHERE character_id = @character_id RETURNING money",
+            conn);
+        cmd.Parameters.AddWithValue("limit", limit);
+        cmd.Parameters.AddWithValue("delta", delta);
+        cmd.Parameters.AddWithValue("character_id", unchecked((long)characterId));
+        return cmd.ExecuteScalar() is long total ? total : null;
     }
 
     public bool SaveCharacterStats(ulong characterId, CharacterStatsSnapshot snapshot)

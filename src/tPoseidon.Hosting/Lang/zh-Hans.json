@@ -602,5 +602,14 @@
   "HostClientIntegrityMissing": "在客户端文件夹中找不到 {0}。",
   "HostClientIntegrityAllOriginal": "客户端文件夹中是未经修改的 KR 2014 客户端。",
   "HostClientIntegrityNotUnmodified": "客户端文件夹 {0} 不是未经修改的 KR 2014 客户端：{1}。",
-  "HostClientIntegrityAdvice": "tPoseidon 需要未经修改的 KR 2014 客户端（版本 2014.01.28）。请使用原始客户端的全新副本，而不是被其他工具翻译、打补丁或编辑过的客户端。"
+  "HostClientIntegrityAdvice": "tPoseidon 需要未经修改的 KR 2014 客户端（版本 2014.01.28）。请使用原始客户端的全新副本，而不是被其他工具翻译、打补丁或编辑过的客户端。",
+  "HostGmInspectNotAnAmount": "数量不能为0，且不能超过{0}。",
+  "HostGmInspectNoBalance": "此服务器的道具商店不保存余额，因此无法更改My Shop点数。",
+  "HostGmInspectCashNow": "{0}：My Shop点数现在为 {1}",
+  "HostGmInspectNotACouponCount": "优惠券数量必须为1到{0}。",
+  "HostGmInspectCouponsNow": "{0}：未使用的{1}优惠券现在为 {2} 张",
+  "HostGmInspectTimeCapsule": "时间胶囊",
+  "HostGmInspectSlot": "栏位",
+  "HostGmCampHasNoMyCampItem": "{0} 没有 My Camp 物品 {1}。",
+  "HostGmCampTookMyCampItem": "已从 {0} 处移除 {1} 个 My Camp 物品 {2}。"
 }

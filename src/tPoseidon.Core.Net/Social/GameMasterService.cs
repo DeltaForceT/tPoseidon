@@ -34,7 +34,7 @@ public sealed class GameMasterOutbox
     public bool Refused { get; set; }
 }
 
-public sealed class GameMasterService
+public sealed partial class GameMasterService
 {
     private sealed class Session
     {
@@ -77,6 +77,8 @@ public sealed class GameMasterService
     public IMegaphoneQueueStore? MegaphoneNotices { get; init; }
 
     public GuardianGiftDesk? GuardianGifts { get; init; }
+
+    public PlayerInspectDesk? Inspections { get; init; }
 
     public GameMasterService(IGmAuthorityStore authority, Encoding text)
     {
@@ -439,6 +441,52 @@ public sealed class GameMasterService
         return outbox;
     }
 
+    public GameMasterOutbox? Inspect(ulong gameMaster, IReadOnlyList<string> arguments, Func<string, ulong?> online)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(online);
+        if (PlayerInspectDesk.Parse(arguments) is not { } command) return null;
+        var outbox = new GameMasterOutbox();
+        var label = $"inspect {command.Op} {InspectPlaces.Word(command.Place)} of '{command.Name}' by 0x{gameMaster:X}";
+        if (Inspections is not { } desk) return InspectRefused(outbox, gameMaster, label, InspectError.NoMaster);
+        if (desk.Character(command.Name) is not { } characterId) return InspectRefused(outbox, gameMaster, label, InspectError.NoCharacter);
+        if (command.Op == InspectOp.GiveItem && !desk.KnowsItem(command.ItemIndex)) return InspectRefused(outbox, gameMaster, label, InspectError.NoItem);
+        if (PlayerInspectDesk.NeedsClient(command) && online(command.Name) is { } receiver && receiver == characterId)
+        {
+            outbox.Orders.Add(new PartyOrder(receiver, GameMasterFrames.OrderInspect, 0, GameMasterFrames.InspectOrder(receiver, PlayerInspectDesk.OnlineRequest(command))));
+            outbox.Notes.Add($"{label}: ordered to the game server (item 0x{command.ItemUid:X} index {command.ItemIndex} count {command.Count} amount {command.Amount})");
+            return outbox;
+        }
+
+        var result = desk.Run(characterId, command);
+        if (!result.Ok) return InspectRefused(outbox, gameMaster, label, result.Error);
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.InspectOk, GameMasterFrames.InspectDone(command.Op, command.Place, false, result.Value, command.Count)));
+        outbox.Notes.Add($"{label}: done through the Master (item 0x{command.ItemUid:X} index {command.ItemIndex} count {command.Count} amount {command.Amount}, value {result.Value})");
+        return outbox;
+    }
+
+    private static GameMasterOutbox InspectRefused(GameMasterOutbox outbox, ulong gameMaster, string label, InspectError error)
+    {
+        outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.InspectFail, new[] { (byte)error }));
+        outbox.Notes.Add($"{label}: refused, {error}");
+        return outbox;
+    }
+
+    public static GameMasterOutbox? InspectAnswer(ulong gameMaster, ReadOnlySpan<byte> order, uint result)
+    {
+        if (!GameMasterFrames.TryReadInspectOrder(order, out var characterId, out var request)) return null;
+        var outbox = new GameMasterOutbox();
+        var label = $"inspect {request.Op} {InspectPlaces.Word(request.Place)} of 0x{characterId:X} by 0x{gameMaster:X}";
+        if (result == GameMasterFrames.AckOk)
+        {
+            outbox.Messages.Add(new CoupleMessage(gameMaster, GameMasterFrames.InspectOk, GameMasterFrames.InspectDone(request.Op, request.Place, true, GameMasterFrames.InspectValueUnknown, request.Count)));
+            outbox.Notes.Add($"{label}: done on the game server (item 0x{request.ItemUid:X} index {request.ItemIndex} count {request.Count} amount {request.Amount})");
+            return outbox;
+        }
+
+        return InspectRefused(outbox, gameMaster, label, Enum.IsDefined((InspectError)result) ? (InspectError)result : InspectError.StoreFailed);
+    }
+
     public static GameMasterOutbox? RemoveGuardianAnswer(ulong gameMaster, ReadOnlySpan<byte> order, uint result)
     {
         if (!GameMasterFrames.TryReadRemoveGuardianOrder(order, out _, out var guardianUid, out var slot, out _)) return null;
@@ -506,9 +554,17 @@ public sealed class GameMasterService
         {
             return PresentAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), GameMasterFrames.AckPresentNotOnline);
         }
+        if (order.OrderType == GameMasterProfileFrames.OrderProfile)
+        {
+            return ProfileAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), (uint)ProfileError.NotHere);
+        }
         if (order.OrderType == GameMasterFrames.OrderGiveGuardian)
         {
             return GiveGuardianAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), GameMasterFrames.AckGuardianNotLoaded);
+        }
+        if (order.OrderType == GameMasterFrames.OrderInspect)
+        {
+            return InspectAnswer(gameMaster, order.Data ?? Array.Empty<byte>(), (uint)InspectError.NotHere);
         }
         if (order.OrderType == GameMasterFrames.OrderRemoveGuardian)
         {

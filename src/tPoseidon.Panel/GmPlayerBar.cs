@@ -102,6 +102,11 @@ public sealed class GmPlayerBar : Border
         _found.IsVisible = found.Count > 0;
         _note.Text = found.Count == 0 ? Loc.T(Str.GmPlayersPageNoCharacterMatches) : Loc.F(Str.GmPlayersPageCharacterSPickOneTo, found.Count);
         _note.IsVisible = true;
+        var typed = (CharacterName.Text ?? string.Empty).Trim();
+        if (found.Count == 1 || found.FirstOrDefault(character => string.Equals(character.Name, typed, StringComparison.OrdinalIgnoreCase)) is not null)
+        {
+            Choose(found.Count == 1 ? found[0] : found.First(character => string.Equals(character.Name, typed, StringComparison.OrdinalIgnoreCase)));
+        }
     }
 
     private void Choose(CharacterSummary character)

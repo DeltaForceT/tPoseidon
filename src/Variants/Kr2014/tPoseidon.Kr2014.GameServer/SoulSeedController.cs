@@ -270,6 +270,32 @@ internal sealed class SoulSeedController
         }
     }
 
+    public async Task<uint> RefreshedAsync(InGameSessionState player, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.Character is not { } character) return GameMasterFrames.AckGuardianNotLoaded;
+        if (player.SeedBusy || player.GuardianBusy)
+        {
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardian edit not shown: another guardian operation is pending");
+            return GameMasterFrames.AckGuardianBusy;
+        }
+        player.SeedBusy = true;
+        player.GuardianBusy = true;
+        try
+        {
+            if (await ReloadAsync(player, character.CharacterId, character.Level, ct).ConfigureAwait(false) is null) return GameMasterFrames.AckGuardianNotLoaded;
+            await _showGuardians(player, ct).ConfigureAwait(false);
+            if (Hatched is { } afterEdit) await afterEdit(player).ConfigureAwait(false);
+            Console.WriteLine($"{_logTag} [gift] 0x{player.PlayerEntityId:X4} guardians reloaded and shown after an edit");
+            return GameMasterFrames.AckOk;
+        }
+        finally
+        {
+            player.GuardianBusy = false;
+            player.SeedBusy = false;
+        }
+    }
+
     public async Task<uint> RemovedAsync(InGameSessionState player, ulong guardianUid, bool noneLeft, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(player);

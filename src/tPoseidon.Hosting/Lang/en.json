@@ -602,5 +602,14 @@
   "HostClientIntegrityMissing": "{0} was not found in the client folder.",
   "HostClientIntegrityAllOriginal": "The client folder holds the unmodified KR 2014 client.",
   "HostClientIntegrityNotUnmodified": "The client folder {0} is not an unmodified KR 2014 client: {1}.",
-  "HostClientIntegrityAdvice": "tPoseidon needs an unmodified KR 2014 client (version 2014.01.28). Use a fresh copy of the original client, not one that another tool has translated, patched or edited."
+  "HostClientIntegrityAdvice": "tPoseidon needs an unmodified KR 2014 client (version 2014.01.28). Use a fresh copy of the original client, not one that another tool has translated, patched or edited.",
+  "HostGmInspectNotAnAmount": "The amount must not be 0 and at most {0}.",
+  "HostGmInspectNoBalance": "The item shop of this server does not keep a balance, so there is no My Shop Cash to change.",
+  "HostGmInspectCashNow": "{0}: My Shop Cash is now {1}",
+  "HostGmInspectNotACouponCount": "The coupon count must be 1 to {0}.",
+  "HostGmInspectCouponsNow": "{0}: {2} unused {1} coupons now",
+  "HostGmInspectTimeCapsule": "time capsule",
+  "HostGmInspectSlot": "slot",
+  "HostGmCampHasNoMyCampItem": "{0} holds no My Camp item {1}.",
+  "HostGmCampTookMyCampItem": "Took {1} of My Camp item {2} from {0}."
 }

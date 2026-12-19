@@ -352,6 +352,25 @@ public sealed class StatManager
         }
     }
 
+    public void RestartAtLevel(ushort level)
+    {
+        lock (_lock)
+        {
+            _level = level;
+            _exp = 0;
+        }
+    }
+
+    public void RestartAtTmLevel(ushort tmLevel, ushort tmPoint)
+    {
+        lock (_lock)
+        {
+            _tmLevel = tmLevel;
+            _tmExp = 0;
+            _tmPoint = tmPoint;
+        }
+    }
+
     public ushort SpendTmPoints(int points)
     {
         lock (_lock)

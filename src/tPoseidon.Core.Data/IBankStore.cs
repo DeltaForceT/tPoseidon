@@ -13,4 +13,6 @@ public interface IBankStore
     bool Withdraw(uint accountId, ulong itemUid);
 
     Item? FindItem(uint accountId, ulong itemUid);
+
+    bool Move(uint accountId, ulong itemUid, byte slotPosition);
 }

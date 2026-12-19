@@ -6,8 +6,23 @@ using tPoseidon.Hosting;
 
 namespace tPoseidon.Panel;
 
+public enum MapMusicMode
+{
+    AllDay,
+    DayNight,
+    PerTime,
+}
+
+public sealed record MapMusicSlot(Str Name, IReadOnlyList<int> Times);
+
 public sealed class MapMusicModel
 {
+    private static readonly MapMusicSlot[] AllDaySlots = [new(Str.MapMusicSlotAll, [0, 1, 2, 3])];
+
+    private static readonly MapMusicSlot[] DayNightSlots = [new(Str.MapMusicSlotDay, [0, 1, 3]), new(Str.MapMusicSlotNight, [2])];
+
+    private static readonly MapMusicSlot[] PerTimeSlots = [new(Str.MapMusicSlotNoon, [0]), new(Str.MapMusicSlotEvening, [1]), new(Str.MapMusicSlotNight, [2]), new(Str.MapMusicSlotDawn, [3])];
+
     private static readonly string[] Extensions = [".mp3", ".wav", ".ogg"];
 
     private readonly IGameDataBackend _data;
@@ -56,7 +71,34 @@ public sealed class MapMusicModel
 
     public bool IsChanged => HasMap && _session?.IsChanged(MapId) == true;
 
-    public bool CanSilence => HasMap && _session?.CanSilence(MapId) == true;
+    public MapMusicMode Mode { get; private set; }
+
+    public int ActiveSlot { get; private set; }
+
+    public IReadOnlyList<MapMusicSlot> Slots => Mode switch
+    {
+        MapMusicMode.DayNight => DayNightSlots,
+        MapMusicMode.PerTime => PerTimeSlots,
+        _ => AllDaySlots,
+    };
+
+    public MapMusicSlot Active => Slots[ActiveSlot];
+
+    public IReadOnlyList<string> SlotLines
+    {
+        get
+        {
+            if (!HasMap || _session is not { } session)
+            {
+                return [];
+            }
+
+            var times = session.CurrentTimes(MapId);
+            return [.. Slots.Select(slot => Loc.F(Str.MapMusicSlotLine, Loc.T(slot.Name), Describe([.. slot.Times.Select(time => times[time]).OfType<string>().Distinct(StringComparer.Ordinal)])))];
+        }
+    }
+
+    public bool CanSilence => HasMap && _session is { } session && (session.CanSilence(MapId) || session.CurrentTimes(MapId).Where((file, time) => file is not null && !Active.Times.Contains(time)).Any());
 
     public bool PackOff => _session is { Pack.Enabled: false };
 
@@ -108,6 +150,20 @@ public sealed class MapMusicModel
         MapTitle = id > 0 ? Loc.F(Str.MapMusicTitle, name, id) : string.Empty;
         ResultText = string.Empty;
         ErrorText = string.Empty;
+        DetectMode();
+        Raise();
+    }
+
+    public void SetMode(MapMusicMode mode)
+    {
+        Mode = mode;
+        ActiveSlot = 0;
+        Raise();
+    }
+
+    public void SelectSlot(int index)
+    {
+        ActiveSlot = Math.Clamp(index, 0, Slots.Count - 1);
         Raise();
     }
 
@@ -151,11 +207,27 @@ public sealed class MapMusicModel
         Raise();
     }
 
-    public Task<bool> UseAsync() => Selected is { } file ? ApplyAsync(MapId, file) : Task.FromResult(false);
+    public Task<bool> UseAsync() => Selected is { } file ? ApplySlotAsync(file) : Task.FromResult(false);
 
-    public Task<bool> SilenceAsync() => ApplyAsync(MapId, null);
+    public Task<bool> SilenceAsync() => ApplySlotAsync(null);
 
-    public async Task<bool> ApplyAsync(int map, string? file)
+    public Task<bool> ApplyAsync(int map, string? file) => ChangeAsync(map, _ => [file, file, file, file]);
+
+    private Task<bool> ApplySlotAsync(string? file)
+    {
+        var times = Active.Times;
+        return ChangeAsync(MapId, current =>
+        {
+            foreach (var time in times)
+            {
+                current[time] = file;
+            }
+
+            return current;
+        });
+    }
+
+    private async Task<bool> ChangeAsync(int map, Func<string?[], IReadOnlyList<string?>> change)
     {
         if (_session is not { } session || Busy)
         {
@@ -169,7 +241,7 @@ public sealed class MapMusicModel
         try
         {
             session.ReplacePack(await Task.Run(_data.LoadPack).ConfigureAwait(true));
-            var result = session.Set(map, file);
+            var result = session.SetTimes(map, change([.. session.CurrentTimes(map)]));
             if (!result.Done)
             {
                 ErrorText = IssueText(result.Issue);
@@ -205,6 +277,7 @@ public sealed class MapMusicModel
         {
             session.ReplacePack(await Task.Run(_data.LoadPack).ConfigureAwait(true));
             session.Reset(MapId);
+            DetectMode();
             return await WriteAsync(session).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostingException or TranslatorException)
@@ -231,6 +304,20 @@ public sealed class MapMusicModel
 
         CatalogHub.Notify(CatalogSources.GameData);
         return true;
+    }
+
+    private void DetectMode()
+    {
+        ActiveSlot = 0;
+        if (!HasMap || _session is not { } session)
+        {
+            Mode = MapMusicMode.AllDay;
+            return;
+        }
+
+        var times = session.CurrentTimes(MapId);
+        var same = (int a, int b) => string.Equals(times[a], times[b], StringComparison.Ordinal);
+        Mode = same(0, 1) && same(1, 2) && same(2, 3) ? MapMusicMode.AllDay : same(0, 1) && same(1, 3) ? MapMusicMode.DayNight : MapMusicMode.PerTime;
     }
 
     private string ChangeName(int map) => MapName(map) is { Length: > 0 } name ? Loc.F(Str.MapMusicChangeMap, map, name) : map.ToString(CultureInfo.InvariantCulture);

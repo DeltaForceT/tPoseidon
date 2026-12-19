@@ -44,4 +44,6 @@ public interface ICouponStore
     int Unused(uint accountId, CouponKind kind);
 
     void Grant(uint accountId, CouponKind kind, int count, long sellCode);
+
+    int Take(uint accountId, CouponKind kind, int count);
 }

@@ -2130,6 +2130,7 @@ using var gameMasters = new GameMasterController(
     clientTextEncoding,
     LogTag)
 {
+    Inspect = InspectGameMasterAsync,
     Players = () => liveSessions.Values.ToArray(),
     WordStrings = wordStrings,
     GeometryOf = oxMap => zoneGeometryByMap.TryGetValue(oxMap, out var oxGeometry) ? oxGeometry : null,
@@ -2147,6 +2148,9 @@ using var gameMasters = new GameMasterController(
             .Select(worn => ExpBoostFactorsOf(worn.Definition.Id))
             .ToArray()
         : Array.Empty<tPoseidon.Core.Game.Items.ExpBoostFactors?>(),
+    Profile = (profileSession, profileRequest) => profileSession.ProfileChange is { } profileChange
+        ? profileChange(profileRequest, default)
+        : Task.FromResult((uint)tPoseidon.Core.Data.ProfileError.NotHere),
 };
 partyShares.SlotsChanged += gameMasters.SendPartySlotsAsync;
 
@@ -4060,6 +4064,107 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             return true;
         }
 
+        async Task<uint> ProfileChangeAsync(tPoseidon.Core.Data.ProfileRequest profileRequest, CancellationToken profileCt)
+        {
+            const uint ok = GameMasterFrames.AckOk;
+            if (currentChar is not { } profiled || !liveSessions.TryGetValue(ctx, out var profileSt)) return (uint)tPoseidon.Core.Data.ProfileError.NotHere;
+            switch (profileRequest.Op)
+            {
+                case tPoseidon.Core.Data.ProfileOp.LearnSkill:
+                {
+                    var granted = await GrantSkillAsync((ushort)profileRequest.Id, (byte)profileRequest.Value, profileCt).ConfigureAwait(false);
+                    return granted switch
+                    {
+                        ok => ok,
+                        GameMasterFrames.AckLearnUnknownSkill => (uint)tPoseidon.Core.Data.ProfileError.NoSkill,
+                        GameMasterFrames.AckLearnBadLevel => (uint)tPoseidon.Core.Data.ProfileError.BadLevel,
+                        GameMasterFrames.AckLearnNotHigher => (uint)tPoseidon.Core.Data.ProfileError.NotHigher,
+                        _ => (uint)tPoseidon.Core.Data.ProfileError.NotHere,
+                    };
+                }
+                case tPoseidon.Core.Data.ProfileOp.ForgetSkill:
+                    return await RemoveQuestSkillAsync(profileRequest.Id, profileCt).ConfigureAwait(false) ? ok : (uint)tPoseidon.Core.Data.ProfileError.NoSkill;
+                case tPoseidon.Core.Data.ProfileOp.Unequip:
+                case tPoseidon.Core.Data.ProfileOp.DeleteWorn:
+                {
+                    if (itemStore.FindByUid(profileRequest.Uid) is not { SlotKind: SlotKind.Equipment } worn || worn.CharacterId != profiled.CharacterId) return (uint)tPoseidon.Core.Data.ProfileError.NoItem;
+                    if (!await ReleaseWornSlotAsync(worn.SlotPosition, profileCt).ConfigureAwait(false)) return (uint)tPoseidon.Core.Data.ProfileError.NoRoom;
+                    if (profileRequest.Op == tPoseidon.Core.Data.ProfileOp.Unequip) return ok;
+                    if (itemStore.FindByUid(profileRequest.Uid) is not { } released || !itemStore.Delete(released.ItemUid)) return (uint)tPoseidon.Core.Data.ProfileError.StoreFailed;
+                    await ctx.SendFrameAsync(Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(tPoseidon.Core.Net.World.ItemDropOperations.Whole(released)), (byte)Random.Shared.Next(1, 256), profileCt).ConfigureAwait(false);
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [gm] profile: deleted worn item {released.ItemIndex} (0x{released.ItemUid:X})");
+                    return ok;
+                }
+                case tPoseidon.Core.Data.ProfileOp.Equip:
+                    return await equipment.EquipByGameMasterAsync(profileRequest.Uid, (byte)profileRequest.Value, profileCt).ConfigureAwait(false) ? ok : (uint)tPoseidon.Core.Data.ProfileError.BadSlot;
+                case tPoseidon.Core.Data.ProfileOp.GiveWorn:
+                {
+                    var presented = await PresentGameMasterItemAsync(profileSt, (uint)profileRequest.Id, 1, tPoseidon.Core.Net.Social.PresentDelivery.Bag).ConfigureAwait(false);
+                    if (presented != ok)
+                    {
+                        return presented == GameMasterFrames.AckPresentUnknownItem ? (uint)tPoseidon.Core.Data.ProfileError.NoItem
+                            : presented == GameMasterFrames.AckPresentNoRoom ? (uint)tPoseidon.Core.Data.ProfileError.NoRoom : (uint)tPoseidon.Core.Data.ProfileError.StoreFailed;
+                    }
+                    var made = itemStore.GetForCharacterBySlotKind(profiled.CharacterId, SlotKind.Inventory).Where(held => held.ItemIndex == profileRequest.Id).OrderByDescending(held => held.ItemUid).FirstOrDefault();
+                    return made is not null && await equipment.EquipByGameMasterAsync(made.ItemUid, (byte)profileRequest.Value, profileCt).ConfigureAwait(false) ? ok : (uint)tPoseidon.Core.Data.ProfileError.BadSlot;
+                }
+                case tPoseidon.Core.Data.ProfileOp.TakeCard:
+                {
+                    if (itemStore.FindByUid(profileRequest.Uid) is not { SlotKind: SlotKind.Inventory } card || card.CharacterId != profiled.CharacterId || (profileRequest.Id != 0 && card.ItemIndex != profileRequest.Id)) return (uint)tPoseidon.Core.Data.ProfileError.NoItem;
+                    if (profileRequest.Count == 0 || profileRequest.Count > card.Stack) return (uint)tPoseidon.Core.Data.ProfileError.BadLevel;
+                    BagOperation cardOperation;
+                    if (profileRequest.Count == card.Stack)
+                    {
+                        if (!itemStore.Delete(card.ItemUid)) return (uint)tPoseidon.Core.Data.ProfileError.StoreFailed;
+                        cardOperation = tPoseidon.Core.Net.World.ItemDropOperations.Whole(card);
+                    }
+                    else
+                    {
+                        cardOperation = tPoseidon.Core.Net.World.ItemDropOperations.Part(card, itemStore.AdjustStack(card.ItemUid, -profileRequest.Count));
+                    }
+                    await ctx.SendFrameAsync(Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(cardOperation), (byte)Random.Shared.Next(1, 256), profileCt).ConfigureAwait(false);
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [gm] profile: took {profileRequest.Count} of card {card.ItemIndex} (0x{card.ItemUid:X})");
+                    return ok;
+                }
+                case tPoseidon.Core.Data.ProfileOp.GuardianLevel:
+                case tPoseidon.Core.Data.ProfileOp.GuardianPoints:
+                case tPoseidon.Core.Data.ProfileOp.GuardianRune:
+                case tPoseidon.Core.Data.ProfileOp.GuardianSkill:
+                {
+                    var shown = await soulSeeds.RefreshedAsync(profileSt, profileCt).ConfigureAwait(false);
+                    return shown == ok ? ok : shown == GameMasterFrames.AckGuardianBusy ? (uint)tPoseidon.Core.Data.ProfileError.Busy : (uint)tPoseidon.Core.Data.ProfileError.NotHere;
+                }
+                case tPoseidon.Core.Data.ProfileOp.LowerLevel:
+                {
+                    if (statManager is null) return (uint)tPoseidon.Core.Data.ProfileError.NotHere;
+                    var statPoints = StatusValueChart.PointsOf(profiled);
+                    var lowered = tPoseidon.Core.Game.Progression.LevelLowering.Level(statManager.Level, statPoints, profiled.AttrPoints, tPoseidon.Core.Game.Progression.LevelLowering.WeightsOf(profiled), profileRequest.Value);
+                    if (lowered is null) return (uint)tPoseidon.Core.Data.ProfileError.NotLower;
+                    statManager.RestartAtLevel(lowered.Level);
+                    FlushStatsToDb("gm-lower-level", lowered.StatPoints, lowered.BonusPoints);
+                    currentChar = accountStore.GetCharacterById(profiled.CharacterId) ?? profiled;
+                    profileSt.Character = currentChar;
+                    _ = systemLink.LevelChangedAsync(profiled.CharacterId, lowered.Level, CancellationToken.None);
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [progress] GM lowered the level to {lowered.Level}, bonus points {lowered.BonusPoints}");
+                    return ok;
+                }
+                case tPoseidon.Core.Data.ProfileOp.LowerTmLevel:
+                {
+                    if (statManager is null) return (uint)tPoseidon.Core.Data.ProfileError.NotHere;
+                    var lowered = tPoseidon.Core.Game.Progression.LevelLowering.TmLevel(statManager.TmLevel, statManager.TmPoint, profileRequest.Value);
+                    if (lowered is null) return (uint)tPoseidon.Core.Data.ProfileError.NotLower;
+                    statManager.RestartAtTmLevel(lowered.Value.TmLevel, lowered.Value.TmPoint);
+                    FlushStatsToDb("gm-lower-tm-level");
+                    currentChar = accountStore.GetCharacterById(profiled.CharacterId) ?? profiled;
+                    profileSt.Character = currentChar;
+                    Console.WriteLine($"{LogTag} {ctx.Remote} [progress] GM lowered the TM level to {lowered.Value.TmLevel}, TM points {lowered.Value.TmPoint}");
+                    return ok;
+                }
+                default:
+                    return (uint)tPoseidon.Core.Data.ProfileError.BadArguments;
+            }
+        }
+
         async Task<bool> RemoveQuestSkillAsync(int skillId, CancellationToken removeCt)
         {
             if (currentChar is not { } holder || !liveSessions.TryGetValue(ctx, out var removeSt)) return false;
@@ -4341,8 +4446,18 @@ Func<TridentSessionContext, CancellationToken, Task> sessionHandler = (ctx, sess
             state.ReleaseWornSlot = ReleaseWornSlotAsync;
             state.SetLevel = SetLevelAsync;
             state.SetTmLevel = GiveTmLevelAsync;
+            state.AdjustGalders = async (galderDelta, galderCt) =>
+            {
+                if (statManager is null) return null;
+                statManager.GrantMoney(galderDelta, StatChangeSource.GM);
+                byte galderRk;
+                lock (moveRng) galderRk = (byte)moveRng.Next(1, 256);
+                await ctx.SendFrameAsync(Opcode.S2C_MONEY, GroundItemFrames.Money(statManager.Money), randKey: galderRk, galderCt).ConfigureAwait(false);
+                return statManager.Money;
+            };
             state.GiveGuardian = (giftUid, giftFirst, giftCt) => soulSeeds.GiftedAsync(state, giftUid, giftFirst, giftCt);
             state.RemoveGuardian = (strippedUid, strippedNoneLeft, strippedCt) => soulSeeds.RemovedAsync(state, strippedUid, strippedNoneLeft, strippedCt);
+            state.ProfileChange = ProfileChangeAsync;
             state.GainHitExp = gain => GainExp(gain, fromSwing: true, gmRate: true);
             state.GainExpTotal = gain => GainExp(gain, fromSwing: false, gmRate: true);
             state.GainRewardExp = gain => GainExp(gain, fromSwing: false, gmRate: false);
@@ -8902,6 +9017,48 @@ async Task<uint> PresentGameMasterItemAsync(InGameSessionState receiver, uint it
     if (timedGrant is not null) await AnnounceTimedGrantsAsync(receiver, tPoseidon.Core.Game.Items.TimedItemPeriods.Registered([timedGrant])).ConfigureAwait(false);
     Console.WriteLine($"{LogTag} [gm] present item {itemId} x{count} for 0x{character.CharacterId:X}: bag item 0x{itemUid:X} now holds {bagCount} (change {change})");
     return tPoseidon.Core.Net.Social.GameMasterFrames.AckOk;
+}
+
+async Task<uint> InspectGameMasterAsync(InGameSessionState receiver, tPoseidon.Core.Data.InspectRequest request)
+{
+    if (receiver.Character is not { } character) return (uint)tPoseidon.Core.Data.InspectError.NotHere;
+    if (request.Place != tPoseidon.Core.Data.InspectPlace.Bag) return (uint)tPoseidon.Core.Data.InspectError.NotHere;
+    switch (request.Op)
+    {
+        case tPoseidon.Core.Data.InspectOp.RemoveItem:
+        {
+            if (itemStore.FindByUid(request.ItemUid) is not { SlotKind: SlotKind.Inventory } held || held.CharacterId != character.CharacterId) return (uint)tPoseidon.Core.Data.InspectError.NoItem;
+            if (request.Count == 0 || request.Count > held.Stack) return (uint)tPoseidon.Core.Data.InspectError.BadCount;
+            BagOperation operation;
+            if (request.Count == held.Stack)
+            {
+                if (!itemStore.Delete(held.ItemUid)) return (uint)tPoseidon.Core.Data.InspectError.StoreFailed;
+                operation = tPoseidon.Core.Net.World.ItemDropOperations.Whole(held);
+            }
+            else
+            {
+                operation = tPoseidon.Core.Net.World.ItemDropOperations.Part(held, itemStore.AdjustStack(held.ItemUid, -request.Count));
+            }
+            await receiver.SendFrameAsync(Opcode.S2C_ITEM_OPERATION, QuestResultFrames.ItemOperation(operation), (byte)Random.Shared.Next(1, 256), default).ConfigureAwait(false);
+            Console.WriteLine($"{LogTag} [gm] inspect: took {request.Count} of item {held.ItemIndex} (0x{held.ItemUid:X}) from the bag of 0x{character.CharacterId:X}");
+            return tPoseidon.Core.Net.Social.GameMasterFrames.AckOk;
+        }
+        case tPoseidon.Core.Data.InspectOp.GiveItem:
+        {
+            var given = await PresentGameMasterItemAsync(receiver, (uint)request.ItemIndex, request.Count, tPoseidon.Core.Net.Social.PresentDelivery.Bag).ConfigureAwait(false);
+            if (given == tPoseidon.Core.Net.Social.GameMasterFrames.AckOk) return given;
+            return given == tPoseidon.Core.Net.Social.GameMasterFrames.AckPresentUnknownItem
+                ? (uint)tPoseidon.Core.Data.InspectError.NoItem
+                : given == tPoseidon.Core.Net.Social.GameMasterFrames.AckPresentNoRoom ? (uint)tPoseidon.Core.Data.InspectError.NoRoom : (uint)tPoseidon.Core.Data.InspectError.StoreFailed;
+        }
+        case tPoseidon.Core.Data.InspectOp.Galders:
+        {
+            if (receiver.AdjustGalders is not { } adjust) return (uint)tPoseidon.Core.Data.InspectError.NotHere;
+            return await adjust(request.Amount, default).ConfigureAwait(false) is null ? (uint)tPoseidon.Core.Data.InspectError.NotHere : tPoseidon.Core.Net.Social.GameMasterFrames.AckOk;
+        }
+        default:
+            return (uint)tPoseidon.Core.Data.InspectError.BadArguments;
+    }
 }
 
 uint PresentToCashBox(Character character, ItemParamEntry definition, ushort count, ushort hours)
@@ -24428,8 +24585,10 @@ internal sealed class InGameSessionState
     public Func<byte, CancellationToken, Task<bool>>? ReleaseWornSlot { get; set; }
     public Func<ushort, CancellationToken, Task<uint>>? SetLevel { get; set; }
     public Func<ushort, CancellationToken, Task<uint>>? SetTmLevel { get; set; }
+    public Func<long, CancellationToken, Task<long?>>? AdjustGalders { get; set; }
     public Func<ulong, bool, CancellationToken, Task<uint>>? GiveGuardian { get; set; }
     public Func<ulong, bool, CancellationToken, Task<uint>>? RemoveGuardian { get; set; }
+    public Func<tPoseidon.Core.Data.ProfileRequest, CancellationToken, Task<uint>>? ProfileChange { get; set; }
     public InstantChatSign? InstantChatSign { get; set; }
     public ushort? InstantChatState { get; set; }
     public bool IsProtected(DateTimeOffset now) => GameMasterImmortal || now < ProtectedUntil;

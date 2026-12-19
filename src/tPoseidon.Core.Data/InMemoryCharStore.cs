@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 
 namespace tPoseidon.Core.Data;
 
-public sealed class InMemoryCharStore : ICharStore
+public sealed class InMemoryCharStore : ICharStore, ICharacterMoneyStore
 {
     private readonly ConcurrentDictionary<ulong, Character> _byId = new();
     private readonly object _nameGate = new();
@@ -83,6 +83,28 @@ public sealed class InMemoryCharStore : ICharStore
     }
 
     public bool RecordCharacterLoad(ulong characterId) => _byId.ContainsKey(characterId);
+
+    public long? AdjustMoney(ulong characterId, long delta, long limit)
+    {
+        while (_byId.TryGetValue(characterId, out var existing))
+        {
+            var total = Math.Clamp(existing.Money + delta, 0, Math.Max(existing.Money, limit));
+            var snapshot = new CharacterStatsSnapshot
+            {
+                CurrentHp = existing.CurrentHp,
+                CurrentMp = existing.CurrentMp,
+                Level = existing.Level,
+                Exp = existing.Exp,
+                Money = total,
+                TmExp = existing.TmExp,
+                TmLevel = existing.TmLevel,
+                TmPoint = existing.TmPoint,
+            };
+            if (_byId.TryUpdate(characterId, CloneWith(existing, stats: snapshot), existing)) return total;
+        }
+
+        return null;
+    }
 
     public IReadOnlyCollection<string> ForbiddenNames { get; set; } = Array.Empty<string>();
 

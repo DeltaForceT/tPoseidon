@@ -29,9 +29,13 @@ public sealed class GmServices
 
     public IMyCampGifts? Camp { get; init; }
 
+    public IInspectProfileBook? Profiles { get; init; }
+
     public IMembershipStore? Membership { get; init; }
 
     public IPlayerAccountBook? Players { get; init; }
+
+    public IInspectBook? Inspect { get; init; }
 
     public required Func<GameCatalog> Catalog { get; init; }
 
@@ -65,9 +69,11 @@ public sealed class GmServices
             Endpoint = GmToolEndpoint.For(settings, paths),
             Accounts = new DatabaseGmAccountBook(settings.Database),
             Penalties = new DatabasePenaltyBook(settings.Database),
-            Camp = new DatabaseGmCampGifts(settings.Database),
+            Camp = new DatabaseGmCampGifts(settings.Database, line => GmAuditLog.Append(paths, line)),
+            Profiles = new DatabaseInspectProfileBook(settings.Database),
             Membership = new DatabaseMembershipBook(settings.Database),
             Players = new DatabasePlayerAccountBook(settings.Database),
+            Inspect = new DatabaseInspectBook(settings.Database, settings.ShopCash, settings.ShopStartingCash, line => GmAuditLog.Append(paths, line)),
             Catalog = () => GameCatalog.For(settings),
             CatalogStamp = () => CatalogHub.Stamp(ServerClientData.LibConfigOrClient(settings), paths.ServerData),
             Art = ClientArt.For(settings.ClientFolder),
@@ -113,6 +119,62 @@ public sealed class GmModel : IDisposable
     public event Action<string>? CharacterChosen;
 
     public event Action<string>? AccountChosen;
+
+    public event Action? InspectedChanged;
+
+    public InspectedPlayer? Inspected { get; private set; }
+
+    public async Task<InspectedPlayer?> InspectAsync(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (_services.Inspect is not { } book)
+        {
+            await Fail(Loc.T(Str.InspTitle), Link.Message).ConfigureAwait(true);
+            return null;
+        }
+
+        try
+        {
+            Inspected = name.Trim().Length == 0 ? null : await Task.Run(() => book.Open(name)).ConfigureAwait(true);
+        }
+        catch (HostingException ex)
+        {
+            Inspected = null;
+            await Fail(Loc.T(Str.InspTitle), ex.Message).ConfigureAwait(true);
+        }
+
+        InspectedChanged?.Invoke();
+        return Inspected;
+    }
+
+    public Task<InspectedPlayer?> ReloadInspectedAsync() => InspectAsync(Inspected?.Name ?? string.Empty);
+
+    public async Task<IReadOnlyList<Item>> ItemsAsync(InspectedPlayer player, InspectPlace place)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (_services.Inspect is not { } book)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await Task.Run(() => book.Items(player, place)).ConfigureAwait(true);
+        }
+        catch (HostingException ex)
+        {
+            await Fail(Loc.T(Str.InspTitle), ex.Message).ConfigureAwait(true);
+            return [];
+        }
+    }
+
+    public Task<GmOutcome?> InspectBookAsync(string title, Func<IInspectBook, GmOutcome> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return _services.Inspect is { } book
+            ? RunAsync(title, () => Task.Run(() => (GmOutcome?)action(book)))
+            : Fail(title, Link.Message);
+    }
 
     public GmLinkState Link { get; private set; }
 
@@ -317,6 +379,46 @@ public sealed class GmModel : IDisposable
         {
             await Fail(Loc.T(Str.GmBlocksPagePenaltyKinds), ex.Message).ConfigureAwait(true);
             return [];
+        }
+    }
+
+    public async Task<T?> CampReadAsync<T>(string title, Func<IMyCampGifts, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        if (_services.Camp is not { } gifts)
+        {
+            await Fail(title, Link.Message).ConfigureAwait(true);
+            return default;
+        }
+
+        try
+        {
+            return await Task.Run(() => read(gifts)).ConfigureAwait(true);
+        }
+        catch (HostingException ex)
+        {
+            await Fail(title, ex.Message).ConfigureAwait(true);
+            return default;
+        }
+    }
+
+    public async Task<T?> ProfileAsync<T>(string title, Func<IInspectProfileBook, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        if (_services.Profiles is not { } book)
+        {
+            await Fail(title, Link.Message).ConfigureAwait(true);
+            return default;
+        }
+
+        try
+        {
+            return await Task.Run(() => read(book)).ConfigureAwait(true);
+        }
+        catch (HostingException ex)
+        {
+            await Fail(title, ex.Message).ConfigureAwait(true);
+            return default;
         }
     }
 

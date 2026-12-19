@@ -609,4 +609,13 @@ public enum HostStr
     HostClientIntegrityAllOriginal,
     HostClientIntegrityNotUnmodified,
     HostClientIntegrityAdvice,
+    HostGmInspectNotAnAmount,
+    HostGmInspectNoBalance,
+    HostGmInspectCashNow,
+    HostGmInspectNotACouponCount,
+    HostGmInspectCouponsNow,
+    HostGmInspectTimeCapsule,
+    HostGmInspectSlot,
+    HostGmCampHasNoMyCampItem,
+    HostGmCampTookMyCampItem,
 }

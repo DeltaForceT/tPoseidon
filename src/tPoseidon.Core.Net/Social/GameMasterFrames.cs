@@ -1,4 +1,5 @@
 using System.Text;
+using tPoseidon.Core.Data;
 
 namespace tPoseidon.Core.Net.Social;
 
@@ -95,6 +96,9 @@ public static class GameMasterFrames
     public const ushort RemoveGuardian = 0x1542;
     public const ushort RemoveGuardianOk = 0x1543;
     public const ushort RemoveGuardianFail = 0x1544;
+    public const ushort Inspect = 0x1545;
+    public const ushort InspectOk = 0x1546;
+    public const ushort InspectFail = 0x1547;
     public const byte NoticeRefusedEmpty = 1;
     public const byte NoticeRefusedTooLong = 2;
     public const byte NoticeRefusedNotSaved = 3;
@@ -198,6 +202,7 @@ public static class GameMasterFrames
     public const ushort ReportSetTmLevel = 0x6E;
     public const ushort ReportGiveGuardian = 0x6F;
     public const ushort ReportRemoveGuardian = 0x70;
+    public const ushort ReportInspect = 0x71;
     public const int NpcOnOffAckLength = 15;
     public const uint AckOk = 0;
     public const byte TeleportToChrRelay = 0;
@@ -270,6 +275,7 @@ public static class GameMasterFrames
     public const ushort OrderSetTmLevel = 0x76;
     public const ushort OrderGiveGuardian = 0x77;
     public const ushort OrderRemoveGuardian = 0x78;
+    public const ushort OrderInspect = 0x79;
 
     public const int MemoLength = 35;
     public const ushort FirstIndex = 1;
@@ -332,10 +338,12 @@ public static class GameMasterFrames
         OrderInvisible,
         OrderSetFlight,
         OrderLearnSkill,
+        GameMasterProfileFrames.OrderProfile,
         OrderSetLevel,
         OrderSetTmLevel,
         OrderGiveGuardian,
         OrderRemoveGuardian,
+        OrderInspect,
         OrderColorChat,
     };
 
@@ -360,10 +368,12 @@ public static class GameMasterFrames
         OrderNpcRefresh => ReportNpcRefresh,
         OrderSetFlight => ReportSetFlight,
         OrderLearnSkill => ReportLearnSkill,
+        GameMasterProfileFrames.OrderProfile => GameMasterProfileFrames.ReportProfile,
         OrderSetLevel => ReportSetLevel,
         OrderSetTmLevel => ReportSetTmLevel,
         OrderGiveGuardian => ReportGiveGuardian,
         OrderRemoveGuardian => ReportRemoveGuardian,
+        OrderInspect => ReportInspect,
         _ => null,
     };
 
@@ -1077,6 +1087,69 @@ public static class GameMasterFrames
         slot = r.ReadByte();
         shown = r.ReadByte();
         return true;
+    }
+
+    public const int InspectOrderLength = sizeof(ulong) + sizeof(byte) + sizeof(byte) + sizeof(ulong) + sizeof(int) + sizeof(ushort) + sizeof(long);
+
+    public static byte[] InspectOrder(ulong characterId, InspectRequest request)
+    {
+        var w = new PacketWriter(InspectOrderLength);
+        w.WriteUInt64(characterId);
+        w.WriteByte((byte)request.Op);
+        w.WriteByte((byte)request.Place);
+        w.WriteUInt64(request.ItemUid);
+        w.WriteInt32(request.ItemIndex);
+        w.WriteUInt16(request.Count);
+        w.WriteInt64(request.Amount);
+        return w.ToArray();
+    }
+
+    public static bool TryReadInspectOrder(ReadOnlySpan<byte> data, out ulong characterId, out InspectRequest request)
+    {
+        characterId = 0;
+        request = default;
+        if (data.Length < InspectOrderLength) return false;
+        var r = new PacketReader(data);
+        characterId = r.ReadUInt64();
+        var op = r.ReadByte();
+        var place = r.ReadByte();
+        if (!Enum.IsDefined((InspectOp)op) || !Enum.IsDefined((InspectPlace)place)) return false;
+        var uid = r.ReadUInt64();
+        var index = r.ReadInt32();
+        var count = r.ReadUInt16();
+        request = new InspectRequest((InspectOp)op, (InspectPlace)place, uid, index, 0, false, count, r.ReadInt64());
+        return true;
+    }
+
+    public const long InspectValueUnknown = -1;
+    public const int InspectDoneLength = sizeof(byte) + sizeof(byte) + sizeof(byte) + sizeof(long) + sizeof(ushort);
+
+    public static byte[] InspectDone(InspectOp op, InspectPlace place, bool shown, long value, ushort count)
+    {
+        var w = new PacketWriter(InspectDoneLength);
+        w.WriteByte((byte)op);
+        w.WriteByte((byte)place);
+        w.WriteByte(shown ? (byte)1 : (byte)0);
+        w.WriteInt64(value);
+        w.WriteUInt16(count);
+        return w.ToArray();
+    }
+
+    public static bool TryReadInspectDone(ReadOnlySpan<byte> data, out InspectOp op, out InspectPlace place, out bool shown, out long value, out ushort count)
+    {
+        op = default;
+        place = default;
+        shown = false;
+        value = 0;
+        count = 0;
+        if (data.Length < InspectDoneLength) return false;
+        var r = new PacketReader(data);
+        op = (InspectOp)r.ReadByte();
+        place = (InspectPlace)r.ReadByte();
+        shown = r.ReadByte() != 0;
+        value = r.ReadInt64();
+        count = r.ReadUInt16();
+        return Enum.IsDefined(op) && Enum.IsDefined(place);
     }
 
     public const string OxTimerQuestion = "5";

@@ -602,5 +602,14 @@
   "HostClientIntegrityMissing": "{0} não foi encontrado na pasta do cliente.",
   "HostClientIntegrityAllOriginal": "A pasta do cliente contém o cliente KR 2014 sem modificações.",
   "HostClientIntegrityNotUnmodified": "A pasta do cliente {0} não é um cliente KR 2014 sem modificações: {1}.",
-  "HostClientIntegrityAdvice": "O tPoseidon precisa de um cliente KR 2014 sem modificações (versão 2014.01.28). Use uma cópia nova do cliente original, não uma que outra ferramenta tenha traduzido, corrigido ou editado."
+  "HostClientIntegrityAdvice": "O tPoseidon precisa de um cliente KR 2014 sem modificações (versão 2014.01.28). Use uma cópia nova do cliente original, não uma que outra ferramenta tenha traduzido, corrigido ou editado.",
+  "HostGmInspectNotAnAmount": "A quantidade não pode ser 0 e deve ser no máximo {0}.",
+  "HostGmInspectNoBalance": "A loja de itens deste servidor não guarda saldo, então não há Cash do My Shop para alterar.",
+  "HostGmInspectCashNow": "{0}: o Cash do My Shop agora é {1}",
+  "HostGmInspectNotACouponCount": "A quantidade de cupons deve ser de 1 a {0}.",
+  "HostGmInspectCouponsNow": "{0}: agora há {2} cupons de {1} não usados",
+  "HostGmInspectTimeCapsule": "cápsula do tempo",
+  "HostGmInspectSlot": "slot",
+  "HostGmCampHasNoMyCampItem": "{0} não tem o item {1} do My Camp.",
+  "HostGmCampTookMyCampItem": "Retirei {1} do item {2} do My Camp de {0}."
 }

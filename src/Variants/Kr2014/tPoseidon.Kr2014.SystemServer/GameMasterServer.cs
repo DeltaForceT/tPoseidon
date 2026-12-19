@@ -128,6 +128,10 @@ public sealed class GameMasterServer
             gm.Tool && GameMasterFrames.TryReadLearnSkillRequest(p, _text, out var learner, out var learnedSkill, out var learnedLevel)
                 ? GameMasterService.LearnSkill(gm.CharacterId, learner, learnedSkill, learnedLevel, Online)
                 : null);
+        Command(dispatcher, ctx, GameMasterProfileFrames.Profile, (gm, p) =>
+            gm.Tool && GameMasterFrames.TryReadGuardianArguments(p, _text, out var profileArguments)
+                ? _gameMasters.Profile(gm.CharacterId, profileArguments, Online)
+                : null);
         Command(dispatcher, ctx, GameMasterFrames.SetLevel, (gm, p) =>
             gm.Tool && GameMasterFrames.TryReadSetLevelRequest(p, _text, out var levelled, out var targetLevel)
                 ? GameMasterService.SetLevel(gm.CharacterId, levelled, targetLevel, Online)
@@ -143,6 +147,10 @@ public sealed class GameMasterServer
         Command(dispatcher, ctx, GameMasterFrames.RemoveGuardian, (gm, p) =>
             gm.Tool && GameMasterFrames.TryReadGuardianArguments(p, _text, out var removeArguments)
                 ? _gameMasters.RemoveGuardian(gm.CharacterId, removeArguments, Online)
+                : null);
+        Command(dispatcher, ctx, GameMasterFrames.Inspect, (gm, p) =>
+            gm.Tool && GameMasterFrames.TryReadGuardianArguments(p, _text, out var inspectArguments)
+                ? _gameMasters.Inspect(gm.CharacterId, inspectArguments, Online)
                 : null);
         Command(dispatcher, ctx, GameMasterFrames.Fly, (gm, p) =>
             gm.Tool && GameMasterFrames.TryReadToggle(p, out var flying) ? _gameMasters.Fly(gm.CharacterId, flying, IsOnline(gm.CharacterId)) : null);
@@ -396,6 +404,10 @@ public sealed class GameMasterServer
                 GameMasterService.GiveGuardianAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), giveResult),
             GameMasterFrames.ReportRemoveGuardian when GameMasterFrames.TryReadAckResult(report.Data, out var removeResult) =>
                 GameMasterService.RemoveGuardianAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), removeResult),
+            GameMasterFrames.ReportInspect when GameMasterFrames.TryReadAckResult(report.Data, out var inspectResult) =>
+                GameMasterService.InspectAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), inspectResult),
+            GameMasterProfileFrames.ReportProfile when GameMasterFrames.TryReadAckResult(report.Data, out var profileResult) =>
+                GameMasterService.ProfileAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), profileResult),
             GameMasterFrames.ReportPresentItem when GameMasterFrames.TryReadAckResult(report.Data, out var presentResult) =>
                 _gameMasters.PresentAnswer(request.GameMaster, request.OrderData ?? Array.Empty<byte>(), presentResult),
             _ => GameMasterService.Acknowledged(request.GameMaster, report.OrderType, report.Data),

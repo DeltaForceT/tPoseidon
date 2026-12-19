@@ -297,6 +297,29 @@ async Task MasterFrameAsync(InterServerFrame frame, CancellationToken ct)
         }, ct).ConfigureAwait(false);
     }
 }
+tPoseidon.Core.Net.Social.PlayerProfileDesk? playerProfileDesk = null;
+if (libConfigData is not null)
+{
+    var profileSoul = libConfigData.GuardianSoul;
+    var profileCatalog = new tPoseidon.Core.Game.Guardian.GuardianGiftCatalog(
+        profileSoul.GuardianTables,
+        profileSoul.SoulSeedTables.GuardianNames,
+        profileSoul.RareTitles,
+        libConfigData.Skills.SkillCards,
+        libConfigData.Skills.RuneSkills.GroupBy(rune => rune.Id).ToDictionary(group => group.Key, group => group.First().Name));
+    var profileMaster = new tPoseidon.Core.InterServer.MasterPlayerProfile(() => masterClient, ServerIdentity.System1.ServerIndex, Log);
+    var profileCharacters = new tPoseidon.Core.Data.Postgres.PostgresCharacterDirectory(postgres.DataSource);
+    var profileBag = new tPoseidon.Core.Data.Postgres.PostgresItemStore(postgres.DataSource);
+    var profileItems = new tPoseidon.Core.DataCatalog.CatalogItemParamLookup(libConfigData.Items);
+    var profileSkills = libConfigData.Skills.SkillParam2.GroupBy(skill => skill.Id).ToDictionary(group => group.Key, group => Math.Min(group.First().MaxSkillLevel, tPoseidon.Core.Data.ProfileRules.SkillHighestLevel));
+    playerProfileDesk = new tPoseidon.Core.Net.Social.PlayerProfileDesk(
+        profileCharacters.FindCharacterId,
+        (characterId, profileRequest) => profileMaster.RunAsync(characterId, profileRequest, CancellationToken.None).GetAwaiter().GetResult(),
+        itemId => profileItems.GetById(itemId) is { } profiled ? new tPoseidon.Core.Net.Social.ProfileItemInfo(profiled.ObjectClass, profiled.Type) : null,
+        skillId => profileSkills.TryGetValue(skillId, out var highest) ? highest : null,
+        characterId => profileBag.GetForCharacterBySlotKind(characterId, tPoseidon.Core.Data.SlotKind.Inventory).Select(held => new tPoseidon.Core.Net.Social.ProfileBagItem(held.ItemUid, held.ItemIndex)).ToList(),
+        profileCatalog);
+}
 tPoseidon.Core.Net.Social.GuardianGiftDesk? guardianGiftDesk = null;
 if (libConfigData is not null)
 {
@@ -316,11 +339,20 @@ if (libConfigData is not null)
         (characterId, slotNum) => giftGuardians.RemoveAsync(characterId, slotNum, tPoseidon.Core.Game.SoulSeed.SoulSeedRules.SummonGuardianSkill, CancellationToken.None).GetAwaiter().GetResult(),
         tPoseidon.Core.Game.SoulSeed.SoulSeedRules.SummonGuardianSkill);
 }
+var inspectItems = libConfigData is null ? null : new tPoseidon.Core.DataCatalog.CatalogItemParamLookup(libConfigData.Items);
+var inspectMaster = new tPoseidon.Core.InterServer.MasterPlayerInspect(() => masterClient, ServerIdentity.System1.ServerIndex, Log);
+var inspectCharacters = new tPoseidon.Core.Data.Postgres.PostgresCharacterDirectory(postgres.DataSource);
+var playerInspectDesk = new tPoseidon.Core.Net.Social.PlayerInspectDesk(
+    inspectCharacters.FindCharacterId,
+    (characterId, inspectRequest) => inspectMaster.RunAsync(characterId, inspectRequest, CancellationToken.None).GetAwaiter().GetResult(),
+    itemId => inspectItems?.GetById(itemId) is { } inspected ? new tPoseidon.Core.Net.Social.InspectItemInfo(inspected.ObjectClass, inspected.IsStackable) : null);
 var gameMasterService = new GameMasterService(postgres.GmAuthority, tPoseidon.Core.Common.ClientText.Encoding)
     {
         GuardianGifts = guardianGiftDesk,
+        Inspections = playerInspectDesk,
         Friends = new tPoseidon.Core.Data.Postgres.PostgresFriendStore(postgres.DataSource),
         Guilds = new tPoseidon.Core.Data.Postgres.PostgresGuildStore(postgres.DataSource),
+        Profiles = playerProfileDesk,
         MegaphoneNotices = new tPoseidon.Core.Data.Postgres.PostgresMegaphoneQueueStore(postgres.DataSource),
         GuildRules = new tPoseidon.Core.Data.Postgres.PostgresGuildRulesStore(postgres.DataSource),
         BlockRecords = new MasterRoutedGmBlockStore(

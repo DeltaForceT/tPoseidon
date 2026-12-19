@@ -53,6 +53,27 @@ public static class StatGrowth
         return total == WeightTotal ? own : WeightsOfType(type);
     }
 
+    public static void Lower(short[] statPoints, IReadOnlyList<short> weights, int levels)
+    {
+        ArgumentNullException.ThrowIfNull(statPoints);
+        ArgumentNullException.ThrowIfNull(weights);
+        if (statPoints.Length != GroupCount * StatsPerGroup)
+        {
+            throw new ArgumentException(
+                $"A character has {GroupCount * StatsPerGroup} stats, got {statPoints.Length}.", nameof(statPoints));
+        }
+        var scaledLevels = levels * GrowthScale;
+        for (var group = 0; group < GroupCount; group++)
+        {
+            var step = Math.Clamp(weights[group] * scaledLevels / GrowthScale, short.MinValue, short.MaxValue);
+            for (var stat = 0; stat < StatsPerGroup; stat++)
+            {
+                var at = group * StatsPerGroup + stat;
+                statPoints[at] = (short)Math.Clamp(statPoints[at] - step, 0, short.MaxValue);
+            }
+        }
+    }
+
     public static void Raise(short[] statPoints, IReadOnlyList<short> weights, int levels)
     {
         ArgumentNullException.ThrowIfNull(statPoints);

@@ -283,4 +283,12 @@ public enum InterServerOpcode : ushort
     TpCashAdjust = 0xF0E0,
     TpCashAdjustAckOk = 0xF0E1,
     TpCashAdjustAckCancel = 0xF0E2,
+
+    TpInspect = 0xF0F0,
+    TpInspectAckOk = 0xF0F1,
+    TpInspectAckCancel = 0xF0F2,
+
+    TpProfile = 0xF100,
+    TpProfileAckOk = 0xF101,
+    TpProfileAckCancel = 0xF102,
 }

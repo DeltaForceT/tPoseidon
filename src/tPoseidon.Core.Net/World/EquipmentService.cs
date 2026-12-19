@@ -198,6 +198,46 @@ public sealed class EquipmentService
         return true;
     }
 
+    public async Task<bool> EquipByGameMasterAsync(ulong uid, byte slot, CancellationToken ct)
+    {
+        if (_player.Character() is not { } character) return false;
+        var item = _items.FindByUid(uid);
+        if (item is null
+            || item.CharacterId != character.CharacterId
+            || item.SlotKind != SlotKind.Inventory
+            || _catalog.GetById(item.ItemIndex) is not { } definition)
+        {
+            return false;
+        }
+
+        var worn = EquipmentRules.WornBy(_items, _catalog, character.CharacterId);
+        if (EquipmentRules.ReleasesBeforeEquip(definition, slot, worn) is not { } releases) return false;
+        var moved = new List<WornItem>(releases.Count);
+        foreach (var release in releases)
+        {
+            if (!MoveToBag(character.CharacterId, release.Item.ItemUid))
+            {
+                Restore(moved);
+                return false;
+            }
+            moved.Add(release);
+        }
+        if (!_items.MoveToSlot(uid, SlotKind.Equipment, slot))
+        {
+            Restore(moved);
+            return false;
+        }
+
+        foreach (var release in moved) await SendReleasedAsync(release, ct).ConfigureAwait(false);
+        await BoostWornAsync(definition, ct).ConfigureAwait(false);
+        await SendAsync(Opcode.S2C_EQUIP_ITEM_ACK, EquipmentFrames.ItemInSlot(BagItemIds.OnWire(uid), slot), ct).ConfigureAwait(false);
+        await _player.SendToMap(_player.MapId(), Opcode.S2C_LOOK_ITEM_ADDED,
+            EquipmentFrames.LookAdded(_player.EntityId(), (uint)item.ItemIndex, (uint)item.ItemIndex)).ConfigureAwait(false);
+        await _player.EquipmentChanged().ConfigureAwait(false);
+        Console.WriteLine($"{_logTag} {_remote()}   game master put item {item.ItemIndex} (0x{uid:X}) on in slot {slot}");
+        return true;
+    }
+
     public async Task<bool> ReleasePetTemporarilyAsync(CancellationToken ct)
     {
         if (_player.Character() is not { } character) return true;

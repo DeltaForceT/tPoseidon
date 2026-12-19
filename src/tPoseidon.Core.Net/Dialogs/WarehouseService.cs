@@ -30,7 +30,7 @@ public sealed class WarehouseService
     public const int MaxSlots = 800;
     public const int NotStorableOption = 0x10000;
 
-    private static readonly byte[] TabIds = { 2, 21, 22, 23, 24, 25, 26, 27, 28, 29 };
+    private static readonly byte[] TabIds = InspectPlaces.WarehouseKinds;
 
     private readonly TridentSessionContext _ctx;
     private readonly IItemStore _items;

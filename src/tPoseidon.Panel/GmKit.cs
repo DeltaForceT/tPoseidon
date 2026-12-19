@@ -291,6 +291,16 @@ public sealed class GmKit
         }, primary);
     }
 
+    public Button InspectBook(string label, Func<GmChecks, IReadOnlyList<string>> build, Func<IReadOnlyList<string>, Func<IInspectBook, GmOutcome>> action, Func<IReadOnlyList<string>, GmConfirm?>? confirm = null, Action<GmOutcome>? done = null, bool primary = false) =>
+        Act(label, build, confirm, async arguments =>
+        {
+            var outcome = await Model.InspectBookAsync($"{label} · {string.Join(" ", arguments.Select(Quote))}".TrimEnd(), action(arguments)).ConfigureAwait(true);
+            if (outcome is not null)
+            {
+                done?.Invoke(outcome);
+            }
+        }, primary);
+
     private Button Act(string label, Func<GmChecks, IReadOnlyList<string>> build, Func<IReadOnlyList<string>, GmConfirm?>? confirm, Func<IReadOnlyList<string>, Task> run, bool primary)
     {
         var button = Plain(label, primary);
@@ -337,12 +347,26 @@ public sealed class GmPicker : StackPanel
 
     private readonly GmModel _model;
     private readonly Func<GameCatalog, string, IEnumerable<GmPick>> _query;
+    private bool _detailsAssigned;
     private readonly ListBox _list = new() { Height = 150, Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), FontSize = Tokens.FontSizeBody };
     private readonly TextBlock _count = new() { FontSize = Tokens.FontSizeCaption, Foreground = Tokens.TextMuted, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly GmPictureSlot? _preview;
     private readonly Border _details = new() { Width = DetailsWidth, Margin = new Thickness(8, 0, 0, 0), Background = Tokens.Surface0, BorderBrush = Tokens.BorderSubtle, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), IsVisible = false };
     private GameCatalog? _catalog;
+
+    public double ResultsHeight
+    {
+        get => _list.Height;
+        set
+        {
+            _list.Height = value;
+            if (_detailsAssigned)
+            {
+                _details.Height = value;
+            }
+        }
+    }
 
     public GmPicker(GmModel model, string placeholder, string idLabel, Func<GameCatalog, string, IEnumerable<GmPick>> query, bool pictures, params Control[] filters)
     {
@@ -384,6 +408,7 @@ public sealed class GmPicker : StackPanel
             Grid.SetColumn(frame, 1);
             body.Children.Add(frame);
             _details.Height = _list.Height;
+            _detailsAssigned = true;
             Grid.SetColumn(_details, 2);
             body.Children.Add(_details);
             Children.Add(body);

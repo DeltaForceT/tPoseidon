@@ -117,7 +117,7 @@ public static class GmPickers
     public static GmArt? CampIcon(MyCampItemEntry item) =>
         item.IconFile.Length == 0 || item.IconBundle < 0 ? null : GmArt.Icon(item.IconFile, item.IconBundle);
 
-    private static GmArt? SkillIcon(CatalogSkill skill) =>
+    public static GmArt? SkillIcon(CatalogSkill skill) =>
         skill.IconFile.Length == 0 || skill.IconBundle < 0 ? null : GmArt.Icon(skill.IconFile, skill.IconBundle);
 
     public static GmArt? Sprite(string file) => file.Length == 0 ? null : GmArt.Sprite(file);

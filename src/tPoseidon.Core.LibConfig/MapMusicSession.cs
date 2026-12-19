@@ -75,6 +75,10 @@ public sealed class MapMusicSession
 
     public IReadOnlyList<string> CurrentMusic(int map) => CurrentTable(map) is { } table ? MusicIn(table) : [];
 
+    public IReadOnlyList<string?> OriginalTimes(int map) => OriginalTable(map) is { } table ? TimesIn(table) : new string?[MapMusicNames.TimeCount];
+
+    public IReadOnlyList<string?> CurrentTimes(int map) => CurrentTable(map) is { } table ? TimesIn(table) : new string?[MapMusicNames.TimeCount];
+
     public bool IsChanged(int map)
     {
         var row = MapMusicNames.MapRow(map);
@@ -87,21 +91,30 @@ public sealed class MapMusicSession
 
     public bool CanSilence(int map) => Ambient(map).Count > 0;
 
-    public MapMusicResult Set(int map, string? file)
+    public MapMusicResult Set(int map, string? file) => SetTimes(map, [file, file, file, file]);
+
+    public MapMusicResult SetTimes(int map, IReadOnlyList<string?> files)
     {
+        ArgumentNullException.ThrowIfNull(files);
         if (map <= 0)
         {
             return new MapMusicResult(false, MapMusicIssue.NoMap);
         }
 
-        var template = file is null ? null : Template();
-        if (file is not null && template is null)
+        if (files.Count != MapMusicNames.TimeCount)
+        {
+            throw new ArgumentException("One file per time of day is needed.", nameof(files));
+        }
+
+        var groups = Group(files);
+        var template = groups.Count == 0 ? null : Template();
+        if (groups.Count > 0 && template is null)
         {
             return new MapMusicResult(false, MapMusicIssue.NoTemplate);
         }
 
         var ambient = Ambient(map);
-        if (file is null && ambient.Count == 0)
+        if (groups.Count == 0 && ambient.Count == 0)
         {
             return new MapMusicResult(false, MapMusicIssue.NothingLeft);
         }
@@ -115,16 +128,27 @@ public sealed class MapMusicSession
             _draft.AddRow(custom, key, MapMusicNames.Reference(original!, key));
         }
 
-        if (file is not null)
+        var taken = new List<string>(ambient);
+        foreach (var (file, times) in groups)
         {
-            var name = MapMusicNames.TemplateRow;
-            for (var index = 2; ambient.Contains(name, StringComparer.Ordinal); index++)
+            var name = MapMusicNames.RowName(times[0]);
+            for (var index = 2; taken.Contains(name, StringComparer.Ordinal); index++)
             {
-                name = MapMusicNames.TemplateRow + index.ToString(CultureInfo.InvariantCulture);
+                name = MapMusicNames.RowName(times[0]) + index.ToString(CultureInfo.InvariantCulture);
             }
 
+            taken.Add(name);
             _draft.AddRow(custom, name, MapMusicNames.Reference(template!.Table, template.Row));
             _draft.Set(custom, name, MapMusicNames.FileField, MapMusicNames.FileValue(file));
+            if (times.Count < MapMusicNames.TimeCount)
+            {
+                _draft.Set(custom, name, MapMusicNames.DailyField, MapMusicNames.TimeIndexes(times));
+                _draft.Set(custom, name, MapMusicNames.FlagField, MapMusicNames.TimeFlags(times));
+                for (var time = 0; time < MapMusicNames.TimeCount; time++)
+                {
+                    _draft.Set(custom, name, MapMusicNames.VolumeField(time), times.Contains(time) && time > 0 ? MapMusicNames.SoftVolume : MapMusicNames.QuietVolume);
+                }
+            }
         }
 
         var row = MapMusicNames.MapRow(map);
@@ -177,11 +201,54 @@ public sealed class MapMusicSession
         return keys;
     }
 
-    private List<string> MusicIn(string table)
+    private static List<(string File, IReadOnlyList<int> Times)> Group(IReadOnlyList<string?> files)
     {
+        var groups = new List<(string File, IReadOnlyList<int> Times)>();
+        for (var time = 0; time < files.Count; time++)
+        {
+            if (files[time] is not { Length: > 0 } file)
+            {
+                continue;
+            }
+
+            var at = groups.FindIndex(group => string.Equals(group.File, file, StringComparison.Ordinal));
+            if (at < 0)
+            {
+                groups.Add((file, [time]));
+            }
+            else
+            {
+                groups[at] = (file, [.. groups[at].Times, time]);
+            }
+        }
+
+        return groups;
+    }
+
+    private List<string> MusicIn(string table) => [.. MusicRows(table).Select(row => row.File).Distinct(StringComparer.Ordinal)];
+
+    private string?[] TimesIn(string table)
+    {
+        var times = new string?[MapMusicNames.TimeCount];
+        foreach (var (file, mask) in MusicRows(table))
+        {
+            for (var time = 0; time < times.Length; time++)
+            {
+                if ((mask >> time & 1) != 0)
+                {
+                    times[time] ??= file;
+                }
+            }
+        }
+
+        return times;
+    }
+
+    private List<(string File, int Mask)> MusicRows(string table)
+    {
+        var result = new List<(string File, int Mask)>();
         if (_draft.IsAddedTable(table))
         {
-            var files = new List<string>();
             foreach (var added in _draft.AddedIn(table))
             {
                 if (Source(table, added.Like) is not { } source || !IsMusic(source))
@@ -190,13 +257,22 @@ public sealed class MapMusicSession
                 }
 
                 var file = _draft.TryGet(table, added.Key, MapMusicNames.FileField, out var edited) ? edited : source.GetValueOrDefault(MapMusicNames.FileField, string.Empty);
-                files.Add(MapMusicNames.FileOf(file.Trim()));
+                var flag = _draft.TryGet(table, added.Key, MapMusicNames.FlagField, out var changed) ? changed : source.GetValueOrDefault(MapMusicNames.FlagField, string.Empty);
+                result.Add((MapMusicNames.FileOf(file.Trim()), MapMusicNames.Mask(flag)));
             }
 
-            return files;
+            return result;
         }
 
-        return Rows(table) is { } rows ? [.. rows.Where(IsMusic).Select(row => MapMusicNames.FileOf(row.GetValueOrDefault(MapMusicNames.FileField, string.Empty).Trim()))] : [];
+        if (Rows(table) is { } rows)
+        {
+            foreach (var row in rows.Where(IsMusic))
+            {
+                result.Add((MapMusicNames.FileOf(row.GetValueOrDefault(MapMusicNames.FileField, string.Empty).Trim()), MapMusicNames.Mask(row.GetValueOrDefault(MapMusicNames.FlagField, string.Empty))));
+            }
+        }
+
+        return result;
     }
 
     private IReadOnlyDictionary<string, string>? Source(string table, string like)
@@ -244,7 +320,7 @@ public sealed class MapMusicSession
                 continue;
             }
 
-            var music = rows.FirstOrDefault(row => IsMusic(row) && row.GetValueOrDefault("DailyValue", string.Empty).Trim() == "0/1/2/3");
+            var music = rows.FirstOrDefault(row => IsMusic(row) && row.GetValueOrDefault(MapMusicNames.DailyField, string.Empty).Trim() == "0/1/2/3");
             if (music is not null && music.TryGetValue(MapMusicNames.AreaKey, out var name))
             {
                 return new TemplateRef(table, name.Trim());

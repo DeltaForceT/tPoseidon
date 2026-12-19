@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -140,25 +141,6 @@ public static class GmPlayersPage
                     return [who, checks.Number(tmLevelBox, Loc.T(Str.GmPlayersPageTmLevel), 1, TmLevelChart.LastLevel)];
                 }, arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetTmLevelOfTo, arguments[0], arguments[1]), Loc.T(Str.GmPlayersPageTmPointsFollow), Loc.T(Str.GmPlayersPageSetTmLevel)), primary: true)));
 
-        model.Wire(GmGuardianWindow.Command);
-        model.Wire(GmGuardianView.RemoveCommand);
-        var chooseGuardian = GmKit.Plain(Loc.T(Str.GmPlayersPageChooseGuardian), primary: true);
-        chooseGuardian.Click += async (_, _) =>
-        {
-            var catalog = await model.CatalogAsync().ConfigureAwait(true);
-            if (catalog.Guardians is null)
-            {
-                await model.Fail(Loc.T(Str.GmPlayersPageGiveGuardian), Loc.T(Str.GmGuardianNoData)).ConfigureAwait(true);
-                return;
-            }
-
-            new GmGuardianWindow(kit, catalog.Guardians, player.CharacterName.Text?.Trim() ?? string.Empty).Show(kit.Owner);
-        };
-        var guardianSection = GmKit.Section(
-            Loc.T(Str.GmPlayersPageGiveGuardian),
-            Loc.T(Str.GmPlayersPageGiveGuardianHint),
-            GmKit.Line(chooseGuardian));
-
         var memo = GmKit.Lines(Loc.T(Str.GmPlayersPageMemoText));
         var memoSection = GmKit.Section(
             Loc.T(Str.GmPlayersPageMemo),
@@ -202,25 +184,98 @@ public static class GmPlayersPage
             Loc.T(Str.GmPlayersPageGivesTheWholeAccountThe),
             GmKit.Line(
                 kit.Membership(Loc.T(Str.GmPlayersPageMakeAMember), checks => [player.AccountOf(checks), GmMembership.OnWord], primary: true),
-                kit.Membership(Loc.T(Str.GmPlayersPageRemoveMembership), checks => [player.AccountOf(checks), GmMembership.OffWord]),
-                kit.Membership(Loc.T(Str.GmPlayersPageShowMembers), _ => [GmMembership.ListWord])));
+                kit.Membership(Loc.T(Str.GmPlayersPageRemoveMembership), checks => [player.AccountOf(checks), GmMembership.OffWord])));
 
+        var passwordBox = GmKit.Box(Loc.T(Str.GmPlayersPagePassword), 170);
+        passwordBox.PasswordChar = '●';
+        var passwordAgain = GmKit.Box(Loc.T(Str.GmPlayersPageSamePasswordAgain), 170);
+        passwordAgain.PasswordChar = '●';
+        var passwordSection = GmKit.Section(
+            Loc.T(Str.GmPlayersPageSetPassword),
+            Loc.T(Str.InspPasswordHint),
+            GmKit.Line(
+                GmKit.Field(Loc.T(Str.GmPlayersPagePassword), passwordBox),
+                GmKit.Field(Loc.T(Str.GmPlayersPageAgain), passwordAgain),
+                kit.PlayerAccounts(Loc.T(Str.GmPlayersPageSetPassword), GmPlayerAccounts.PasswordName, checks =>
+                {
+                    var account = kit.Model.Inspected?.AccountName ?? string.Empty;
+                    var password = passwordBox.Text ?? string.Empty;
+                    checks.Require(account.Length > 0, null, Loc.T(Str.InspNoPlayer));
+                    checks.Require(GmPlayerAccounts.PasswordProblem(password) is null, passwordBox, GmPlayerAccounts.PasswordProblem(password) ?? string.Empty);
+                    checks.Require(password == (passwordAgain.Text ?? string.Empty), passwordAgain, Loc.T(Str.GmPlayersPageTheTwoPasswordsAreNot));
+                    return [account, password];
+                }, arguments => book => GmPlayerAccounts.SetPassword(book, arguments[0], arguments[1]), arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetANewPasswordFor, arguments[0]), Loc.T(Str.GmPlayersPageTheOldPasswordStopsWorking), Loc.T(Str.GmPlayersPageSetPassword)), outcome =>
+                {
+                    if (outcome.Ok)
+                    {
+                        passwordBox.Text = string.Empty;
+                        passwordAgain.Text = string.Empty;
+                    }
+                })));
+
+        var (toggle, stripBody) = TopStrip(kit, whoSection);
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var header = GmInspector.Header(kit);
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        toggle.Margin = new Thickness(10, 0, 0, 0);
+        Grid.SetColumn(toggle, 1);
+        head.Children.Add(header);
+        head.Children.Add(toggle);
         return new GmTabs(
-            null,
-            new GmTab(Loc.T(Str.GmPlayersPageWhoIsWhere), whoSection),
-            new GmTab(Loc.T(Str.GmBlocksPageMove), MoveSection(kit, Who)),
-            new GmTab(Loc.T(Str.GmPlayersPageGiveItem), giveSection),
-            new GmTab(Loc.T(Str.GmPlayersPageTeachASkill), skillSection),
-            new GmTab(Loc.T(Str.GmPlayersPageSetLevel), levelSection),
-            new GmTab(Loc.T(Str.GmPlayersPageSetTmLevel), tmLevelSection),
-            new GmTab(Loc.T(Str.GmPlayersPageGiveGuardian), guardianSection),
-            new GmTab(Loc.T(Str.GmPlayersPageMemo), memoSection),
-            new GmTab(Loc.T(Str.GmPlayersPageMembership), membershipSection),
-            new GmTab(Loc.T(Str.GmPlayersPageKick), kickSection),
-            new GmTab(Loc.T(Str.GmPlayersPageCloseWhatTheyOpened), closeSection));
+            new StackPanel { Spacing = 8, Children = { head, stripBody } },
+            Sections(kit, giveSection, skillSection, levelSection, tmLevelSection, membershipSection, passwordSection, memoSection, kickSection, closeSection, MoveSection(kit, Who))
+                .Concat(GmInspectorExtraSections.For(kit))
+                .Select(section => new GmTab(section.Title, section.Build(kit)))
+                .ToArray());
     }
 
-    public static Control BuildAccounts(GmKit kit)
+    public static IReadOnlyList<GmInspectorSection> Sections(GmKit kit, Border give, Border skill, Border level, Border tmLevel, Border membership, Border password, Border memo, Border kick, Border close, Border move)
+    {
+        ArgumentNullException.ThrowIfNull(kit);
+        return
+        [
+            new("inventory", Loc.T(Str.InspTabInventory), k => [new GmItemShelf(k, InspectPlace.Bag)]),
+            new("give", Loc.T(Str.GmPlayersPageGiveItem), _ => [give]),
+            new("warehouse", Loc.T(Str.InspTabWarehouse), k => [Side(new GmItemShelf(k, InspectPlace.Warehouse), GmInspector.StorageGive(k, InspectPlace.Warehouse))]),
+            new("bank", Loc.T(Str.InspTabBank), k => [Side(new GmItemShelf(k, InspectPlace.Bank), GmInspector.StorageGive(k, InspectPlace.Bank))]),
+            new("money", Loc.T(Str.InspTabMoney), k => [GmInspector.Galders(k), GmInspector.Cash(k), GmInspector.Coupons(k)]),
+            new("level", Loc.T(Str.InspTabLevel), _ => [level, tmLevel]),
+            new("skills", Loc.T(Str.InspTabSkills), _ => [skill]),
+            new("guardian", Loc.T(Str.InspTabGuardian), k => [GmInspector.Guardian(k)]),
+            new("account", Loc.T(Str.InspTabAccount), k => [membership, GmInspector.OtherCharacters(k), password]),
+            new("moderation", Loc.T(Str.InspTabModeration), _ => [memo, kick]),
+            new("camp", Loc.T(Str.InspTabCamp), _ => [close]),
+            new("move", Loc.T(Str.GmBlocksPageMove), _ => [move]),
+        ];
+    }
+
+    private static Grid Side(Control left, Control right)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+        Grid.SetColumn(right, 1);
+        right.Margin = new Thickness(10, 0, 0, 0);
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+        return grid;
+    }
+
+    private static (ToggleButton Toggle, StackPanel Body) TopStrip(GmKit kit, Border whoSection)
+    {
+        var toggle = new ToggleButton { Content = Loc.T(Str.InspStripTitle), Height = GameSkin.ControlHeight + 4, MinHeight = 0, Padding = new Thickness(12, 0), VerticalContentAlignment = VerticalAlignment.Center, Foreground = Tokens.TextPrimary };
+        toggle.Classes.Add("chip");
+        var members = GmKit.Section(
+            Loc.T(Str.GmPlayersPageMembership),
+            Loc.T(Str.GmPlayersPageGivesTheWholeAccountThe),
+            GmKit.Line(kit.Membership(Loc.T(Str.GmPlayersPageShowMembers), _ => [GmMembership.ListWord])));
+        var body = new StackPanel { Spacing = 8, IsVisible = false };
+        body.Children.Add(whoSection);
+        body.Children.Add(members);
+        body.Children.Add(AccountsSection(kit));
+        toggle.IsCheckedChanged += (_, _) => body.IsVisible = toggle.IsChecked == true;
+        return (toggle, body);
+    }
+
+    private static Border AccountsSection(GmKit kit)
     {
         ArgumentNullException.ThrowIfNull(kit);
         var playerName = GmKit.Box(Loc.T(Str.GmPlayersPagePlayerAccount), 170);
@@ -259,6 +314,13 @@ public static class GmPlayersPage
                 kit.PlayerAccounts(Loc.T(Str.GmPlayersPageSetPassword), GmPlayerAccounts.PasswordName, PasswordArguments, arguments => book => GmPlayerAccounts.SetPassword(book, arguments[0], arguments[1]), arguments => new GmConfirm(Loc.F(Str.GmPlayersPageSetANewPasswordFor, arguments[0]), Loc.T(Str.GmPlayersPageTheOldPasswordStopsWorking), Loc.T(Str.GmPlayersPageSetPassword)), ClearPasswords),
                 kit.PlayerAccounts(Loc.T(Str.GmPlayersPageShowAccounts), GmPlayerAccounts.ListName, _ => [], _ => GmPlayerAccounts.List)));
 
+        return accountsSection;
+    }
+
+    public static Control BuildAccounts(GmKit kit)
+    {
+        ArgumentNullException.ThrowIfNull(kit);
+        var accountsSection = AccountsSection(kit);
         var couponAccount = GmKit.Box(Loc.T(Str.GmPlayersPagePlayerAccount), 170);
         var couponCount = GmKit.Box(Loc.T(Str.GmPlayersPageHowMany), 90);
         couponCount.Text = "1";
